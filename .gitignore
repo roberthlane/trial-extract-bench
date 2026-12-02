@@ -10,3 +10,6 @@ build/
 .env.*
 !.env.example
 .DS_Store
+# Local PubMed abstracts hydrated via `trial-extract-bench hydrate` (manifests are committed instead)
+data/silver_trials_200.jsonl
+data/gold_audit_queue_40.jsonl

@@ -175,6 +175,31 @@ class AbstractSection(BaseModel):
     text: str
 
 
+class TrialManifestRecord(BaseModel):
+    """Redistributable ID + SHA-256 manifest record (public bibliographic metadata, no abstract prose)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nct_id: str = Field(pattern=r"^NCT\d{8}$")
+    pmid: str = Field(pattern=r"^\d+$")
+    pub_year: int | None = None
+    journal: str
+    article_title: str
+    article_title_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    abstract_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    conditions: list[str] = Field(default_factory=list)
+    registry_labels: RegistryLabels
+    fetched_at_utc: str
+
+    def actual_title_sha256(self) -> str:
+        """Recompute SHA-256 from live ``article_title`` bytes."""
+        return compute_title_sha256(self.article_title)
+
+    def has_valid_title_digest(self) -> bool:
+        """Return True iff stored ``article_title_sha256`` matches live ``article_title`` bytes."""
+        return self.article_title_sha256 == self.actual_title_sha256()
+
+
 class TrialRecord(BaseModel):
     """One pinned real clinical trial record joining ClinicalTrials.gov v2 and PubMed."""
 
@@ -203,6 +228,26 @@ class TrialRecord(BaseModel):
     def has_valid_abstract_digest(self) -> bool:
         """Return True iff stored ``abstract_sha256`` matches live ``abstract_text`` bytes."""
         return self.abstract_sha256 == self.actual_abstract_sha256()
+
+    def to_manifest(self) -> TrialManifestRecord:
+        """Convert to a prose-free ID + SHA-256 manifest after verifying live abstract bytes."""
+        actual_abs = self.actual_abstract_sha256()
+        if self.abstract_sha256 != actual_abs:
+            raise ValueError(
+                f"TrialRecord {self.nct_id} abstract_sha256 disagrees with live abstract_text bytes."
+            )
+        return TrialManifestRecord(
+            nct_id=self.nct_id,
+            pmid=self.pmid,
+            pub_year=self.pub_year,
+            journal=self.journal,
+            article_title=self.article_title,
+            article_title_sha256=self.actual_title_sha256(),
+            abstract_sha256=actual_abs,
+            conditions=list(self.conditions),
+            registry_labels=self.registry_labels,
+            fetched_at_utc=self.fetched_at_utc,
+        )
 
 
 class TrialLinkageRecord(BaseModel):

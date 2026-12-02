@@ -229,7 +229,7 @@
     "cost_basis": "Spend is aggregated strictly by recorded row-level cost_source so an OpenRouter rate-card fallback cannot count as provider-reported. Across the 1,000 raw LLM calls, explicit row-level tags cover the 30 replacement calls (18 provider_reported, 12 rate_card_estimate); the 970 legacy API rows lacking a recorded cost_source tag are reported separately as legacy_untagged (inferred OpenRouter usage.cost-or-fallback vs. direct token rate-card estimate) rather than verified provider-reported spend. Regex baseline is $0.00 local Python.",
     "latency_timing_boundary": "Elapsed client-side wall-clock time for the final successful provider call, including HTTP round-trip and JSON response decoding, and excluding prior failed-attempt retry backoff and local disk writes.",
     "input_lineage_policy": "Every evaluation and resume gate recomputes live SHA-256 digests from trial abstract_text and article_title bytes. New runs stamp both abstract_sha256 and input_sha256 (input-v1 fingerprint of title, abstract, system prompt, serialized user prompt, and prompt_version). Legacy pre-input-v1 pinned predictions without input_sha256 are accepted only under explicit verified snapshot bindings (<= 2026-12-02T22:20:00Z, matching live abstract_sha256 and article_title_sha256 from linkage_adjudication_200.jsonl, and mandatory live abstract_sha256 on all replaced trials); historical outputs are never backfilled.",
-    "abstract_redistribution_rights": "Repository software code is MIT-licensed. ClinicalTrials.gov records are submitted by third-party study sponsors/investigators and made publicly available under NLM ClinicalTrials.gov Terms & Conditions without warranty (third-party rights may apply). PubMed bibliographic metadata is public via NCBI/NLM, while publisher-authored abstract prose remains subject to publisher copyright terms."
+    "abstract_redistribution_rights": "Repository software code is MIT-licensed. To avoid redistributing full publisher-copyrighted PubMed abstracts, HEAD commits prose-free ID + SHA-256 manifests (data/silver_manifest_200.jsonl and data/gold_audit_queue_manifest_40.jsonl) plus a `trial-extract-bench hydrate` command that fetches abstracts locally from NCBI E-utilities into gitignored files and verifies exact live SHA-256 parity. Inspectable cases omit abstract_excerpt prose and link directly to ClinicalTrials.gov and PubMed. ClinicalTrials.gov records remain subject to NLM Terms & Conditions (sponsor-submitted records are not uniformly U.S. Government works), and short field-level verbatim quotes in gold_audit_40.jsonl and pinned predictions are inventoried in data/PROVENANCE.md (prior main history is preserved without rewrite)."
   },
   "leaderboard": [
     {
@@ -3801,7 +3801,9 @@
       "linkage_status": "verified_nct_pooled_or_substudy",
       "article_class": "substudy_or_extension",
       "article_title": "Omalizumab for the Treatment of Multiple Food Allergies.",
-      "abstract_excerpt": "BACKGROUND: Food allergies are common and are associated with substantial morbidity; the only approved treatment is oral immunotherapy for peanut allergy.\n\nMETHODS: In this trial, we assessed whether omalizumab, a monoclonal anti-IgE antibody, would be effective and safe as monotherapy in patients with multiple food allergies. Persons 1 to 55 years of age who were allergic to peanuts and at least two other trial-specified foods (cashew, milk, egg, walnut, wheat, and hazelnut)...",
+      "abstract_sha256": "b6c4386eba7175766aa9ce8349b56891f926ab4bb6da3f24b97c66acf784b9c1",
+      "ctgov_url": "https://clinicaltrials.gov/study/NCT03881696",
+      "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/38407394/",
       "registry_labels": {
         "enrollment_n": 458,
         "study_phase": "PHASE3",
@@ -4013,7 +4015,9 @@
       "linkage_status": "corroborated_metadata_primary",
       "article_class": "primary_report",
       "article_title": "Cognitive Effects of Soy Isoflavones in Patients with Alzheimer's Disease.",
-      "abstract_excerpt": "BACKGROUND: In a previous trial, treatment with soy isoflavones was associated with improved nonverbal memory, construction abilities, verbal fluency, and speeded dexterity compared to treatment with placebo in cognitively healthy older adults.\n\nOBJECTIVE: The current trial aimed to examine the potential cognitive benefits of soy isoflavones in patients with Alzheimer's disease.\n\nMETHODS: Sixty-five men and women over the age of 60 were treated with 100 mg/day soy isoflavones...",
+      "abstract_sha256": "faf9759dc6b5e5d4d67eb7e5120712117201ce0ecd2eaf9d7267c558220e2070",
+      "ctgov_url": "https://clinicaltrials.gov/study/NCT00205179",
+      "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/26401779/",
       "registry_labels": {
         "enrollment_n": 72,
         "study_phase": "PHASE2",
@@ -4225,7 +4229,9 @@
       "linkage_status": "verified_nct_pooled_or_substudy",
       "article_class": "pooled_report",
       "article_title": "Safety and tolerability of lacosamide monotherapy in the elderly: A subgroup analysis from lacosamide trials in diabetic neuropathic pain.",
-      "abstract_excerpt": "OBJECTIVE: To assess the safety profile of lacosamide monotherapy in elderly (\u226565 years) subjects with diabetic neuropathic pain (DNP).\n\nMETHODS: Of 1,863 DNP subjects in double-blind, randomized, placebo-controlled trials of lacosamide monotherapy (NCT00861445, NCT00235469, NCT00238524, NCT00135109, NCT00350103), 502 were elderly. Safety data from elderly subjects were compared with that of younger subjects (<65 years) within these DNP trials. It should be noted that lacosam...",
+      "abstract_sha256": "505695e7d515c3180e8705a99f97244e21860e99ad2aff5145376a09d3243699",
+      "ctgov_url": "https://clinicaltrials.gov/study/NCT00350103",
+      "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/29588972/",
       "registry_labels": {
         "enrollment_n": 551,
         "study_phase": "PHASE3",
@@ -4437,7 +4443,9 @@
       "linkage_status": "corroborated_metadata_primary",
       "article_class": "primary_report",
       "article_title": "Effect of thrombopoietin receptor agonists on the apoptotic profile of platelets in patients with chronic immune thrombocytopenia.",
-      "abstract_excerpt": "Platelet survival depends upon mediators of apoptosis e.g., Bcl-xL, Bax, and Bak, which are regulated by thrombopoietin (TPO)-mediated AKT signaling. Thrombopoietin receptor (TPO-R) signaling might decrease platelet and/or megakaryocyte apoptosis and increase the platelet count. This study therefore explored anti-apoptotic effects of TPO-R-agonists in vivo on platelets of patients with immune thrombocytopenia. Patients received eltrombopag or romiplostim for two weeks. Total,...",
+      "abstract_sha256": "b40eeacf5d10c94fa37288f860858d2db021ea234097e7d1ad249c6d7ab64911",
+      "ctgov_url": "https://clinicaltrials.gov/study/NCT00902018",
+      "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/25132654/",
       "registry_labels": {
         "enrollment_n": 20,
         "study_phase": "PHASE2",
@@ -4649,7 +4657,9 @@
       "linkage_status": "corroborated_metadata_primary",
       "article_class": "primary_report",
       "article_title": "Neural mechanisms underlying the therapeutic actions of guanfacine treatment in youth with ADHD: a pilot fMRI study.",
-      "abstract_excerpt": "Twenty-five youth with attention-deficit/hyperactivity disorder (ADHD) were scanned with functional magnetic resonance imaging (fMRI) while performing a Go/No-go task before and after 6-8 weeks of randomized once-daily treatment with either the \u03b1\u2082A-adrenergic receptor agonist guanfacine or placebo. Clinical improvement was greater for guanfacine than placebo and was differentially associated with reduced activation for guanfacine compared with placebo in the right midcingulat...",
+      "abstract_sha256": "8131b272131ee1735edba5334531a859cee38a0c3412f84d711945390f9ee477",
+      "ctgov_url": "https://clinicaltrials.gov/study/NCT01709695",
+      "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/25659477/",
       "registry_labels": {
         "enrollment_n": 27,
         "study_phase": "PHASE4",
@@ -4861,7 +4871,9 @@
       "linkage_status": "verified_nct_pooled_or_substudy",
       "article_class": "pooled_report",
       "article_title": "Pregnancy and neonatal outcomes in fresh and frozen cycles using blastocysts derived from ovarian stimulation with follitropin delta.",
-      "abstract_excerpt": "PURPOSE: To describe the pregnancy and neonatal outcomes using fresh and vitrified/warmed blastocysts obtained from ovarian stimulation with follitropin delta in controlled trials versus follitropin alfa.\n\nMETHODS: This investigation evaluated the outcome from 2719 fresh and frozen cycles performed in 1326 IVF/ICSI patients who could start up to three ovarian stimulations in the ESTHER-1 (NCT01956110) and ESTHER-2 (NCT01956123) trials, covering 1012 fresh cycles and 341 froze...",
+      "abstract_sha256": "f8911d0bd038686f528823f880b72b6e968698709810aeeca424424c1e1de8ec",
+      "ctgov_url": "https://clinicaltrials.gov/study/NCT01956123",
+      "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/34254211/",
       "registry_labels": {
         "enrollment_n": 513,
         "study_phase": "PHASE3",
@@ -5073,7 +5085,9 @@
       "linkage_status": "corroborated_metadata_pooled_or_substudy",
       "article_class": "substudy_or_extension",
       "article_title": "Long-term efficacy and safety of canagliflozin in combination with insulin in Japanese patients with type 2 diabetes mellitus.",
-      "abstract_excerpt": "AIM: The aim of this study was to assess the long-term efficacy and safety of canagliflozin as add-on therapy in Japanese patients with type 2 diabetes mellitus who had inadequate glycaemic control with insulin.\n\nMATERIALS AND METHODS: The study comprised a 16-week, double-blind period in which patients were randomized to either placebo (P; N = 70) or canagliflozin (100 mg, CAN; N = 76), followed by a 36-week open-label period in which all patients received canagliflozin. The...",
+      "abstract_sha256": "0e7947769b0837a8c3a7e7f1cb9b0cc4e3bae4095967f0e157ccce9b43edb27c",
+      "ctgov_url": "https://clinicaltrials.gov/study/NCT02622113",
+      "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/29110384/",
       "registry_labels": {
         "enrollment_n": 139,
         "study_phase": "PHASE4",
@@ -5285,7 +5299,9 @@
       "linkage_status": "corroborated_metadata_primary",
       "article_class": "primary_report",
       "article_title": "Proof of principle study of sequential combination atezolizumab and Vigil in relapsed ovarian cancer.",
-      "abstract_excerpt": "Vigil\u00ae is a personalized vaccine that enhances tumor neoantigen expression. We investigated for the first time safety and efficacy of Vigil in combination with atezolizumab in relapsed ovarian cancer (OC) patients. This is a randomized, Phase 1 study of Vigil, an autologous tumor tissue transfected vaccine encoding for GMCSF and bi-shRNA-furin thereby creating enhanced immune activation and TGF\u03b2 expression control. Part 1 is a safety assessment of Vigil (1 \u00d7 10e7 cells/mL/21 ...",
+      "abstract_sha256": "b7da05606d4e65122a0894e34ed3f0a15713297e9284a02384031d5842148775",
+      "ctgov_url": "https://clinicaltrials.gov/study/NCT03073525",
+      "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/33753870/",
       "registry_labels": {
         "enrollment_n": 25,
         "study_phase": "PHASE2",
@@ -5515,7 +5531,9 @@
       "linkage_status": "verified_nct_primary",
       "article_class": "primary_report",
       "article_title": "The effect of long-acting dual bronchodilator therapy on exercise tolerance, dynamic hyperinflation, and dead space during constant work rate exercise in COPD.",
-      "abstract_excerpt": "We investigated whether dual bronchodilator therapy (glycopyrrolate/formoterol fumarate; GFF; Bevespi Aerosphere) would increase exercise tolerance during a high-intensity constant work rate exercise test (CWRET) and the relative contributions of dead space ventilation (VD/VT) and dynamic hyperinflation (change in inspiratory capacity) to exercise limitation in chronic obstructive pulmonary disease (COPD). In all, 48 patients with COPD (62.9 \u00b1 7.6 yrs; 33 male; GOLD spirometr...",
+      "abstract_sha256": "a5e1988a4e391c751b2392faddd978259e1b51b3d527a95a22323daea8a41709",
+      "ctgov_url": "https://clinicaltrials.gov/study/NCT03081156",
+      "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/33914661/",
       "registry_labels": {
         "enrollment_n": 52,
         "study_phase": "PHASE4",
@@ -5727,7 +5745,9 @@
       "linkage_status": "corroborated_metadata_pooled_or_substudy",
       "article_class": "substudy_or_extension",
       "article_title": "Temozolomide Treatment Alters Mismatch Repair and Boosts Mutational Burden in Tumor and Blood of Colorectal Cancer Patients.",
-      "abstract_excerpt": "UNLABELLED: The majority of metastatic colorectal cancers (mCRC) are mismatch repair (MMR) proficient and unresponsive to immunotherapy, whereas MMR-deficient (MMRd) tumors often respond to immune-checkpoint blockade. We previously reported that the treatment of colorectal cancer preclinical models with temozolomide (TMZ) leads to MMR deficiency, increased tumor mutational burden (TMB), and sensitization to immunotherapy. To clinically translate these findings, we designed th...",
+      "abstract_sha256": "487f292d28a5c98e70d1001c78af46b07c87f537df0caff312fce6d71c01f5f7",
+      "ctgov_url": "https://clinicaltrials.gov/study/NCT03519412",
+      "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/35522273/",
       "registry_labels": {
         "enrollment_n": 107,
         "study_phase": "PHASE2",
@@ -5939,7 +5959,9 @@
       "linkage_status": "verified_nct_pooled_or_substudy",
       "article_class": "pooled_report",
       "article_title": "Fulvestrant plus anastrozole or placebo versus exemestane alone after progression on non-steroidal aromatase inhibitors in postmenopausal patients with hormone-receptor-positive locally advanced or metastatic breast cancer (SoFEA): a composite, multicentre, phase 3 randomised trial.",
-      "abstract_excerpt": "BACKGROUND: The optimum endocrine treatment for postmenopausal women with advanced hormone-receptor-positive breast cancer that has progressed on non-steroidal aromatase inhibitors (NSAIs) is unclear. The aim of the SoFEA trial was to assess a maximum double endocrine targeting approach with the steroidal anti-oestrogen fulvestrant in combination with continued oestrogen deprivation.\n\nMETHODS: In a composite, multicentre, phase 3 randomised controlled trial done in the UK and...",
+      "abstract_sha256": "1101e3850026bab278fd6004e03286771e83cfdc524c14cafbaba191d65fcf71",
+      "ctgov_url": "https://clinicaltrials.gov/study/NCT00253422",
+      "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/23902874/",
       "registry_labels": {
         "enrollment_n": 698,
         "study_phase": "PHASE3",
@@ -6151,7 +6173,9 @@
       "linkage_status": "corroborated_metadata_pooled_or_substudy",
       "article_class": "substudy_or_extension",
       "article_title": "Phase II trial of weekly bortezomib in combination with rituximab in relapsed or relapsed and refractory Waldenstrom macroglobulinemia.",
-      "abstract_excerpt": "PURPOSE: This study aimed to determine activity and safety of weekly bortezomib and rituximab in patients with relapsed/refractory Waldenstr\u00f6m macroglobulinemia (WM).\n\nPATIENTS AND METHODS: Patients who had at least one previous therapy were eligible. All patients received bortezomib intravenously weekly at 1.6 mg/m(2) on days 1, 8, and 15, every 28 days for six cycles and rituximab 375 mg/m(2) weekly on cycles 1 and 4. The primary end point was the percentage of patients wit...",
+      "abstract_sha256": "5cbc04d9672208ecef447f1206d07f342521e65bf0c4de731bf72d76995e36f4",
+      "ctgov_url": "https://clinicaltrials.gov/study/NCT00422799",
+      "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/20142586/",
       "registry_labels": {
         "enrollment_n": 63,
         "study_phase": "PHASE2",

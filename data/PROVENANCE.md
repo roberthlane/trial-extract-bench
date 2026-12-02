@@ -8,14 +8,16 @@ Benchmark metadata and abstracts were fetched from two public biomedical APIs:
 
 ## 2. Snapshot, Integrity Hashes & Linkage Adjudication Summary
 
-- **Pinned Snapshot (`data/silver_trials_200.jsonl`):** `200` completed interventional Phase 2–4 trials with posted results (`results:with`), `ACTUAL` enrollment, and an explicit intake cap of **1–2 unique linked `RESULT` PMIDs** (seed `20261201`). Intake deduplicates strictly by `nct_id`, evaluates all available `RESULT` PMIDs per admitted trial, and resolves PMID collisions deterministically via eligible alternates.
+- **Pinned Manifest (`data/silver_manifest_200.jsonl` & `data/gold_audit_queue_manifest_40.jsonl`):** `200` completed interventional Phase 2–4 trials with posted results (`results:with`), `ACTUAL` enrollment, and an explicit intake cap of **1–2 unique linked `RESULT` PMIDs** (seed `20261201`). Intake deduplicates strictly by `nct_id`, evaluates all available `RESULT` PMIDs per admitted trial, and resolves PMID collisions deterministically via eligible alternates. Committed manifests contain **zero publisher abstract prose**; running `uv run trial-extract-bench hydrate` fetches the 200 PubMed abstracts locally from NCBI E-utilities into gitignored `data/silver_trials_200.jsonl` and `data/gold_audit_queue_40.jsonl` and verifies exact live `abstract_sha256` and `article_title_sha256` parity for every record.
 - **Verified Replacements & Output Quality (`6` replaced trials × `6` models = `36` rows):** Six invalid, protocol, or secondary-substudy joins (`NCT00205179`, `NCT01653587`, `NCT01672892`, `NCT03015220`, `NCT03519412`, `NCT04343261`) were replaced with verified CT.gov `RESULT` trial reports and evaluated without reusing outputs from other abstracts:
   - **Input lineage & legacy snapshot boundary:** `36/36` replacement rows match live `(nct_id, pmid, abstract_sha256)` bytes (`NCT00205179`, `NCT01672892`, `NCT03519412`, `NCT04343261` had `abstract_sha256` and `cost_source` recorded after quote verification in commit `e1c9348`; `NCT01653587` and `NCT03015220` recorded both live at runtime). All new runs additionally stamp versioned complete-input `input_sha256` (`input-v1`, covering live title, abstract, system prompt, serialized user prompt, and `prompt_version`). Pre-`input-v1` historical predictions are preserved unmodified (never backfilled) and accepted **only** under an explicit, timestamp-bounded (`<= 2026-12-02T22:20:00Z`) verified snapshot binding matching live `(abstract_sha256, article_title_sha256)` from `data/linkage_adjudication_200.jsonl`.
   - **Schema validity:** `35/36` schema-valid (`1/36` schema-invalid: `qwen/qwen-2.5-72b-instruct` on `NCT01672892` emitting `'RADIATION'`).
   - **Quote quality (across `145` non-null fields on the `35` valid rows):** `137` exact substring matches, `6` punctuation-normalized-only matches, `2` ungrounded quotes (`claude-sonnet-4-6` on `NCT01653587.intervention_type` quoting title prose; `openai/gpt-4.1-mini` on `NCT03015220.is_randomized` using ellipsis), `0` missing quotes.
 - **File Integrity (`SHA-256`):**
-  - `data/silver_trials_200.jsonl`: `c89de9d747dd349c239e17f281b7df228213a0aee554ece0e52b0cc79aaef26c`
-  - `data/gold_audit_queue_40.jsonl`: `be0bb083d0475bc1aad42aed4c6dd502614b414ac207482ca62509bfe8f8e779`
+  - `data/silver_manifest_200.jsonl` (committed, prose-free): `977f637e0967c4956f30eb0b35cf8107a3f7bddf1d4de0b7e105ecd2137b84a5`
+  - `data/gold_audit_queue_manifest_40.jsonl` (committed, prose-free): `55de8b25f22ba170859886e93dfec5beff28bea20ab44adbe07c0f16a3d0d877`
+  - `data/silver_trials_200.jsonl` (gitignored; reconstructed locally via `hydrate`): `c89de9d747dd349c239e17f281b7df228213a0aee554ece0e52b0cc79aaef26c`
+  - `data/gold_audit_queue_40.jsonl` (gitignored; reconstructed locally via `hydrate`): `be0bb083d0475bc1aad42aed4c6dd502614b414ac207482ca62509bfe8f8e779`
   - `data/linkage_adjudication_200.jsonl`: `11a615055bae8c9b01f9a689e7f2ad0044356af1d6807e422729d62d4267281b`
   - `data/gold_audit_40.jsonl`: `f2e42dcf36d1a7f61c7a8ca545b9ba4d7909cef8fd71fe026df731cc2c10234a`
 - **Fail-Closed Trial–Article Linkage Audit (`data/linkage_adjudication_200.jsonl`):** Every `(nct_id, pmid, abstract_sha256, article_title_sha256)` tuple is bound to live title and abstract bytes and adjudicated separately for **study identity** and **publication role**:
@@ -36,15 +38,16 @@ Benchmark metadata and abstracts were fetched from two public biomedical APIs:
 - **ClinicalTrials.gov Records (`Terms & Conditions`):** ClinicalTrials.gov data are made publicly available by the U.S. National Library of Medicine (NLM/NIH) subject to the [ClinicalTrials.gov Terms and Conditions](https://clinicaltrials.gov/about-site/terms-conditions). Study records are submitted by third-party sponsors and investigators; they are **not** uniformly U.S. Government works in the public domain, and users must comply with ClinicalTrials.gov attribution, accuracy, and disclaimer terms.
 - **PubMed Abstracts (Third-Party Publisher Copyright):** PubMed bibliographic identifiers (`PMID`, `NCTId`, journal, year) are NLM bibliographic metadata, whereas **publisher-authored PubMed abstract prose** remains subject to individual journal/publisher copyright and NLM/NCBI E-utilities terms of use.
 
-## 4. Inventory of Abstract Prose Locations (For Policy Review)
+## 4. Abstract Redistribution Policy (Option B — Manifest + Local Hydration)
 
-No abstract text has been removed or rewritten pending maintainer redistribution-policy sign-off. Abstract prose or verbatim excerpts currently appear in the following locations:
+Full publisher-authored PubMed abstracts and website `abstract_excerpt` blocks have been removed from `HEAD` (prior `main` git history is left intact without force-push rewriting):
 
-| Location | Content | Volume | In Published History? |
+| Location | Status at `HEAD` | Content / Volume | Prior `main` History? |
 | :--- | :--- | :--- | :---: |
-| `data/silver_trials_200.jsonl` | Full PubMed abstract text + structured sections (`200` trials) | `414,262` chars (`1.00 MB`) | Yes (`origin/main` @ `96a1462`) |
-| `data/gold_audit_queue_40.jsonl` | Full PubMed abstract text for the 40-trial audit queue | `82,965` chars (`201 KB`) | Yes (`origin/main` @ `96a1462`) |
-| `data/gold_audit_40.jsonl` | Verbatim field-level `evidence_quote` snippets (`36` trials) | `176` quotes (`11,096` chars) | Yes (`origin/main` @ `96a1462`) |
-| `artifacts/*_predictions.jsonl` (6 files) | Extracted per-field `quote` snippets + `raw_response` JSON payloads (`1,200` rows) | `5,116` quotes (`227,759` chars) + `1,200` raw payloads | Yes (`origin/main` @ `96a1462`) |
-| `artifacts/benchmark_summary.json` | `12` inspectable case `abstract_excerpt` fields (truncated ≤480 chars) | `5,796` chars | Yes (`origin/main` @ `96a1462`) |
-| Companion portfolio (`sorta-cat-portfolio`) | `src/data/trial-extract-bench.json` (synced `12` `abstract_excerpt` fields, compiled into `/demos/trial-extract-bench`) | `5,796` chars | Yes (`origin/main` @ `25a03bd`) |
+| `data/silver_manifest_200.jsonl` | **Committed (prose-free)** | `200` `(NCTId, PMID, title, SHA-256, CT.gov labels)` rows (`0` abstract prose) | New at `HEAD` |
+| `data/gold_audit_queue_manifest_40.jsonl` | **Committed (prose-free)** | `40` stratified audit queue manifest rows (`0` abstract prose) | New at `HEAD` |
+| `data/silver_trials_200.jsonl` & `data/gold_audit_queue_40.jsonl` | **Removed from `HEAD` & gitignored** | Reconstructed locally via `uv run trial-extract-bench hydrate` from NCBI E-utilities with SHA-256 verification | Yes (`origin/main` @ `96a1462`) |
+| `artifacts/benchmark_summary.json` | **Updated (`0` excerpts)** | `12` inspectable cases contain titles, `abstract_sha256`, and direct CT.gov / PubMed URLs (`0` `abstract_excerpt` fields) | Yes (`origin/main` @ `96a1462`) |
+| Companion portfolio (`sorta-cat-portfolio`) | **Updated (`0` excerpts)** | `src/data/trial-extract-bench.json` & `/demos/trial-extract-bench` ship titles + direct CT.gov / PubMed links (`0` publisher abstract prose) | Yes (`origin/main` @ `25a03bd`) |
+| `data/gold_audit_40.jsonl` | **Retained (short spans only)** | Short verbatim field-level `evidence_quote` snippets (`36` trials; `176` short spans) for audit traceability | Yes (`origin/main` @ `96a1462`) |
+| `artifacts/*_predictions.jsonl` (6 files) | **Retained (pinned raw outputs)** | Unmodified pinned model outputs (`1,200` rows) including extracted short `quote` spans for offline reproducibility | Yes (`origin/main` @ `96a1462`) |

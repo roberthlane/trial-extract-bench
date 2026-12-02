@@ -367,8 +367,9 @@ def sample_inspectable_cases(
                 "linkage_status": adj.linkage_status if adj else "unadjudicated",
                 "article_class": adj.article_class if adj else "primary_report",
                 "article_title": trial.article_title,
-                "abstract_excerpt": trial.abstract_text[:480]
-                + ("..." if len(trial.abstract_text) > 480 else ""),
+                "abstract_sha256": trial.abstract_sha256,
+                "ctgov_url": f"https://clinicaltrials.gov/study/{trial.nct_id}",
+                "pubmed_url": f"https://pubmed.ncbi.nlm.nih.gov/{trial.pmid}/",
                 "registry_labels": {
                     f: getattr(trial.registry_labels, f) for f in EXTRACTION_FIELDS
                 },
@@ -552,7 +553,11 @@ def build_benchmark_report(
         data_dir / "silver_trials_200.jsonl", TrialRecord
     )
     if not raw_trials:
-        raise RuntimeError(f"Missing silver dataset in {data_dir}")
+        raise RuntimeError(
+            f"Missing hydrated PubMed corpus in {data_dir}. "
+            "Run `uv run trial-extract-bench hydrate` to fetch abstracts locally from NCBI "
+            "E-utilities and verify SHA-256 parity."
+        )
 
     adjudication_list = load_linkage_adjudications(data_dir / "linkage_adjudication_200.jsonl")
     valid_adjs, invalid_quarantines = index_valid_adjudications(raw_trials, adjudication_list)
@@ -867,11 +872,16 @@ def build_benchmark_report(
                 "and mandatory live abstract_sha256 on all replaced trials); historical outputs are never backfilled."
             ),
             "abstract_redistribution_rights": (
-                "Repository software code is MIT-licensed. ClinicalTrials.gov records are submitted "
-                "by third-party study sponsors/investigators and made publicly available under NLM "
-                "ClinicalTrials.gov Terms & Conditions without warranty (third-party rights may apply). "
-                "PubMed bibliographic metadata is public via NCBI/NLM, while publisher-authored "
-                "abstract prose remains subject to publisher copyright terms."
+                "Repository software code is MIT-licensed. To avoid redistributing full publisher-"
+                "copyrighted PubMed abstracts, HEAD commits prose-free ID + SHA-256 manifests "
+                "(data/silver_manifest_200.jsonl and data/gold_audit_queue_manifest_40.jsonl) plus "
+                "a `trial-extract-bench hydrate` command that fetches abstracts locally from NCBI "
+                "E-utilities into gitignored files and verifies exact live SHA-256 parity. "
+                "Inspectable cases omit abstract_excerpt prose and link directly to ClinicalTrials.gov "
+                "and PubMed. ClinicalTrials.gov records remain subject to NLM Terms & Conditions "
+                "(sponsor-submitted records are not uniformly U.S. Government works), and short "
+                "field-level verbatim quotes in gold_audit_40.jsonl and pinned predictions are "
+                "inventoried in data/PROVENANCE.md (prior main history is preserved without rewrite)."
             ),
         },
         "leaderboard": model_reports,

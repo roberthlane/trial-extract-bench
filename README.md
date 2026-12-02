@@ -4,7 +4,7 @@ Real-data benchmark evaluating **structured clinical trial extraction**, **verba
 
 ## Cohort & Fail-Closed Linkage Hygiene
 
-Every `(NCTId, PMID)` join in the 200-trial snapshot (`data/silver_trials_200.jsonl`, sampled under an explicit **1–2 unique `RESULT` PMID** intake cap deduplicated by `nct_id`) is bound to live title and abstract SHA-256 bytes (`article_title_sha256`, `abstract_sha256`) and adjudicated separately for **study identity** and **publication role** (`data/linkage_adjudication_200.jsonl`). Scoring and resume share the same live-byte lineage predicate (`prediction_matches_trial`), fail closed on tampered bytes or missing/duplicate/stale adjudications, and enforce `eligible_for_silver` and `eligible_for_gold` independently:
+Every `(NCTId, PMID)` join in the 200-trial snapshot (distributed as prose-free ID + SHA-256 manifests in `data/silver_manifest_200.jsonl` and `data/gold_audit_queue_manifest_40.jsonl`, sampled under an explicit **1–2 unique `RESULT` PMID** intake cap deduplicated by `nct_id`, and hydrated locally via `uv run trial-extract-bench hydrate`) is bound to live title and abstract SHA-256 bytes (`article_title_sha256`, `abstract_sha256`) and adjudicated separately for **study identity** and **publication role** (`data/linkage_adjudication_200.jsonl`). Scoring and resume share the same live-byte lineage predicate (`prediction_matches_trial`), fail closed on tampered bytes or missing/duplicate/stale adjudications, and enforce `eligible_for_silver` and `eligible_for_gold` independently:
 
 - **Raw fetched snapshot:** `200` trials (`1,200` pinned predictions across 6 models; `6` replaced trials enforce live `(nct_id, pmid, abstract_sha256)` lineage — `36/36` lineage-verified, `35/36` schema-valid [`1` Qwen `'RADIATION'` enum error on `NCT01672892`], `137` exact + `6` normalized-only + `2` ungrounded quotes across `145` non-null valid fields; new runs stamp versioned complete-input `input_sha256` covering title, abstract, system prompt, serialized user prompt, and prompt version, while historical pre-`input-v1` rows are never backfilled and are accepted only under explicit verified snapshot bindings `<= 2026-12-02T22:20:00Z`)
 - **Quarantined & excluded bad joins:** `18` trials (`5` conflicting-trial joins, `13` background/review/guideline/pre-start citations — logged in [data/excluded_trials.json](data/excluded_trials.json))
@@ -63,18 +63,27 @@ Full trial-clustered paired permutation + Holm-Bonferroni tables (`15` pairs), m
    - On the 36-trial reference audit, `claude-sonnet-4-6` commits `8/40` (`20.0%`) unsupported extractions on unreported fields (vs. `0/40` for Gemini 3.5 Flash, Qwen 2.5 72B, and regex; `1/40` for Llama 3.3 70B; `3/40` for GPT-4.1 mini). Raising the model-reported confidence threshold to `τ = 0.85` removes **`8/8` (`100%`)** of Claude Sonnet's unsupported extractions **while also filtering out `7` correct stated answers (`152 → 145`)** into human review.
    - On the 182-trial silver cohort, thresholding `claude-sonnet-4-6` at `τ = 0.95` lowers automated error rate from `21.8%` (at `85.6%` coverage) to `16.2%` (at `66.2%` coverage, routing `33.8%` of slots to human review: `151` explicit abstentions + `203` threshold-routed).
 
-## Reproduce Offline (No API Keys Required)
+## Reproduce (No LLM API Keys Required)
 
 ```bash
 uv sync --extra dev
 uv run ruff format --check src tests && uv run ruff check src tests
+
+# 1. Pure offline unit & manifest integrity checks (no network required)
+uv run pytest -v
+
+# 2. One-time local PubMed hydration from public NCBI E-utilities (verifies exact SHA-256 parity)
+uv run trial-extract-bench hydrate
+
+# 3. Full-text hydrated integrity checks, regex baseline parity, and report regeneration
 uv run pytest -v
 uv run trial-extract-bench baseline --check
 uv run trial-extract-bench compare
+
 # Human audit revision of a completed AI-assisted trial:
 uv run trial-extract-bench audit --revise NCT00106171 --reviewer "Your Name"
 ```
 
 ## License & Third-Party Data Rights
 
-Software code, schemas, tests, and original evaluation annotations are MIT-licensed ([LICENSE](LICENSE)). The MIT license does **not** relicense third-party registry content or publisher-copyrighted abstracts. ClinicalTrials.gov records are governed by the [ClinicalTrials.gov Terms and Conditions](https://clinicaltrials.gov/about-site/terms-conditions) (sponsor-submitted records are not uniformly U.S. Government works), and PubMed abstract prose remains subject to publisher copyright and NCBI/NLM terms of use—see [data/PROVENANCE.md](data/PROVENANCE.md) for the complete provenance record and abstract-prose inventory.
+Software code, schemas, tests, and original evaluation annotations are MIT-licensed ([LICENSE](LICENSE)). The MIT license does **not** relicense third-party registry content or publisher-copyrighted abstracts. To avoid redistributing full publisher-copyrighted PubMed abstracts, `HEAD` distributes **prose-free ID + SHA-256 manifests** (`data/silver_manifest_200.jsonl`, `data/gold_audit_queue_manifest_40.jsonl`) plus `uv run trial-extract-bench hydrate` (fetching into gitignored local files with live SHA-256 verification), and omits `abstract_excerpt` prose from `artifacts/benchmark_summary.json` and the companion portfolio demo. ClinicalTrials.gov records remain governed by the [ClinicalTrials.gov Terms and Conditions](https://clinicaltrials.gov/about-site/terms-conditions) (sponsor-submitted records are not uniformly U.S. Government works), and short field-level verbatim quotes in `data/gold_audit_40.jsonl` and pinned prediction JSONLs are inventoried in [data/PROVENANCE.md](data/PROVENANCE.md).
