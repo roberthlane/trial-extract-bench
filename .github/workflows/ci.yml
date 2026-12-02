@@ -15,7 +15,9 @@ jobs:
       - run: uv sync --extra dev
       - name: Format and lint with ruff
         run: uv run ruff format --check src tests && uv run ruff check src tests
-      - name: Run offline unit & dataset integrity tests
+      - name: Run offline unit & manifest integrity tests
         run: uv run pytest
-      - name: Recompute offline baseline evaluation
-        run: uv run trial-extract-bench baseline --check
+      - name: Hydrate PubMed abstracts from NCBI E-utilities and verify SHA-256 parity
+        run: uv run trial-extract-bench hydrate
+      - name: Run full-text hydrated integrity tests & offline baseline parity check
+        run: uv run pytest && uv run trial-extract-bench baseline --check

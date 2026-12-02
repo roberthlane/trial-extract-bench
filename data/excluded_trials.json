@@ -1,0 +1,152 @@
+{
+  "raw_cohort_n": 200,
+  "eligible_cohort_n": 182,
+  "excluded_n": 18,
+  "excluded_trials": [
+    {
+      "nct_id": "NCT00746811",
+      "pmid": "21297494",
+      "linkage_status": "quarantined_conflict",
+      "article_class": "conflicting_trial",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 21297494 is indexed in PubMed DataBank to NCT00678743 rather than NCT00746811."
+    },
+    {
+      "nct_id": "NCT00777491",
+      "pmid": "21205754",
+      "linkage_status": "quarantined_conflict",
+      "article_class": "conflicting_trial",
+      "pending_replacement_pmid": null,
+      "reason": "Conflicting trial: PMID 21205754 (Choudhury et al. 2011) reports the UK single-arm GemX study (N=50, 36-month median follow-up up to 62 months, enrolled ~2005-2008), whereas NCT00777491 is the US 2-arm randomized RTOG 0712 trial (start Dec 2008, primary completion Feb 2018, N=70)."
+    },
+    {
+      "nct_id": "NCT00865969",
+      "pmid": "26921086",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PubMed PublicationType is Review (drug review summarizing belinostat rather than primary trial report)."
+    },
+    {
+      "nct_id": "NCT01158820",
+      "pmid": "23607840",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 23607840 is a retrospective observational cohort (n=309) rather than the registered randomized Phase 4 trial (n=50)."
+    },
+    {
+      "nct_id": "NCT02070757",
+      "pmid": "26096377",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 26096377 is a PK/PD dose-justification modeling paper preceding Phase 3 trial results."
+    },
+    {
+      "nct_id": "NCT02140411",
+      "pmid": "12941734",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 12941734 is a 2003 Review article published 12 years before NCT02140411 started (2015)."
+    },
+    {
+      "nct_id": "NCT02333071",
+      "pmid": "10782451",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 10782451 is a 2000 FSFI questionnaire validation paper published 14 years before NCT02333071 started (2014)."
+    },
+    {
+      "nct_id": "NCT02383355",
+      "pmid": "25265076",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 25265076 is a 2014 cross-sectional study published prior to NCT02383355 start (2015)."
+    },
+    {
+      "nct_id": "NCT02553915",
+      "pmid": "25272149",
+      "linkage_status": "quarantined_conflict",
+      "article_class": "conflicting_trial",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 25272149 explicitly identifies NCT00517036 in abstract and PubMed DataBank rather than NCT02553915."
+    },
+    {
+      "nct_id": "NCT02589977",
+      "pmid": "24331202",
+      "linkage_status": "quarantined_conflict",
+      "article_class": "conflicting_trial",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 24331202 identifies NCT00574119 and was published in 2013 prior to NCT02589977 start (2015)."
+    },
+    {
+      "nct_id": "NCT02739542",
+      "pmid": "19073949",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 19073949 is a 2009 observational natural-history MRI cohort published 7 years before the 2016 Phase 4 RCT NCT02739542."
+    },
+    {
+      "nct_id": "NCT03213834",
+      "pmid": "32421353",
+      "linkage_status": "quarantined_conflict",
+      "article_class": "conflicting_trial",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 32421353 explicitly identifies NCT02973139 in abstract and PubMed DataBank rather than NCT03213834."
+    },
+    {
+      "nct_id": "NCT03800979",
+      "pmid": "20115945",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 20115945 is a 2010 alopecia areata review published 9 years before NCT03800979 started (2019)."
+    },
+    {
+      "nct_id": "NCT04086472",
+      "pmid": "34775220",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PubMed PublicationType is Meta-Analysis (translational literature meta-analysis rather than primary trial report)."
+    },
+    {
+      "nct_id": "NCT04182880",
+      "pmid": "39881115",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 39881115 is a cross-literature PK comparison across five surgical models rather than the NCT04182880 trial report."
+    },
+    {
+      "nct_id": "NCT04363697",
+      "pmid": "21900289",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 21900289 is Pocock et al. (2012) win-ratio statistical methodology paper published 8 years before NCT04363697 started (2020)."
+    },
+    {
+      "nct_id": "NCT05740332",
+      "pmid": "12418624",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 12418624 is the 2002 CDC Hand Hygiene Guideline published 20 years before NCT05740332 started (2022)."
+    },
+    {
+      "nct_id": "NCT06533527",
+      "pmid": "36919944",
+      "linkage_status": "quarantined_background",
+      "article_class": "background_citation",
+      "pending_replacement_pmid": null,
+      "reason": "PMID 36919944 is a 2023 observational endoscopy study published prior to NCT06533527 start (2024)."
+    }
+  ],
+  "pending_replacement_candidates": []
+}

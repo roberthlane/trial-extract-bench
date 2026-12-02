@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 from .schema import TrialExtraction, TrialRecord
 
 PROMPT_VERSION = "extract-v1"
+INPUT_FINGERPRINT_VERSION = "input-v1"
 
 SYSTEM_PROMPT = """You are a clinical trial data-extraction auditor.
 Extract six structured fields strictly from the provided PubMed title and abstract.
@@ -46,6 +48,30 @@ def build_user_prompt(trial: TrialRecord) -> str:
         f"PubMed Abstract:\n{trial.abstract_text}\n\n"
         "Return only the JSON object matching the required schema."
     )
+
+
+def compute_input_sha256(trial: TrialRecord, prompt_version: str = PROMPT_VERSION) -> str:
+    """Compute a versioned SHA-256 fingerprint of the complete serialized model input.
+
+    Binds ``article_title``, ``abstract_text``, ``prompt_version``, and (for LLM prompts)
+    ``SYSTEM_PROMPT`` + ``build_user_prompt(trial)`` directly from live bytes.
+    """
+    if prompt_version == "rules-v1":
+        payload = {
+            "fingerprint_version": INPUT_FINGERPRINT_VERSION,
+            "prompt_version": prompt_version,
+            "article_title": trial.article_title,
+            "abstract_text": trial.abstract_text,
+        }
+    else:
+        payload = {
+            "fingerprint_version": INPUT_FINGERPRINT_VERSION,
+            "prompt_version": prompt_version,
+            "system_prompt": SYSTEM_PROMPT,
+            "user_prompt": build_user_prompt(trial),
+        }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def extraction_json_schema() -> dict[str, Any]:

@@ -6,6 +6,7 @@ import re
 import time
 from datetime import UTC, datetime
 
+from .prompts import compute_input_sha256
 from .schema import (
     ExtractedField,
     InterventionType,
@@ -14,6 +15,7 @@ from .schema import (
     StudyPhase,
     TrialExtraction,
     TrialRecord,
+    compute_abstract_sha256,
 )
 
 # Phase patterns ordered from combined phase 2/3 down to individual phases.
@@ -233,6 +235,11 @@ def run_regex_baseline(trials: list[TrialRecord]) -> list[ModelPredictionRecord]
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     predictions: list[ModelPredictionRecord] = []
     for trial in trials:
+        actual_abs_sha = compute_abstract_sha256(trial.abstract_text)
+        if trial.abstract_sha256 != actual_abs_sha:
+            raise ValueError(
+                f"TrialRecord {trial.nct_id} abstract_sha256 does not match live abstract_text bytes."
+            )
         t0 = time.perf_counter()
         extraction = extract_with_regex(trial.abstract_text)
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 4)
@@ -240,6 +247,8 @@ def run_regex_baseline(trials: list[TrialRecord]) -> list[ModelPredictionRecord]
             ModelPredictionRecord(
                 nct_id=trial.nct_id,
                 pmid=trial.pmid,
+                abstract_sha256=actual_abs_sha,
+                input_sha256=compute_input_sha256(trial, "rules-v1"),
                 model_id="regex-baseline-v1",
                 provider="deterministic-python",
                 prompt_version="rules-v1",
@@ -250,6 +259,7 @@ def run_regex_baseline(trials: list[TrialRecord]) -> list[ModelPredictionRecord]
                 input_tokens=0,
                 output_tokens=0,
                 cost_usd=0.0,
+                cost_source="zero_cost_local",
                 raw_response=extraction.model_dump_json(),
                 timestamp_utc=now,
             )

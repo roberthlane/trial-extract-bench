@@ -4,24 +4,32 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .audit_cli import load_jsonl_models
+from .linkage import classify_linkage_automated
 from .schema import (
     AbstractSection,
     InterventionType,
     MaskingLevel,
     RegistryLabels,
     StudyPhase,
+    TrialManifestRecord,
     TrialRecord,
+    compute_abstract_sha256,
+    compute_title_sha256,
 )
 
 USER_AGENT = "trial-extract-bench/0.1 (public clinical trial evaluation benchmark)"
@@ -59,10 +67,26 @@ _INTERVENTION_PRIORITY: tuple[InterventionType, ...] = (
 )
 
 
-def _http_get(url: str, timeout: int = 30) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+def _http_get(url: str, timeout: int = 30, max_retries: int = 4) -> bytes:
+    last_err: Exception | None = None
+    for attempt in range(max_retries):
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            last_err = exc
+            if exc.code in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
+                time.sleep(1.5 * (2**attempt))
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError) as exc:
+            last_err = exc
+            if attempt < max_retries - 1:
+                time.sleep(1.5 * (2**attempt))
+                continue
+            raise
+    raise RuntimeError(f"HTTP GET failed after {max_retries} attempts: {last_err}")
 
 
 def map_intervention_type(raw_types: list[str]) -> InterventionType:
@@ -124,20 +148,37 @@ def parse_ctgov_candidate(study: dict[str, Any]) -> dict[str, Any] | None:
     primary_int_type = map_intervention_type(raw_int_types)
 
     refs = (ps.get("referencesModule") or {}).get("references") or []
-    result_pmids = [
-        str(ref["pmid"]).strip()
-        for ref in refs
-        if ref.get("type") == "RESULT" and ref.get("pmid") and str(ref["pmid"]).strip().isdigit()
-    ]
-    # Prefer trials with 1-2 result publications so the primary abstract link is clean.
+    result_pmids = list(
+        dict.fromkeys(
+            str(ref["pmid"]).strip()
+            for ref in refs
+            if ref.get("type") == "RESULT"
+            and ref.get("pmid")
+            and str(ref["pmid"]).strip().isdigit()
+        )
+    )
+    # Explicit intake cap: retain completed trials with 1-2 unique RESULT PMIDs so multi-PMID
+    # screening stays tractable and focused on trials with clear primary result publications.
     if not result_pmids or len(result_pmids) > 2:
         return None
 
     conditions = list((ps.get("conditionsModule") or {}).get("conditions") or [])[:5]
+    intervention_names = [
+        str(item.get("name", "")).strip() for item in interventions if item.get("name")
+    ][:5]
+    brief_title = str((ps.get("identificationModule") or {}).get("briefTitle") or "").strip()
+    start_date_str = str(
+        ((ps.get("statusModule") or {}).get("startDateStruct") or {}).get("date") or ""
+    )
+    start_year = int(start_date_str[:4]) if start_date_str[:4].isdigit() else None
 
     return {
         "nct_id": nct_id,
         "pmid": result_pmids[0],
+        "result_pmids": result_pmids,
+        "ctgov_start_year": start_year,
+        "ctgov_title": brief_title,
+        "interventions": intervention_names,
         "conditions": conditions,
         "registry_labels": RegistryLabels(
             enrollment_n=enroll_count,
@@ -156,10 +197,14 @@ def parse_ctgov_candidate(study: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def fetch_ctgov_candidates(max_candidates: int = 450, page_size: int = 100) -> list[dict[str, Any]]:
-    """Fetch eligible completed Phase 2-4 trials with linked RESULT PMIDs from ClinicalTrials.gov."""
+    """Fetch eligible completed Phase 2-4 trials with 1-2 linked RESULT PMIDs from ClinicalTrials.gov.
+
+    Deduplicates intake strictly by ``nct_id`` (never by first-listed PMID) so a trial whose first
+    RESULT PMID collides with an earlier trial still enters candidate evaluation with all of its
+    alternate RESULT PMIDs intact.
+    """
     candidates: list[dict[str, Any]] = []
     seen_nct: set[str] = set()
-    seen_pmid: set[str] = set()
     next_token: str | None = None
 
     while len(candidates) < max_candidates:
@@ -183,10 +228,9 @@ def fetch_ctgov_candidates(max_candidates: int = 450, page_size: int = 100) -> l
             parsed = parse_ctgov_candidate(study)
             if not parsed:
                 continue
-            if parsed["nct_id"] in seen_nct or parsed["pmid"] in seen_pmid:
+            if parsed["nct_id"] in seen_nct:
                 continue
             seen_nct.add(parsed["nct_id"])
-            seen_pmid.add(parsed["pmid"])
             candidates.append(parsed)
             if len(candidates) >= max_candidates:
                 break
@@ -199,82 +243,123 @@ def fetch_ctgov_candidates(max_candidates: int = 450, page_size: int = 100) -> l
     return candidates
 
 
-def fetch_pubmed_articles(pmids: list[str], batch_size: int = 50) -> dict[str, dict[str, Any]]:
+def parse_pubmed_xml(
+    raw_xml: bytes,
+    *,
+    filter_exclusions: bool = True,
+) -> dict[str, dict[str, Any]]:
+    """Parse PubMed efetch XML into article dicts keyed by PMID.
+
+    When ``filter_exclusions=True`` (new dataset intake), excludes errata/commentaries/protocols
+    by title and abstracts shorter than 450 characters. When ``filter_exclusions=False``
+    (hydrating a pinned manifest), parses every returned PMID unconditionally so exact
+    SHA-256 verification can run against the manifest.
+    """
+    articles: dict[str, dict[str, Any]] = {}
+    root = ET.fromstring(raw_xml)
+
+    for article in root.findall(".//PubmedArticle"):
+        pmid_el = article.find(".//MedlineCitation/PMID")
+        if pmid_el is None or not pmid_el.text:
+            continue
+        pmid = pmid_el.text.strip()
+
+        title_el = article.find(".//Article/ArticleTitle")
+        title = " ".join("".join(title_el.itertext()).split()) if title_el is not None else ""
+        if not title:
+            continue
+        if filter_exclusions and _EXCLUDED_TITLE_RE.search(title):
+            continue
+
+        journal_el = article.find(".//Article/Journal/ISOAbbreviation")
+        if journal_el is None or not journal_el.text:
+            journal_el = article.find(".//Article/Journal/Title")
+        journal = (
+            (journal_el.text or "Unknown Journal").strip()
+            if journal_el is not None
+            else "Unknown Journal"
+        )
+
+        year_el = article.find(".//Article/Journal/JournalIssue/PubDate/Year")
+        if year_el is None or not year_el.text:
+            year_el = article.find(".//Article/Journal/JournalIssue/PubDate/MedlineDate")
+        pub_year: int | None = None
+        if year_el is not None and year_el.text:
+            year_match = re.search(r"\b(19|20)\d{2}\b", year_el.text)
+            if year_match:
+                pub_year = int(year_match.group(0))
+
+        sections: list[AbstractSection] = []
+        for abs_el in article.findall(".//Article/Abstract/AbstractText"):
+            text = " ".join("".join(abs_el.itertext()).split())
+            if not text:
+                continue
+            label = abs_el.attrib.get("Label") or abs_el.attrib.get("NlmCategory")
+            sections.append(AbstractSection(label=label, text=text))
+
+        if not sections:
+            continue
+
+        formatted_parts = [
+            f"{sec.label}: {sec.text}" if sec.label else sec.text for sec in sections
+        ]
+        abstract_text = "\n\n".join(formatted_parts)
+        if filter_exclusions and len(abstract_text) < 450:
+            continue
+
+        databank_ncts: list[str] = []
+        for db in article.findall(".//DataBankList/DataBank"):
+            if (db.findtext("DataBankName") or "").lower() == "clinicaltrials.gov":
+                for acc in db.findall(".//AccessionNumber"):
+                    if acc.text and acc.text.strip():
+                        databank_ncts.append(acc.text.strip().upper())
+
+        pub_types = [
+            pt.text.strip()
+            for pt in article.findall(".//PublicationTypeList/PublicationType")
+            if pt.text and pt.text.strip()
+        ]
+
+        articles[pmid] = {
+            "pmid": pmid,
+            "pub_year": pub_year,
+            "journal": journal,
+            "article_title": title,
+            "article_title_sha256": compute_title_sha256(title),
+            "abstract_text": abstract_text,
+            "abstract_sections": sections,
+            "abstract_sha256": compute_abstract_sha256(abstract_text),
+            "pubmed_databank_ncts": sorted(set(databank_ncts)),
+            "pubmed_publication_types": pub_types,
+        }
+    return articles
+
+
+def fetch_pubmed_articles(
+    pmids: list[str],
+    batch_size: int = 50,
+    *,
+    filter_exclusions: bool = True,
+) -> dict[str, dict[str, Any]]:
     """Batch-fetch PubMed XML records via NCBI E-utilities with polite rate limiting."""
     articles: dict[str, dict[str, Any]] = {}
+    api_key = os.environ.get("NCBI_API_KEY", "").strip()
+    sleep_s = 0.12 if api_key else 0.40
     for start in range(0, len(pmids), batch_size):
         batch = pmids[start : start + batch_size]
-        params = urllib.parse.urlencode(
-            {
-                "db": "pubmed",
-                "retmode": "xml",
-                "id": ",".join(batch),
-                "tool": "trial-extract-bench",
-            }
-        )
+        query: dict[str, str] = {
+            "db": "pubmed",
+            "retmode": "xml",
+            "id": ",".join(batch),
+            "tool": "trial-extract-bench",
+        }
+        if api_key:
+            query["api_key"] = api_key
+        params = urllib.parse.urlencode(query)
         raw_xml = _http_get(f"{PUBMED_EFETCH}?{params}")
-        root = ET.fromstring(raw_xml)
-
-        for article in root.findall(".//PubmedArticle"):
-            pmid_el = article.find(".//MedlineCitation/PMID")
-            if pmid_el is None or not pmid_el.text:
-                continue
-            pmid = pmid_el.text.strip()
-
-            title_el = article.find(".//Article/ArticleTitle")
-            title = " ".join("".join(title_el.itertext()).split()) if title_el is not None else ""
-            if not title or _EXCLUDED_TITLE_RE.search(title):
-                continue
-
-            journal_el = article.find(".//Article/Journal/ISOAbbreviation")
-            if journal_el is None or not journal_el.text:
-                journal_el = article.find(".//Article/Journal/Title")
-            journal = (
-                (journal_el.text or "Unknown Journal").strip()
-                if journal_el is not None
-                else "Unknown Journal"
-            )
-
-            year_el = article.find(".//Article/Journal/JournalIssue/PubDate/Year")
-            if year_el is None or not year_el.text:
-                year_el = article.find(".//Article/Journal/JournalIssue/PubDate/MedlineDate")
-            pub_year: int | None = None
-            if year_el is not None and year_el.text:
-                year_match = re.search(r"\b(19|20)\d{2}\b", year_el.text)
-                if year_match:
-                    pub_year = int(year_match.group(0))
-
-            sections: list[AbstractSection] = []
-            for abs_el in article.findall(".//Article/Abstract/AbstractText"):
-                text = " ".join("".join(abs_el.itertext()).split())
-                if not text:
-                    continue
-                label = abs_el.attrib.get("Label") or abs_el.attrib.get("NlmCategory")
-                sections.append(AbstractSection(label=label, text=text))
-
-            if not sections:
-                continue
-
-            formatted_parts = [
-                f"{sec.label}: {sec.text}" if sec.label else sec.text for sec in sections
-            ]
-            abstract_text = "\n\n".join(formatted_parts)
-            if len(abstract_text) < 450:
-                continue
-
-            articles[pmid] = {
-                "pmid": pmid,
-                "pub_year": pub_year,
-                "journal": journal,
-                "article_title": title,
-                "abstract_text": abstract_text,
-                "abstract_sections": sections,
-                "abstract_sha256": hashlib.sha256(abstract_text.encode("utf-8")).hexdigest(),
-            }
-
+        articles.update(parse_pubmed_xml(raw_xml, filter_exclusions=filter_exclusions))
         if start + batch_size < len(pmids):
-            time.sleep(0.4)
-
+            time.sleep(sleep_s)
     return articles
 
 
@@ -310,6 +395,94 @@ def select_stratified(
     return selected
 
 
+_LINKAGE_RANK: dict[str, int] = {
+    "verified_nct_primary": 4,
+    "corroborated_metadata_primary": 3,
+    "verified_nct_pooled_or_substudy": 2,
+    "corroborated_metadata_pooled_or_substudy": 1,
+}
+
+
+def rank_eligible_result_pmids(
+    cand: dict[str, Any],
+    pubmed: dict[str, dict[str, Any]],
+) -> list[tuple[int, str, dict[str, Any]]]:
+    """Evaluate every available RESULT PMID for a candidate trial and return eligible joins ranked best-first."""
+    ranked: list[tuple[int, str, dict[str, Any]]] = []
+    seen: set[str] = set()
+    for pmid in cand.get("result_pmids") or [cand["pmid"]]:
+        if pmid in seen:
+            continue
+        seen.add(pmid)
+        art = pubmed.get(pmid)
+        if not art:
+            continue
+        status, _, is_eligible, _ = classify_linkage_automated(
+            target_nct_id=cand["nct_id"],
+            pmid=pmid,
+            article_title=art["article_title"],
+            abstract_text=art["abstract_text"],
+            pubmed_databank_ncts=art.get("pubmed_databank_ncts"),
+            pubmed_publication_types=art.get("pubmed_publication_types"),
+            ctgov_start_year=cand.get("ctgov_start_year"),
+            pub_year=art["pub_year"],
+            ctgov_conditions=cand.get("conditions"),
+            ctgov_interventions=cand.get("interventions"),
+            ctgov_title=cand.get("ctgov_title"),
+        )
+        if not is_eligible:
+            continue
+        ranked.append((_LINKAGE_RANK.get(status, 0), pmid, art))
+
+    ranked.sort(key=lambda item: (-item[0], int(item[1]) if item[1].isdigit() else 0, item[1]))
+    return ranked
+
+
+def select_best_result_pmid(
+    cand: dict[str, Any],
+    pubmed: dict[str, dict[str, Any]],
+    *,
+    excluded_pmids: set[str] | None = None,
+) -> tuple[str, dict[str, Any]] | None:
+    """Return the highest-ranked unused eligible RESULT PMID for one candidate trial."""
+    blocked = excluded_pmids or set()
+    for _, pmid, art in rank_eligible_result_pmids(cand, pubmed):
+        if pmid not in blocked:
+            return pmid, art
+    return None
+
+
+def assign_unique_result_pmids(
+    candidates: list[dict[str, Any]],
+    pubmed: dict[str, dict[str, Any]],
+) -> list[tuple[dict[str, Any], str, dict[str, Any]]]:
+    """Deterministically assign unique eligible RESULT PMIDs across candidates, resolving collisions via alternates.
+
+    Processes candidates with fewer eligible PMID options first (then highest top linkage rank,
+    then ``nct_id``) so a trial with only one eligible PMID is never crowded out by a trial that
+    has an eligible alternate.
+    """
+    scored: list[tuple[dict[str, Any], list[tuple[int, str, dict[str, Any]]]]] = []
+    for cand in candidates:
+        ranked = rank_eligible_result_pmids(cand, pubmed)
+        if ranked:
+            scored.append((cand, ranked))
+
+    scored.sort(key=lambda item: (len(item[1]), -item[1][0][0], item[0]["nct_id"]))
+
+    assigned: list[tuple[dict[str, Any], str, dict[str, Any]]] = []
+    used_pmids: set[str] = set()
+    for cand, ranked in scored:
+        for _, pmid, art in ranked:
+            if pmid not in used_pmids:
+                used_pmids.add(pmid)
+                assigned.append((cand, pmid, art))
+                break
+
+    assigned.sort(key=lambda item: item[0]["nct_id"])
+    return assigned
+
+
 def build_pinned_dataset(
     data_dir: Path,
     target_silver: int = 200,
@@ -319,17 +492,17 @@ def build_pinned_dataset(
     """Fetch, join, stratify, and pin the silver 200-trial dataset and 40-trial audit queue."""
     fetched_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     candidates = fetch_ctgov_candidates(max_candidates=max(target_silver * 2 + 80, 460))
-    pubmed = fetch_pubmed_articles([c["pmid"] for c in candidates])
+    all_pmids = sorted(
+        {pmid for cand in candidates for pmid in (cand.get("result_pmids") or [cand["pmid"]])}
+    )
+    pubmed = fetch_pubmed_articles(all_pmids)
 
     joined: list[TrialRecord] = []
-    for cand in candidates:
-        art = pubmed.get(cand["pmid"])
-        if not art:
-            continue
+    for cand, chosen_pmid, art in assign_unique_result_pmids(candidates, pubmed):
         joined.append(
             TrialRecord(
                 nct_id=cand["nct_id"],
-                pmid=cand["pmid"],
+                pmid=chosen_pmid,
                 pub_year=art["pub_year"],
                 journal=art["journal"],
                 article_title=art["article_title"],
@@ -362,6 +535,7 @@ def build_pinned_dataset(
         "\n".join(rec.model_dump_json() for rec in gold_queue) + "\n",
         encoding="utf-8",
     )
+    write_manifest_files(data_dir, silver, gold_queue)
 
     write_provenance_doc(
         data_dir / "PROVENANCE.md",
@@ -373,6 +547,171 @@ def build_pinned_dataset(
         fetched_at=fetched_at,
     )
     return silver, gold_queue
+
+
+def write_manifest_files(
+    data_dir: Path,
+    silver: list[TrialRecord],
+    gold_queue: list[TrialRecord],
+) -> tuple[Path, Path]:
+    """Write prose-free ID + SHA-256 manifest JSONLs from verified ``TrialRecord`` lists."""
+    data_dir.mkdir(parents=True, exist_ok=True)
+    silver_manifest_path = data_dir / "silver_manifest_200.jsonl"
+    gold_manifest_path = data_dir / "gold_audit_queue_manifest_40.jsonl"
+    silver_manifest_path.write_text(
+        "\n".join(rec.to_manifest().model_dump_json() for rec in silver) + "\n",
+        encoding="utf-8",
+    )
+    gold_manifest_path.write_text(
+        "\n".join(rec.to_manifest().model_dump_json() for rec in gold_queue) + "\n",
+        encoding="utf-8",
+    )
+    return silver_manifest_path, gold_manifest_path
+
+
+def _existing_hydrated_matches_manifests(
+    silver_path: Path,
+    gold_queue_path: Path,
+    silver_manifest: list[TrialManifestRecord],
+    gold_manifest: list[TrialManifestRecord],
+) -> tuple[list[TrialRecord], list[TrialRecord]] | None:
+    if not silver_path.exists() or not gold_queue_path.exists():
+        return None
+    try:
+        silver = load_jsonl_models(silver_path, TrialRecord)
+        gold = load_jsonl_models(gold_queue_path, TrialRecord)
+    except Exception:
+        return None
+    if len(silver) != len(silver_manifest) or len(gold) != len(gold_manifest):
+        return None
+    for rec, man in zip(silver, silver_manifest, strict=True):
+        if (
+            rec.nct_id != man.nct_id
+            or rec.pmid != man.pmid
+            or rec.actual_abstract_sha256() != man.abstract_sha256
+            or rec.abstract_sha256 != man.abstract_sha256
+            or rec.actual_title_sha256() != man.article_title_sha256
+        ):
+            return None
+    for rec, man in zip(gold, gold_manifest, strict=True):
+        if (
+            rec.nct_id != man.nct_id
+            or rec.pmid != man.pmid
+            or rec.actual_abstract_sha256() != man.abstract_sha256
+            or rec.abstract_sha256 != man.abstract_sha256
+            or rec.actual_title_sha256() != man.article_title_sha256
+        ):
+            return None
+    return silver, gold
+
+
+def hydrate_from_manifests(
+    data_dir: Path,
+    *,
+    fetcher: Callable[[list[str]], dict[str, dict[str, Any]]] | None = None,
+    force: bool = False,
+) -> tuple[list[TrialRecord], list[TrialRecord]]:
+    """Hydrate local gitignored PubMed abstracts from committed ID + SHA-256 manifests.
+
+    Fetches public PubMed XML via NCBI E-utilities and verifies exact live ``abstract_sha256``
+    and ``article_title_sha256`` parity against the manifest for every trial before writing
+    ``silver_trials_200.jsonl`` and ``gold_audit_queue_40.jsonl`` locally.
+    """
+    silver_manifest_path = data_dir / "silver_manifest_200.jsonl"
+    gold_manifest_path = data_dir / "gold_audit_queue_manifest_40.jsonl"
+    silver_manifest: list[TrialManifestRecord] = load_jsonl_models(
+        silver_manifest_path, TrialManifestRecord
+    )
+    gold_manifest: list[TrialManifestRecord] = load_jsonl_models(
+        gold_manifest_path, TrialManifestRecord
+    )
+    if not silver_manifest:
+        raise FileNotFoundError(f"Missing or empty silver manifest: {silver_manifest_path}")
+    if not gold_manifest:
+        raise FileNotFoundError(f"Missing or empty gold queue manifest: {gold_manifest_path}")
+
+    silver_path = data_dir / "silver_trials_200.jsonl"
+    gold_queue_path = data_dir / "gold_audit_queue_40.jsonl"
+    if not force:
+        cached = _existing_hydrated_matches_manifests(
+            silver_path, gold_queue_path, silver_manifest, gold_manifest
+        )
+        if cached is not None:
+            return cached
+
+    pmids = sorted({m.pmid for m in silver_manifest} | {m.pmid for m in gold_manifest})
+    fetch_fn = fetcher or (lambda ids: fetch_pubmed_articles(ids, filter_exclusions=False))
+    articles = fetch_fn(pmids)
+
+    errors: list[str] = []
+    hydrated_by_nct: dict[str, TrialRecord] = {}
+    silver_records: list[TrialRecord] = []
+
+    for man in silver_manifest:
+        if not man.has_valid_title_digest():
+            errors.append(
+                f"{man.nct_id}/{man.pmid}: manifest article_title_sha256 disagrees with manifest title"
+            )
+            continue
+        art = articles.get(man.pmid)
+        if art is None:
+            errors.append(f"{man.nct_id}/{man.pmid}: PMID missing from PubMed efetch response")
+            continue
+        live_abs_sha = compute_abstract_sha256(art["abstract_text"])
+        live_title_sha = compute_title_sha256(art["article_title"])
+        if live_abs_sha != man.abstract_sha256:
+            errors.append(
+                f"{man.nct_id}/{man.pmid}: hydrated abstract_sha256 mismatch "
+                f"(expected {man.abstract_sha256[:12]}, got {live_abs_sha[:12]})"
+            )
+            continue
+        if live_title_sha != man.article_title_sha256:
+            errors.append(
+                f"{man.nct_id}/{man.pmid}: hydrated article_title_sha256 mismatch "
+                f"(expected {man.article_title_sha256[:12]}, got {live_title_sha[:12]})"
+            )
+            continue
+        rec = TrialRecord(
+            nct_id=man.nct_id,
+            pmid=man.pmid,
+            pub_year=man.pub_year,
+            journal=man.journal,
+            article_title=man.article_title,
+            abstract_text=art["abstract_text"],
+            abstract_sections=art["abstract_sections"],
+            abstract_sha256=live_abs_sha,
+            conditions=list(man.conditions),
+            registry_labels=man.registry_labels,
+            fetched_at_utc=man.fetched_at_utc,
+        )
+        silver_records.append(rec)
+        hydrated_by_nct[rec.nct_id] = rec
+
+    if errors:
+        preview = "; ".join(errors[:5])
+        suffix = f" (+{len(errors) - 5} more)" if len(errors) > 5 else ""
+        raise ValueError(
+            f"Hydration failed SHA-256 verification ({len(errors)}): {preview}{suffix}"
+        )
+
+    gold_records: list[TrialRecord] = []
+    for gman in gold_manifest:
+        rec = hydrated_by_nct.get(gman.nct_id)
+        if rec is None or rec.pmid != gman.pmid or rec.abstract_sha256 != gman.abstract_sha256:
+            raise ValueError(
+                f"Gold queue manifest entry {gman.nct_id}/{gman.pmid} does not match hydrated silver manifest"
+            )
+        gold_records.append(rec)
+
+    silver_path.write_text(
+        "\n".join(rec.model_dump_json() for rec in silver_records) + "\n",
+        encoding="utf-8",
+    )
+    gold_queue_path.write_text(
+        "\n".join(rec.model_dump_json() for rec in gold_records) + "\n",
+        encoding="utf-8",
+    )
+    return silver_records, gold_records
 
 
 def write_provenance_doc(
@@ -393,9 +732,14 @@ def write_provenance_doc(
     lines = [
         "# Dataset Provenance",
         "",
-        "All benchmark records are 100% public federal biomedical records fetched from:",
+        "Benchmark records are assembled from two public biomedical APIs:",
         "- **ClinicalTrials.gov API v2** (`https://clinicaltrials.gov/api/v2/studies`)",
         "- **NCBI PubMed E-utilities** (`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi`)",
+        "",
+        "## Licensing & Third-Party Rights Notice",
+        "- The **MIT License** in this repository covers the benchmark code, scoring harness, documentation, and original metadata annotations only; it does **not** relicense third-party registry text or publisher-copyrighted PubMed abstracts.",
+        "- **ClinicalTrials.gov Terms & Conditions** (`https://clinicaltrials.gov/about-site/terms-conditions`): ClinicalTrials.gov data are made publicly available by NLM/NIH subject to its Terms and Conditions; study records are submitted by third-party sponsors and investigators and are not uniformly U.S. Government works in the public domain.",
+        "- **PubMed Abstracts**: Publisher-supplied abstracts remain subject to original publisher copyright and NLM/NCBI terms of use.",
         "",
         "## Snapshot Metadata",
         f"- **Fetched (UTC):** `{fetched_at}`",

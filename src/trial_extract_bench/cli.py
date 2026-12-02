@@ -10,8 +10,9 @@ from pathlib import Path
 
 from .audit_cli import load_jsonl_models, run_gold_audit_session
 from .compare import build_benchmark_report
-from .fetch_data import build_pinned_dataset
-from .metrics import evaluate_against_silver
+from .fetch_data import build_pinned_dataset, hydrate_from_manifests
+from .linkage import filter_eligible_trials, load_linkage_adjudications
+from .metrics import build_legacy_snapshot_digests, evaluate_against_silver
 from .regex_baseline import run_regex_baseline
 from .runner import (
     MODEL_PRESETS,
@@ -40,16 +41,33 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_hydrate(args: argparse.Namespace) -> int:
+    silver, gold_queue = hydrate_from_manifests(Path(args.data_dir), force=args.force)
+    print(
+        f"Hydrated and SHA-256 verified {len(silver)} silver trials and "
+        f"{len(gold_queue)} gold-audit queue trials in {args.data_dir}."
+    )
+    return 0
+
+
 def cmd_baseline(args: argparse.Namespace) -> int:
-    silver_path = Path(args.data_dir) / "silver_trials_200.jsonl"
-    trials: list[TrialRecord] = load_jsonl_models(silver_path, TrialRecord)
-    if not trials:
+    data_dir = Path(args.data_dir)
+    silver_path = data_dir / "silver_trials_200.jsonl"
+    raw_trials: list[TrialRecord] = load_jsonl_models(silver_path, TrialRecord)
+    if not raw_trials:
         raise SystemExit(
-            f"No trials found at {silver_path}; run `trial-extract-bench fetch` first."
+            f"Missing hydrated PubMed corpus at {silver_path}. "
+            "Run `uv run trial-extract-bench hydrate` to fetch abstracts locally from NCBI "
+            "E-utilities and verify SHA-256 parity."
         )
 
-    preds = run_regex_baseline(trials)
-    summary = evaluate_against_silver(trials, preds)
+    adjudications = load_linkage_adjudications(data_dir / "linkage_adjudication_200.jsonl")
+    eligible_trials, _ = filter_eligible_trials(raw_trials, adjudications)
+
+    preds = run_regex_baseline(raw_trials)
+    eligible_ncts = {t.nct_id for t in eligible_trials}
+    eligible_preds = [p for p in preds if p.nct_id in eligible_ncts]
+    summary = evaluate_against_silver(eligible_trials, eligible_preds)
 
     out_dir = Path(args.artifacts_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -63,11 +81,12 @@ def cmd_baseline(args: argparse.Namespace) -> int:
         for key in (
             "model_id",
             "n_trials",
+            "total_evaluatable_slots",
             "schema_valid_rate",
             "overall_coverage",
             "overall_exact_accuracy",
             "precision_when_answered",
-            "quote_grounded_rate",
+            "quote_substring_match_rate",
             "brier_score",
             "ece_10bin",
             "fields",
@@ -75,7 +94,7 @@ def cmd_baseline(args: argparse.Namespace) -> int:
             if expected.get(key) != summary.get(key):
                 raise SystemExit(f"Baseline reproducibility mismatch on '{key}'.")
         print(
-            f"Verified deterministic regex baseline on {summary['n_trials']} real trials "
+            f"Verified deterministic regex baseline on {summary['n_trials']} eligible real trials "
             f"(coverage={summary['overall_coverage']:.1%}, "
             f"exact_acc={summary['overall_exact_accuracy']:.1%}, "
             f"precision_answered={summary['precision_when_answered']:.1%})."
@@ -115,11 +134,20 @@ def cmd_models(args: argparse.Namespace) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     load_dotenv_if_present(REPO_ROOT / ".env")
-    trials: list[TrialRecord] = load_jsonl_models(
-        Path(args.data_dir) / "silver_trials_200.jsonl", TrialRecord
-    )
+    data_dir = Path(args.data_dir)
+    trials: list[TrialRecord] = load_jsonl_models(data_dir / "silver_trials_200.jsonl", TrialRecord)
     if not trials:
-        raise SystemExit("No silver trials found; run `trial-extract-bench fetch` first.")
+        raise SystemExit(
+            f"Missing hydrated PubMed corpus in {data_dir}. "
+            "Run `uv run trial-extract-bench hydrate` to fetch abstracts locally from NCBI "
+            "E-utilities and verify SHA-256 parity."
+        )
+
+    adjudications = load_linkage_adjudications(data_dir / "linkage_adjudication_200.jsonl")
+    require_digest_ncts = {
+        adj.nct_id for adj in adjudications if adj.replaced_from_pmid is not None
+    }
+    legacy_snapshot_digests = build_legacy_snapshot_digests(adjudications)
 
     if args.all:
         aliases = list(MODEL_PRESETS.keys())
@@ -159,6 +187,8 @@ def cmd_run(args: argparse.Namespace) -> int:
             limit=args.limit,
             sleep_s=args.sleep,
             workers=args.workers,
+            require_digest_ncts=require_digest_ncts,
+            legacy_snapshot_digests=legacy_snapshot_digests,
         )
     return 0
 
@@ -175,9 +205,19 @@ def cmd_compare(args: argparse.Namespace) -> int:
 
 def cmd_audit(args: argparse.Namespace) -> int:
     data_dir = Path(args.data_dir)
+    queue_path = data_dir / "gold_audit_queue_40.jsonl"
+    if not queue_path.exists():
+        raise SystemExit(
+            f"Missing hydrated audit queue at {queue_path}. "
+            "Run `uv run trial-extract-bench hydrate` to fetch abstracts locally from NCBI "
+            "E-utilities and verify SHA-256 parity."
+        )
     run_gold_audit_session(
-        queue_path=data_dir / "gold_audit_queue_40.jsonl",
+        queue_path=queue_path,
         output_path=data_dir / "gold_audit_40.jsonl",
+        linkage_path=data_dir / "linkage_adjudication_200.jsonl",
+        reviewer=args.reviewer,
+        revise_nct=args.revise,
     )
     return 0
 
@@ -192,6 +232,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_fetch.add_argument("--n-gold", type=int, default=40)
     p_fetch.add_argument("--seed", type=int, default=20261201)
     p_fetch.set_defaults(func=cmd_fetch)
+
+    p_hydrate = sub.add_parser(
+        "hydrate",
+        help="Hydrate local PubMed abstracts from committed ID + SHA-256 manifests via NCBI E-utilities",
+    )
+    p_hydrate.add_argument("--data-dir", default=str(DATA_DIR))
+    p_hydrate.add_argument(
+        "--force",
+        action="store_true",
+        help="Re-fetch from NCBI E-utilities even if local hydrated files already match manifest digests",
+    )
+    p_hydrate.set_defaults(func=cmd_hydrate)
 
     p_base = sub.add_parser(
         "baseline", help="Run deterministic regex baseline and score against silver"
@@ -238,8 +290,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp.add_argument("--artifacts-dir", default=str(ARTIFACTS_DIR))
     p_cmp.set_defaults(func=cmd_compare)
 
-    p_audit = sub.add_parser("audit", help="Run interactive 40-trial human gold audit session")
+    p_audit = sub.add_parser(
+        "audit",
+        help="Run interactive human gold audit on un-audited eligible trials, or pass --revise <NCTId> --reviewer <name> to revise an existing AI-assisted or human record",
+    )
     p_audit.add_argument("--data-dir", default=str(DATA_DIR))
+    p_audit.add_argument(
+        "--reviewer", default=None, help="Reviewer name recorded in revision history"
+    )
+    p_audit.add_argument(
+        "--revise",
+        default=None,
+        help="Eligible NCTId to re-audit/upgrade (required when revising already-audited pinned rows) and append to revision history",
+    )
     p_audit.set_defaults(func=cmd_audit)
     return parser
 

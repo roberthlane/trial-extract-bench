@@ -1,0 +1,214 @@
+"""Tests for interactive human gold audit CLI (blind prompts, quarantine skip, quote check, revise)."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+import pytest
+
+from trial_extract_bench.audit_cli import load_jsonl_models, run_gold_audit_session
+from trial_extract_bench.schema import (
+    AbstractSection,
+    GoldAuditRecord,
+    RegistryLabels,
+    TrialLinkageRecord,
+    TrialRecord,
+    compute_title_sha256,
+)
+
+
+def _trial(nct_id: str, pmid: str, abstract: str, enrollment_reg: int) -> TrialRecord:
+    return TrialRecord(
+        nct_id=nct_id,
+        pmid=pmid,
+        pub_year=2024,
+        journal="Clin Trials",
+        article_title="Randomized Phase 3 Study",
+        abstract_text=abstract,
+        abstract_sections=[AbstractSection(label=None, text=abstract)],
+        abstract_sha256=hashlib.sha256(abstract.encode("utf-8")).hexdigest(),
+        registry_labels=RegistryLabels(
+            enrollment_n=enrollment_reg,
+            enrollment_type="ACTUAL",
+            study_phase="PHASE3",
+            is_randomized=True,
+            allocation_raw="RANDOMIZED",
+            masking_level="TRIPLE_OR_QUADRUPLE_BLIND",
+            masking_raw="QUADRUPLE",
+            arm_count=2,
+            intervention_type="DRUG",
+        ),
+        fetched_at_utc="2026-12-02T00:00:00Z",
+    )
+
+
+def test_audit_cli_skips_quarantined_hides_registry_verifies_quotes_and_revises(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    good_abs = (
+        "This randomized, double-blind, phase 3 trial enrolled 120 patients across 2 arms "
+        "receiving oral drug or placebo for 12 weeks. " * 4
+    )
+    bad_abs = (
+        "This unrelated observational registry study NCT09999999 followed 500 participants "
+        "retrospectively without intervention. " * 4
+    )
+    eligible_trial = _trial("NCT00001001", "55550001", good_abs, enrollment_reg=999)
+    quarantined_trial = _trial("NCT00001002", "55550002", bad_abs, enrollment_reg=888)
+
+    queue_path = tmp_path / "gold_audit_queue_40.jsonl"
+    linkage_path = tmp_path / "linkage_adjudication_200.jsonl"
+    output_path = tmp_path / "gold_audit_40.jsonl"
+
+    queue_path.write_text(
+        eligible_trial.model_dump_json() + "\n" + quarantined_trial.model_dump_json() + "\n",
+        encoding="utf-8",
+    )
+    adjs = [
+        TrialLinkageRecord(
+            nct_id=eligible_trial.nct_id,
+            pmid=eligible_trial.pmid,
+            abstract_sha256=eligible_trial.abstract_sha256,
+            article_title_sha256=compute_title_sha256(eligible_trial.article_title),
+            linkage_status="verified_nct_primary",
+            article_class="primary_report",
+            eligible_for_silver=True,
+            eligible_for_gold=True,
+            reason="Verified primary trial.",
+        ),
+        TrialLinkageRecord(
+            nct_id=quarantined_trial.nct_id,
+            pmid=quarantined_trial.pmid,
+            abstract_sha256=quarantined_trial.abstract_sha256,
+            article_title_sha256=compute_title_sha256(quarantined_trial.article_title),
+            linkage_status="quarantined_conflict",
+            article_class="conflicting_trial",
+            eligible_for_silver=False,
+            eligible_for_gold=False,
+            reason="Conflicting NCT ID.",
+        ),
+    ]
+    linkage_path.write_text("\n".join(a.model_dump_json() for a in adjs) + "\n", encoding="utf-8")
+
+    # First pass: include a non-exact quote attempt that must be rejected and retried,
+    # AND a title-only verbatim quote ("Phase 3 Study", present in article_title but not abstract_text)
+    first_pass_inputs = iter(
+        [
+            # enrollment_n: bad quote first, then valid verbatim quote
+            "120",
+            "paraphrased not in abstract",
+            "120",
+            "enrolled 120 patients",
+            # study_phase: exact quote drawn from article_title (aligns with codebook title-or-abstract rule)
+            "PHASE3",
+            "Phase 3 Study",
+            # is_randomized
+            "true",
+            "randomized",
+            # masking_level
+            "DOUBLE_BLIND",
+            "double-blind",
+            # arm_count
+            "2",
+            "2 arms",
+            # intervention_type
+            "DRUG",
+            "oral drug",
+            # optional note + revision summary
+            "First blind human pass.",
+            "Initial human audit.",
+        ]
+    )
+    records = run_gold_audit_session(
+        queue_path=queue_path,
+        output_path=output_path,
+        linkage_path=linkage_path,
+        reviewer="Dr. Jane Doe",
+        input_fn=lambda _: next(first_pass_inputs),
+    )
+    out = capsys.readouterr().out
+
+    # Registry defaults (999, QUADRUPLE, TRIPLE_OR_QUADRUPLE_BLIND) must NOT be exposed during labeling
+    assert "999" not in out
+    assert "QUADRUPLE" not in out
+    assert "NCT00001002" not in out
+    assert "1 quarantined/ineligible skipped" in out
+    assert "Quote not found verbatim" in out
+
+    assert len(records) == 1
+    rec = records[0]
+    assert rec.nct_id == "NCT00001001"
+    assert rec.abstract_sha256 == eligible_trial.abstract_sha256
+    assert rec.article_title_sha256 == compute_title_sha256(eligible_trial.article_title)
+    assert rec.fields["study_phase"].evidence_quote == "Phase 3 Study"
+    assert rec.auditor == "Dr. Jane Doe"
+    assert rec.audit_kind == "human_verified"
+    assert rec.fields["enrollment_n"].gold_value == 120
+    assert rec.fields["enrollment_n"].registry_drift is True  # 120 vs hidden CT.gov 999
+    assert len(rec.revision_history) == 1
+    assert rec.revision_history[0].reviewer == "Dr. Jane Doe"
+
+    # Running again without --revise once all eligible trials are completed prints a --revise hint
+    noop_records = run_gold_audit_session(
+        queue_path=queue_path,
+        output_path=output_path,
+        linkage_path=linkage_path,
+        reviewer="Dr. Third Reviewer",
+        input_fn=lambda _: "",
+    )
+    noop_out = capsys.readouterr().out
+    assert len(noop_records) == 1
+    assert "--revise <NCTId> --reviewer" in noop_out
+
+    # Revising a quarantined trial must fail closed
+    with pytest.raises(ValueError, match="not eligible"):
+        run_gold_audit_session(
+            queue_path=queue_path,
+            output_path=output_path,
+            linkage_path=linkage_path,
+            reviewer="Dr. Second Reviewer",
+            revise_nct="NCT00001002",
+            input_fn=lambda _: "",
+        )
+
+    # Revising the eligible pinned trial preserves history and writes cleanly without duplicates
+    revise_inputs = iter(
+        [
+            "ambiguous",
+            "Testing revision workflow to ambiguous.",
+            "120",
+            "PHASE3",
+            "phase 3 trial",
+            "true",
+            "randomized",
+            "DOUBLE_BLIND",
+            "double-blind",
+            "2",
+            "2 arms",
+            "DRUG",
+            "oral drug",
+            "Revised enrollment to ambiguous.",
+            "Second-pass human revision.",
+        ]
+    )
+    revised = run_gold_audit_session(
+        queue_path=queue_path,
+        output_path=output_path,
+        linkage_path=linkage_path,
+        reviewer="Dr. Second Reviewer",
+        revise_nct="NCT00001001",
+        input_fn=lambda _: next(revise_inputs),
+    )
+    assert len(revised) == 1
+    disk_records: list[GoldAuditRecord] = load_jsonl_models(output_path, GoldAuditRecord)
+    assert len(disk_records) == 1
+    rev = disk_records[0]
+    assert rev.auditor == "Dr. Second Reviewer"
+    assert rev.fields["enrollment_n"].field_status == "ambiguous"
+    assert rev.fields["enrollment_n"].registry_drift is False
+    assert rev.fields["enrollment_n"].acceptable_values == [120]
+    assert len(rev.revision_history) == 2
+    assert rev.revision_history[0].reviewer == "Dr. Jane Doe"
+    assert rev.revision_history[1].reviewer == "Dr. Second Reviewer"
+    assert rev.revision_history[1].summary == "Second-pass human revision."

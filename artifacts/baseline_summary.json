@@ -1,197 +1,283 @@
 {
   "model_id": "regex-baseline-v1",
   "provider": "deterministic-python",
-  "n_trials": 200,
+  "n_trials": 182,
+  "n_matched_predictions": 182,
+  "n_missing_predictions": 0,
+  "total_evaluatable_slots": 1047,
+  "total_answered_slots": 527,
+  "total_explicit_abstention_slots": 520,
+  "total_schema_invalid_slots": 0,
+  "total_missing_prediction_slots": 0,
   "schema_valid_rate": 1.0,
-  "overall_coverage": 0.4683,
-  "overall_exact_accuracy": 0.3536,
+  "overall_coverage": 0.503343,
+  "overall_exact_accuracy": 0.383954,
+  "overall_exact_accuracy_ci95_cluster": [
+    0.35311,
+    0.41438
+  ],
   "overall_exact_accuracy_ci95": [
-    0.3265,
-    0.3817
+    0.35311,
+    0.41438
   ],
-  "precision_when_answered": 0.7551,
+  "overall_exact_accuracy_ci95_method": "trial_cluster_bootstrap",
+  "overall_exact_accuracy_ci95_wilson_slot": [
+    0.35497,
+    0.413787
+  ],
+  "precision_when_answered": 0.762808,
+  "precision_when_answered_ci95_cluster": [
+    0.726103,
+    0.797048
+  ],
   "precision_when_answered_ci95": [
-    0.7171,
-    0.7895
+    0.726103,
+    0.797048
   ],
+  "precision_when_answered_ci95_method": "trial_cluster_bootstrap",
+  "quote_substring_match_rate": 1.0,
   "quote_grounded_rate": 1.0,
-  "brier_score": 0.187,
-  "ece_10bin": 0.1102,
+  "brier_score": 0.181539,
+  "ece_10bin": 0.107647,
   "risk_coverage_curve": [
     {
       "threshold": 0.0,
-      "answered": 539,
-      "coverage": 0.4683,
-      "error_rate": 0.2449,
-      "human_review_rate": 0.5317
+      "answered": 527,
+      "coverage": 0.503343,
+      "error_rate": 0.237192,
+      "explicit_abstention_slots": 520,
+      "schema_invalid_slots": 0,
+      "missing_prediction_slots": 0,
+      "threshold_routed_slots": 0,
+      "total_human_review_slots": 520,
+      "human_review_rate": 0.496657
     },
     {
       "threshold": 0.5,
-      "answered": 539,
-      "coverage": 0.4683,
-      "error_rate": 0.2449,
-      "human_review_rate": 0.5317
+      "answered": 527,
+      "coverage": 0.503343,
+      "error_rate": 0.237192,
+      "explicit_abstention_slots": 520,
+      "schema_invalid_slots": 0,
+      "missing_prediction_slots": 0,
+      "threshold_routed_slots": 0,
+      "total_human_review_slots": 520,
+      "human_review_rate": 0.496657
     },
     {
       "threshold": 0.6,
-      "answered": 539,
-      "coverage": 0.4683,
-      "error_rate": 0.2449,
-      "human_review_rate": 0.5317
+      "answered": 527,
+      "coverage": 0.503343,
+      "error_rate": 0.237192,
+      "explicit_abstention_slots": 520,
+      "schema_invalid_slots": 0,
+      "missing_prediction_slots": 0,
+      "threshold_routed_slots": 0,
+      "total_human_review_slots": 520,
+      "human_review_rate": 0.496657
     },
     {
       "threshold": 0.7,
-      "answered": 539,
-      "coverage": 0.4683,
-      "error_rate": 0.2449,
-      "human_review_rate": 0.5317
+      "answered": 527,
+      "coverage": 0.503343,
+      "error_rate": 0.237192,
+      "explicit_abstention_slots": 520,
+      "schema_invalid_slots": 0,
+      "missing_prediction_slots": 0,
+      "threshold_routed_slots": 0,
+      "total_human_review_slots": 520,
+      "human_review_rate": 0.496657
     },
     {
       "threshold": 0.8,
-      "answered": 358,
-      "coverage": 0.311,
-      "error_rate": 0.2179,
-      "human_review_rate": 0.689
+      "answered": 356,
+      "coverage": 0.340019,
+      "error_rate": 0.207865,
+      "explicit_abstention_slots": 520,
+      "schema_invalid_slots": 0,
+      "missing_prediction_slots": 0,
+      "threshold_routed_slots": 171,
+      "total_human_review_slots": 691,
+      "human_review_rate": 0.659981
     },
     {
       "threshold": 0.85,
-      "answered": 314,
-      "coverage": 0.2728,
-      "error_rate": 0.2134,
-      "human_review_rate": 0.7272
+      "answered": 310,
+      "coverage": 0.296084,
+      "error_rate": 0.206452,
+      "explicit_abstention_slots": 520,
+      "schema_invalid_slots": 0,
+      "missing_prediction_slots": 0,
+      "threshold_routed_slots": 217,
+      "total_human_review_slots": 737,
+      "human_review_rate": 0.703916
     },
     {
       "threshold": 0.9,
-      "answered": 200,
-      "coverage": 0.1738,
-      "error_rate": 0.055,
-      "human_review_rate": 0.8262
+      "answered": 198,
+      "coverage": 0.189112,
+      "error_rate": 0.050505,
+      "explicit_abstention_slots": 520,
+      "schema_invalid_slots": 0,
+      "missing_prediction_slots": 0,
+      "threshold_routed_slots": 329,
+      "total_human_review_slots": 849,
+      "human_review_rate": 0.810888
     },
     {
       "threshold": 0.95,
       "answered": 0,
       "coverage": 0.0,
       "error_rate": null,
+      "explicit_abstention_slots": 520,
+      "schema_invalid_slots": 0,
+      "missing_prediction_slots": 0,
+      "threshold_routed_slots": 527,
+      "total_human_review_slots": 1047,
       "human_review_rate": 1.0
     }
   ],
-  "latency_ms_p50": 0.297,
-  "latency_ms_p95": 0.513,
+  "latency_ms_p50": 0.309,
+  "latency_ms_p95": 0.546,
   "total_cost_usd": 0.0,
   "fields": {
     "enrollment_n": {
-      "evaluatable_n": 200,
-      "answered_n": 72,
-      "coverage": 0.36,
-      "exact_correct_n": 37,
-      "overall_accuracy": 0.185,
+      "evaluatable_n": 182,
+      "answered_n": 73,
+      "explicit_abstention_n": 109,
+      "schema_invalid_n": 0,
+      "missing_prediction_n": 0,
+      "coverage": 0.401099,
+      "exact_correct_n": 39,
+      "overall_accuracy": 0.214286,
       "overall_accuracy_ci95": [
-        0.1373,
-        0.2446
+        0.160903,
+        0.27948
       ],
-      "precision_when_answered": 0.5139,
+      "precision_when_answered": 0.534247,
       "precision_when_answered_ci95": [
-        0.4007,
-        0.6257
+        0.420989,
+        0.64408
       ],
+      "quote_substring_match_rate": 1.0,
       "quote_grounded_rate": 1.0,
-      "within_5pct_overall": 0.21,
-      "within_5pct_when_answered": 0.5833
+      "within_5pct_overall": 0.236264,
+      "within_5pct_when_answered": 0.589041
     },
     "study_phase": {
-      "evaluatable_n": 200,
+      "evaluatable_n": 182,
       "answered_n": 78,
-      "coverage": 0.39,
-      "exact_correct_n": 70,
-      "overall_accuracy": 0.35,
+      "explicit_abstention_n": 104,
+      "schema_invalid_n": 0,
+      "missing_prediction_n": 0,
+      "coverage": 0.428571,
+      "exact_correct_n": 71,
+      "overall_accuracy": 0.39011,
       "overall_accuracy_ci95": [
-        0.2873,
-        0.4184
+        0.322216,
+        0.462547
       ],
-      "precision_when_answered": 0.8974,
+      "precision_when_answered": 0.910256,
       "precision_when_answered_ci95": [
-        0.8105,
-        0.9471
+        0.826153,
+        0.955847
       ],
+      "quote_substring_match_rate": 1.0,
       "quote_grounded_rate": 1.0,
-      "cohens_kappa_answered": 0.8302,
-      "macro_f1_answered": 0.8977
+      "cohens_kappa_answered": 0.85163,
+      "macro_f1_answered": 0.905413
     },
     "is_randomized": {
-      "evaluatable_n": 151,
-      "answered_n": 121,
-      "coverage": 0.8013,
-      "exact_correct_n": 120,
-      "overall_accuracy": 0.7947,
+      "evaluatable_n": 137,
+      "answered_n": 118,
+      "explicit_abstention_n": 19,
+      "schema_invalid_n": 0,
+      "missing_prediction_n": 0,
+      "coverage": 0.861314,
+      "exact_correct_n": 117,
+      "overall_accuracy": 0.854015,
       "overall_accuracy_ci95": [
-        0.7234,
-        0.8514
+        0.785251,
+        0.903466
       ],
-      "precision_when_answered": 0.9917,
+      "precision_when_answered": 0.991525,
       "precision_when_answered_ci95": [
-        0.9547,
-        0.9985
+        0.953554,
+        0.998502
       ],
+      "quote_substring_match_rate": 1.0,
       "quote_grounded_rate": 1.0,
-      "cohens_kappa_answered": 0.796,
-      "macro_f1_answered": 0.8979
+      "cohens_kappa_answered": 0.795848,
+      "macro_f1_answered": 0.897835
     },
     "masking_level": {
-      "evaluatable_n": 200,
-      "answered_n": 91,
-      "coverage": 0.455,
-      "exact_correct_n": 43,
-      "overall_accuracy": 0.215,
+      "evaluatable_n": 182,
+      "answered_n": 90,
+      "explicit_abstention_n": 92,
+      "schema_invalid_n": 0,
+      "missing_prediction_n": 0,
+      "coverage": 0.494505,
+      "exact_correct_n": 44,
+      "overall_accuracy": 0.241758,
       "overall_accuracy_ci95": [
-        0.1637,
-        0.277
+        0.185309,
+        0.308883
       ],
-      "precision_when_answered": 0.4725,
+      "precision_when_answered": 0.488889,
       "precision_when_answered_ci95": [
-        0.3732,
-        0.5741
+        0.388205,
+        0.590483
       ],
+      "quote_substring_match_rate": 1.0,
       "quote_grounded_rate": 1.0,
-      "cohens_kappa_answered": 0.3145,
-      "macro_f1_answered": 0.3592,
-      "clinical_collapsed_overall": 0.425,
-      "clinical_collapsed_when_answered": 0.9341
+      "cohens_kappa_answered": 0.332366,
+      "macro_f1_answered": 0.360549,
+      "clinical_collapsed_overall": 0.461538,
+      "clinical_collapsed_when_answered": 0.933333
     },
     "arm_count": {
-      "evaluatable_n": 200,
-      "answered_n": 18,
-      "coverage": 0.09,
-      "exact_correct_n": 16,
-      "overall_accuracy": 0.08,
+      "evaluatable_n": 182,
+      "answered_n": 19,
+      "explicit_abstention_n": 163,
+      "schema_invalid_n": 0,
+      "missing_prediction_n": 0,
+      "coverage": 0.104396,
+      "exact_correct_n": 17,
+      "overall_accuracy": 0.093407,
       "overall_accuracy_ci95": [
-        0.0498,
-        0.126
+        0.059137,
+        0.144485
       ],
-      "precision_when_answered": 0.8889,
+      "precision_when_answered": 0.894737,
       "precision_when_answered_ci95": [
-        0.672,
-        0.969
+        0.686059,
+        0.970641
       ],
+      "quote_substring_match_rate": 1.0,
       "quote_grounded_rate": 1.0
     },
     "intervention_type": {
-      "evaluatable_n": 200,
-      "answered_n": 159,
-      "coverage": 0.795,
-      "exact_correct_n": 121,
-      "overall_accuracy": 0.605,
+      "evaluatable_n": 182,
+      "answered_n": 149,
+      "explicit_abstention_n": 33,
+      "schema_invalid_n": 0,
+      "missing_prediction_n": 0,
+      "coverage": 0.818681,
+      "exact_correct_n": 114,
+      "overall_accuracy": 0.626374,
       "overall_accuracy_ci95": [
-        0.5359,
-        0.6702
+        0.55416,
+        0.693363
       ],
-      "precision_when_answered": 0.761,
+      "precision_when_answered": 0.765101,
       "precision_when_answered_ci95": [
-        0.6891,
-        0.8206
+        0.690899,
+        0.825976
       ],
+      "quote_substring_match_rate": 1.0,
       "quote_grounded_rate": 1.0,
-      "cohens_kappa_answered": 0.3583,
-      "macro_f1_answered": 0.4009
+      "cohens_kappa_answered": 0.34788,
+      "macro_f1_answered": 0.515491
     }
   }
 }
