@@ -1,6 +1,7 @@
 {
   "n_silver_trials": 200,
-  "n_gold_audited_trials": 0,
+  "n_gold_audited_trials": 40,
+  "gold_audit_auditor": "Antigravity AI-Assisted Verbatim Reference Audit (blind to model outputs)",
   "models_evaluated": 6,
   "leaderboard": [
     {
@@ -210,6 +211,22 @@
         "masking_granularity_drift": 57,
         "ungrounded_quote": 75,
         "wrong_category": 92
+      },
+      "gold_audit": {
+        "n_gold_trials": 40,
+        "stated_fields_n": 185,
+        "stated_exact_accuracy": 0.9243,
+        "stated_exact_accuracy_ci95": [
+          0.877,
+          0.9544
+        ],
+        "unreported_fields_n": 55,
+        "hallucination_rate_on_unreported": 0.1455,
+        "hallucination_rate_ci95": [
+          0.0756,
+          0.2616
+        ],
+        "registry_abstract_drift_rate": 0.1583
       }
     },
     {
@@ -420,6 +437,22 @@
         "schema_invalid": 12,
         "ungrounded_quote": 119,
         "wrong_category": 79
+      },
+      "gold_audit": {
+        "n_gold_trials": 40,
+        "stated_fields_n": 185,
+        "stated_exact_accuracy": 0.9081,
+        "stated_exact_accuracy_ci95": [
+          0.8578,
+          0.9418
+        ],
+        "unreported_fields_n": 55,
+        "hallucination_rate_on_unreported": 0.0545,
+        "hallucination_rate_ci95": [
+          0.0187,
+          0.1485
+        ],
+        "registry_abstract_drift_rate": 0.1583
       }
     },
     {
@@ -629,6 +662,22 @@
         "masking_granularity_drift": 51,
         "ungrounded_quote": 42,
         "wrong_category": 77
+      },
+      "gold_audit": {
+        "n_gold_trials": 40,
+        "stated_fields_n": 185,
+        "stated_exact_accuracy": 0.8865,
+        "stated_exact_accuracy_ci95": [
+          0.8327,
+          0.9245
+        ],
+        "unreported_fields_n": 55,
+        "hallucination_rate_on_unreported": 0.0,
+        "hallucination_rate_ci95": [
+          0.0,
+          0.0653
+        ],
+        "registry_abstract_drift_rate": 0.1583
       }
     },
     {
@@ -840,6 +889,22 @@
         "schema_invalid": 45,
         "ungrounded_quote": 84,
         "wrong_category": 80
+      },
+      "gold_audit": {
+        "n_gold_trials": 40,
+        "stated_fields_n": 185,
+        "stated_exact_accuracy": 0.8865,
+        "stated_exact_accuracy_ci95": [
+          0.8327,
+          0.9245
+        ],
+        "unreported_fields_n": 55,
+        "hallucination_rate_on_unreported": 0.0182,
+        "hallucination_rate_ci95": [
+          0.0032,
+          0.0961
+        ],
+        "registry_abstract_drift_rate": 0.1583
       }
     },
     {
@@ -1051,6 +1116,22 @@
         "schema_invalid": 46,
         "ungrounded_quote": 47,
         "wrong_category": 68
+      },
+      "gold_audit": {
+        "n_gold_trials": 40,
+        "stated_fields_n": 185,
+        "stated_exact_accuracy": 0.9027,
+        "stated_exact_accuracy_ci95": [
+          0.8515,
+          0.9376
+        ],
+        "unreported_fields_n": 55,
+        "hallucination_rate_on_unreported": 0.0,
+        "hallucination_rate_ci95": [
+          0.0,
+          0.0653
+        ],
+        "registry_abstract_drift_rate": 0.1583
       }
     },
     {
@@ -1259,6 +1340,22 @@
         "enrollment_within_5pct_drift": 5,
         "masking_granularity_drift": 42,
         "wrong_category": 55
+      },
+      "gold_audit": {
+        "n_gold_trials": 40,
+        "stated_fields_n": 185,
+        "stated_exact_accuracy": 0.4865,
+        "stated_exact_accuracy_ci95": [
+          0.4155,
+          0.558
+        ],
+        "unreported_fields_n": 55,
+        "hallucination_rate_on_unreported": 0.0,
+        "hallucination_rate_ci95": [
+          0.0,
+          0.0653
+        ],
+        "registry_abstract_drift_rate": 0.1583
       }
     }
   ],

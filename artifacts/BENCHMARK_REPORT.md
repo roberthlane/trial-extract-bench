@@ -1,7 +1,7 @@
 # Benchmark Report — `trial-extract-bench`
 
 - **Silver Trials:** `200` (ClinicalTrials.gov v2 + NCBI PubMed)
-- **Human-Audited Gold Trials:** `0`
+- **Audited Reference Trials:** `40` (Antigravity AI-Assisted Verbatim Reference Audit (blind to model outputs))
 - **Models Evaluated:** `6`
 
 ## Leaderboard (Silver Benchmark)
@@ -14,6 +14,19 @@
 | `meta-llama/llama-3.3-70b-instruct` | open_weight | 74.1% | **56.7%** | 76.5% | 91.8% | 89.7% | 0.191 | 2786.8 ms | $0.39 |
 | `qwen/qwen-2.5-72b-instruct` | open_weight | 72.6% | **56.7%** | 78.1% | 93.0% | 92.8% | 0.159 | 48638.6 ms | $0.51 |
 | `regex-baseline-v1` | baseline | 46.8% | **35.4%** | 75.5% | 93.4% | 100.0% | 0.110 | 0.3 ms | $0.00 |
+
+## 40-Trial Verbatim Reference Audit (Abstract Truth & Null Discipline)
+
+- **Stated Abstract Slots:** `185` | **Unreported Slots:** `55` | **Registry–Abstract Drift Rate:** `15.8%`
+
+| Model | Tier | Stated Exact Acc. (95% CI) | Hallucination Rate on Unreported (95% CI) |
+| :--- | :--- | :---: | :---: |
+| `claude-sonnet-4-6` | frontier | **92.4%** (87.7%–95.4%) | 14.5% (7.6%–26.2%) |
+| `openai/gpt-4.1-mini` | frontier | **90.8%** (85.8%–94.2%) | 5.5% (1.9%–14.8%) |
+| `gemini-3.5-flash` | frontier | **88.6%** (83.3%–92.5%) | 0.0% (0.0%–6.5%) |
+| `meta-llama/llama-3.3-70b-instruct` | open_weight | **88.6%** (83.3%–92.5%) | 1.8% (0.3%–9.6%) |
+| `qwen/qwen-2.5-72b-instruct` | open_weight | **90.3%** (85.2%–93.8%) | 0.0% (0.0%–6.5%) |
+| `regex-baseline-v1` | baseline | **48.6%** (41.5%–55.8%) | 0.0% (0.0%–6.5%) |
 
 ## Pairwise Exact McNemar Significance Tests
 

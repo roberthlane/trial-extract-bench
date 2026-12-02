@@ -7,8 +7,14 @@ import json
 from pathlib import Path
 
 from trial_extract_bench.audit_cli import load_jsonl_models
+from trial_extract_bench.grounding import verify_quote
 from trial_extract_bench.metrics import evaluate_against_silver
-from trial_extract_bench.schema import ModelPredictionRecord, TrialRecord
+from trial_extract_bench.schema import (
+    EXTRACTION_FIELDS,
+    GoldAuditRecord,
+    ModelPredictionRecord,
+    TrialRecord,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = REPO_ROOT / "data"
@@ -84,3 +90,35 @@ def test_pinned_model_predictions_and_summary_integrity() -> None:
         assert committed["overall_coverage"] == recomputed["overall_coverage"]
         assert committed["schema_valid_rate"] == recomputed["schema_valid_rate"]
         assert committed["quote_grounded_rate"] == recomputed["quote_grounded_rate"]
+
+
+def test_pinned_gold_audit_40_verbatim_grounding_and_integrity() -> None:
+    queue: list[TrialRecord] = load_jsonl_models(
+        DATA_DIR / "gold_audit_queue_40.jsonl", TrialRecord
+    )
+    audits: list[GoldAuditRecord] = load_jsonl_models(
+        DATA_DIR / "gold_audit_40.jsonl", GoldAuditRecord
+    )
+    assert len(audits) == 40
+
+    by_nct = {t.nct_id: t for t in queue}
+    audit_ncts = {a.nct_id for a in audits}
+    assert audit_ncts == set(by_nct.keys())
+
+    for audit in audits:
+        trial = by_nct[audit.nct_id]
+        assert set(audit.fields.keys()) == set(EXTRACTION_FIELDS)
+        for fname in EXTRACTION_FIELDS:
+            ga = audit.fields[fname]
+            if ga.stated_in_abstract:
+                assert ga.gold_value is not None
+                gres = verify_quote(trial.abstract_text, ga.gold_value, ga.evidence_quote)
+                assert gres.status == "exact", (
+                    f"{audit.nct_id}.{fname} audit quote must be exact verbatim substring"
+                )
+            else:
+                assert ga.gold_value is None
+
+    summary = json.loads((ARTIFACTS_DIR / "benchmark_summary.json").read_text(encoding="utf-8"))
+    assert summary["n_gold_audited_trials"] == 40
+    assert all("gold_audit" in row for row in summary["leaderboard"])

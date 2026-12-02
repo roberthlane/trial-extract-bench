@@ -236,6 +236,7 @@ def build_benchmark_report(
     summary = {
         "n_silver_trials": len(trials),
         "n_gold_audited_trials": len(gold_audits),
+        "gold_audit_auditor": gold_audits[0].auditor if gold_audits else None,
         "models_evaluated": len(model_reports),
         "leaderboard": model_reports,
         "pairwise_mcnemar": pairwise,
@@ -253,11 +254,14 @@ def build_benchmark_report(
 
 def render_markdown_report(summary: dict[str, Any]) -> str:
     """Render a concise GitHub-ready markdown leaderboard and Pareto table."""
+    auditor_note = (
+        f" ({summary['gold_audit_auditor']})" if summary.get("gold_audit_auditor") else ""
+    )
     lines = [
         "# Benchmark Report — `trial-extract-bench`",
         "",
         f"- **Silver Trials:** `{summary['n_silver_trials']}` (ClinicalTrials.gov v2 + NCBI PubMed)",
-        f"- **Human-Audited Gold Trials:** `{summary['n_gold_audited_trials']}`",
+        f"- **Audited Reference Trials:** `{summary['n_gold_audited_trials']}`{auditor_note}",
         f"- **Models Evaluated:** `{summary['models_evaluated']}`",
         "",
         "## Leaderboard (Silver Benchmark)",
@@ -281,6 +285,39 @@ def render_markdown_report(summary: dict[str, Any]) -> str:
             f"{grd_str} | {ece_str} | {m['latency_ms_p50']:.1f} ms | "
             f"${m['cost_per_1k_trials_usd']:.2f} |"
         )
+
+    gold_rows = [m for m in summary["leaderboard"] if m.get("gold_audit")]
+    if gold_rows:
+        sample_g = gold_rows[0]["gold_audit"]
+        drift_pct = (
+            f"{sample_g['registry_abstract_drift_rate']:.1%}"
+            if sample_g.get("registry_abstract_drift_rate") is not None
+            else "—"
+        )
+        lines.extend(
+            [
+                "",
+                f"## {sample_g['n_gold_trials']}-Trial Verbatim Reference Audit (Abstract Truth & Null Discipline)",
+                "",
+                f"- **Stated Abstract Slots:** `{sample_g['stated_fields_n']}` | **Unreported Slots:** `{sample_g['unreported_fields_n']}` | **Registry–Abstract Drift Rate:** `{drift_pct}`",
+                "",
+                "| Model | Tier | Stated Exact Acc. (95% CI) | Hallucination Rate on Unreported (95% CI) |",
+                "| :--- | :--- | :---: | :---: |",
+            ]
+        )
+        for m in gold_rows:
+            g = m["gold_audit"]
+            s_acc = (
+                f"**{g['stated_exact_accuracy']:.1%}** ({g['stated_exact_accuracy_ci95'][0]:.1%}–{g['stated_exact_accuracy_ci95'][1]:.1%})"
+                if g.get("stated_exact_accuracy") is not None
+                else "—"
+            )
+            h_rate = (
+                f"{g['hallucination_rate_on_unreported']:.1%} ({g['hallucination_rate_ci95'][0]:.1%}–{g['hallucination_rate_ci95'][1]:.1%})"
+                if g.get("hallucination_rate_on_unreported") is not None
+                else "—"
+            )
+            lines.append(f"| `{m['model_id']}` | {m['tier']} | {s_acc} | {h_rate} |")
 
     if summary["pairwise_mcnemar"]:
         lines.extend(
