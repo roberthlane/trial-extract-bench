@@ -158,6 +158,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             api_key=api_key,
             limit=args.limit,
             sleep_s=args.sleep,
+            workers=args.workers,
         )
     return 0
 
@@ -216,7 +217,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument(
         "--limit", type=int, default=None, help="Cap number of trials (e.g. 5 for smoke test)"
     )
-    p_run.add_argument("--sleep", type=float, default=0.15, help="Delay between requests (seconds)")
+    p_run.add_argument(
+        "--sleep", type=float, default=0.15, help="Delay between sequential requests (seconds)"
+    )
+    p_run.add_argument(
+        "--workers", type=int, default=1, help="Concurrent worker threads per model run (e.g. 4-6)"
+    )
     p_run.add_argument(
         "--dry-run", action="store_true", help="Print estimated tokens/cost without calling APIs"
     )

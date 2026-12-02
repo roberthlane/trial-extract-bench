@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -61,9 +63,9 @@ MODEL_PRESETS: dict[str, ModelSpec] = {
         output_usd_per_1m=1.60,
         notes="OpenAI fast low-cost structured-output tier",
     ),
-    "gemini-2.5-flash": ModelSpec(
-        alias="gemini-2.5-flash",
-        model_id="gemini-2.5-flash",
+    "gemini-3.5-flash": ModelSpec(
+        alias="gemini-3.5-flash",
+        model_id="gemini-3.5-flash",
         provider="gemini",
         tier="frontier",
         env_var="GEMINI_API_KEY",
@@ -95,7 +97,7 @@ MODEL_PRESETS: dict[str, ModelSpec] = {
 
 
 def load_dotenv_if_present(env_path: Path) -> None:
-    """Populate os.environ from a local gitignored .env file without overriding existing vars."""
+    """Populate os.environ from a local gitignored .env file (non-empty .env values win)."""
     if not env_path.exists():
         return
     for raw_line in env_path.read_text(encoding="utf-8").splitlines():
@@ -105,7 +107,7 @@ def load_dotenv_if_present(env_path: Path) -> None:
         key, value = line.split("=", 1)
         key = key.strip()
         value = value.strip().strip('"').strip("'")
-        if key and value and key not in os.environ:
+        if key and value:
             os.environ[key] = value
 
 
@@ -338,6 +340,7 @@ def run_model_benchmark(
     api_key: str,
     limit: int | None = None,
     sleep_s: float = 0.15,
+    workers: int = 1,
     client: httpx.Client | None = None,
 ) -> list[ModelPredictionRecord]:
     """Run resumable inference over trials, appending each prediction safely to JSONL."""
@@ -353,20 +356,36 @@ def run_model_benchmark(
         return existing
 
     owns_client = client is None
-    active_client = client or httpx.Client(timeout=60.0)
-    try:
-        for idx, trial in enumerate(pending, start=len(done_ids) + 1):
-            rec = invoke_model_once(active_client, spec, api_key, trial)
+    active_client = client or httpx.Client(timeout=90.0)
+    write_lock = threading.Lock()
+    completed_count = len(done_ids)
+
+    def _process(trial: TrialRecord) -> ModelPredictionRecord:
+        rec = invoke_model_once(active_client, spec, api_key, trial)
+        nonlocal completed_count
+        with write_lock:
             with out_path.open("a", encoding="utf-8") as fh:
                 fh.write(rec.model_dump_json() + "\n")
             existing.append(rec)
+            completed_count += 1
             print(
-                f"[{spec.alias}] {idx}/{len(target_trials)} {trial.nct_id} "
+                f"[{spec.alias}] {completed_count}/{len(target_trials)} {trial.nct_id} "
                 f"valid={rec.schema_valid} {rec.latency_ms:.0f}ms ${rec.cost_usd or 0.0:.5f}",
                 flush=True,
             )
-            if sleep_s > 0 and idx < len(target_trials):
-                time.sleep(sleep_s)
+        return rec
+
+    try:
+        if workers <= 1:
+            for idx, trial in enumerate(pending, start=1):
+                _process(trial)
+                if sleep_s > 0 and idx < len(pending):
+                    time.sleep(sleep_s)
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(_process, trial) for trial in pending]
+                for fut in as_completed(futures):
+                    fut.result()
     finally:
         if owns_client:
             active_client.close()

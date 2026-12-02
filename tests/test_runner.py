@@ -113,7 +113,7 @@ def test_all_four_provider_adapters_with_mock_transport() -> None:
         return httpx.Response(404)
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        for alias in ("gpt-4.1-mini", "qwen-2.5-72b", "claude-sonnet", "gemini-2.5-flash"):
+        for alias in ("gpt-4.1-mini", "qwen-2.5-72b", "claude-sonnet", "gemini-3.5-flash"):
             rec = invoke_model_once(client, MODEL_PRESETS[alias], "test-key", trial)
             assert rec.schema_valid is True
             assert rec.extraction is not None
