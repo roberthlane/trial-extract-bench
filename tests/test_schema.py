@@ -108,14 +108,45 @@ def test_gold_audit_and_linkage_schema_invariants() -> None:
             },
         )
 
-    # Quarantined linkage record cannot be marked eligible
+    # Ambiguous and unreported fields cannot set registry_drift=True
+    with pytest.raises(ValidationError):
+        GoldFieldAudit(
+            field_status="ambiguous",
+            gold_value=None,
+            stated_in_abstract=False,
+            registry_drift=True,
+            notes="Must not conflate ambiguity with strict registry drift.",
+        )
+
+    with pytest.raises(ValidationError):
+        GoldFieldAudit(
+            field_status="unreported",
+            gold_value=None,
+            stated_in_abstract=False,
+            registry_drift=True,
+        )
+
+    # Quarantined linkage record cannot be marked eligible (conflict or protocol)
     with pytest.raises(ValidationError):
         TrialLinkageRecord(
             nct_id="NCT02553915",
             pmid="25272149",
+            abstract_sha256="a" * 64,
             linkage_status="quarantined_conflict",
             article_class="conflicting_trial",
             eligible_for_silver=True,
             eligible_for_gold=False,
             reason="Conflicting NCT ID must never be eligible.",
+        )
+
+    with pytest.raises(ValidationError):
+        TrialLinkageRecord(
+            nct_id="NCT01653587",
+            pmid="24345099",
+            abstract_sha256="b" * 64,
+            linkage_status="quarantined_protocol",
+            article_class="protocol_only",
+            eligible_for_silver=True,
+            eligible_for_gold=False,
+            reason="Protocol-only article must never be eligible.",
         )

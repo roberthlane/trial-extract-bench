@@ -28,15 +28,19 @@ LinkageStatus = Literal[
     "corroborated_metadata_pooled_or_substudy",
     "quarantined_conflict",
     "quarantined_background",
+    "quarantined_protocol",
     "quarantined_unresolved",
 ]
 ArticleClass = Literal[
     "primary_report",
     "pooled_report",
     "substudy_or_extension",
+    "protocol_only",
     "background_citation",
     "conflicting_trial",
+    "unresolved",
 ]
+CostSource = Literal["provider_reported", "rate_card_estimate", "zero_cost_local"]
 GoldFieldStatus = Literal["stated", "unreported", "ambiguous"]
 AuditKind = Literal["ai_assisted_reference", "human_verified"]
 
@@ -178,12 +182,13 @@ class TrialRecord(BaseModel):
 
 
 class TrialLinkageRecord(BaseModel):
-    """Explicit adjudication record verifying whether a linked PubMed article belongs to an NCTId."""
+    """Explicit adjudication record binding a trial-article join to an exact abstract digest."""
 
     model_config = ConfigDict(extra="forbid")
 
     nct_id: str = Field(pattern=r"^NCT\d{8}$")
     pmid: str = Field(pattern=r"^\d+$")
+    abstract_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     ctgov_start_year: int | None = None
     pub_year: int | None = None
     pubmed_databank_ncts: list[str] = Field(default_factory=list)
@@ -193,6 +198,7 @@ class TrialLinkageRecord(BaseModel):
     article_class: ArticleClass
     eligible_for_silver: bool
     eligible_for_gold: bool
+    replaced_from_pmid: str | None = Field(default=None, pattern=r"^\d+$")
     pending_replacement_pmid: str | None = Field(default=None, pattern=r"^\d+$")
     reason: str = Field(min_length=10)
 
@@ -204,8 +210,12 @@ class TrialLinkageRecord(BaseModel):
         if not is_quarantined and self.article_class in (
             "background_citation",
             "conflicting_trial",
+            "protocol_only",
+            "unresolved",
         ):
-            raise ValueError("Conflicting or background citations must be quarantined.")
+            raise ValueError(
+                "Conflicting, background, protocol-only, or unresolved citations must be quarantined."
+            )
         return self
 
 
@@ -216,6 +226,7 @@ class ModelPredictionRecord(BaseModel):
 
     nct_id: str = Field(pattern=r"^NCT\d{8}$")
     pmid: str = Field(pattern=r"^\d+$")
+    abstract_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     model_id: str
     provider: str
     prompt_version: str
@@ -226,6 +237,7 @@ class ModelPredictionRecord(BaseModel):
     input_tokens: int | None = Field(default=None, ge=0)
     output_tokens: int | None = Field(default=None, ge=0)
     cost_usd: float | None = Field(default=None, ge=0.0)
+    cost_source: CostSource | None = None
     raw_response: str
     timestamp_utc: str
 
@@ -274,9 +286,13 @@ class GoldFieldAudit(BaseModel):
                 raise ValueError("field_status='unreported' requires gold_value=None.")
             if self.evidence_quote is not None:
                 raise ValueError("field_status='unreported' requires evidence_quote=None.")
+            if self.registry_drift:
+                raise ValueError("registry_drift may only be True when field_status=='stated'.")
         elif self.field_status == "ambiguous":
             if self.stated_in_abstract:
                 raise ValueError("field_status='ambiguous' requires stated_in_abstract=False.")
+            if self.registry_drift:
+                raise ValueError("registry_drift may only be True when field_status=='stated'.")
             if not self.notes or not self.notes.strip():
                 raise ValueError("field_status='ambiguous' requires explanatory notes.")
         return self
@@ -289,6 +305,7 @@ class GoldAuditRecord(BaseModel):
 
     nct_id: str = Field(pattern=r"^NCT\d{8}$")
     pmid: str = Field(pattern=r"^\d+$")
+    abstract_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     auditor: str = Field(min_length=2)
     audit_kind: AuditKind = "ai_assisted_reference"
     codebook_version: str = "codebook-v2"

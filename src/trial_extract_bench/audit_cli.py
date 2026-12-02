@@ -1,16 +1,20 @@
-"""Interactive terminal helper for Robert's 40-trial human gold audit (Phase 2)."""
+"""Interactive human gold-audit CLI enforcing fail-closed linkage, blind first pass, and exact quotes."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .grounding import verify_quote
 from .schema import (
     EXTRACTION_FIELDS,
     AuditRevision,
     GoldAuditRecord,
     GoldFieldAudit,
+    TrialLinkageRecord,
     TrialRecord,
+    validate_typed_field_value,
 )
 
 
@@ -26,35 +30,103 @@ def _parse_typed(field_name: str, raw: str) -> int | bool | str | None:
     if not cleaned or cleaned.lower() in ("null", "none", "n/a", "-"):
         return None
     if field_name in ("enrollment_n", "arm_count"):
-        return int(cleaned.replace(",", ""))
-    if field_name == "is_randomized":
+        val: int | bool | str = int(cleaned.replace(",", ""))
+    elif field_name == "is_randomized":
         if cleaned.lower() in ("true", "t", "yes", "y", "1"):
-            return True
-        if cleaned.lower() in ("false", "f", "no", "n", "0"):
-            return False
-        raise ValueError("Enter true, false, or null")
-    return cleaned.upper()
+            val = True
+        elif cleaned.lower() in ("false", "f", "no", "n", "0"):
+            val = False
+        else:
+            raise ValueError("Enter true, false, null, or ambiguous")
+    else:
+        val = cleaned.upper()
+    validate_typed_field_value(field_name, val)
+    return val
 
 
-def run_gold_audit_session(queue_path: Path, output_path: Path) -> None:
-    """Step interactively through un-audited trials in the 40-trial queue, resuming safely."""
-    queue: list[TrialRecord] = load_jsonl_models(queue_path, TrialRecord)
-    completed: list[GoldAuditRecord] = load_jsonl_models(output_path, GoldAuditRecord)
-    done_ids = {rec.nct_id for rec in completed}
-    remaining = [t for t in queue if t.nct_id not in done_ids]
-
-    print(
-        f"Gold audit progress: {len(done_ids)}/{len(queue)} completed ({len(remaining)} remaining)."
-    )
-    print(
-        "Shortcuts per field: [Enter] = match registry | 'null' = not stated in abstract | value = abstract differs (drift) | 'q' = save & quit\n"
-    )
-
+def _write_gold_audits(output_path: Path, records: list[GoldAuditRecord]) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    for idx, trial in enumerate(remaining, start=len(done_ids) + 1):
+    ordered = sorted(records, key=lambda rec: rec.nct_id)
+    with output_path.open("w", encoding="utf-8", newline="\n") as fh:
+        for rec in ordered:
+            fh.write(rec.model_dump_json() + "\n")
+
+
+def run_gold_audit_session(
+    queue_path: Path,
+    output_path: Path,
+    *,
+    linkage_path: Path | None = None,
+    reviewer: str | None = None,
+    revise_nct: str | None = None,
+    input_fn: Callable[[str], str] = input,
+) -> list[GoldAuditRecord]:
+    """Interactively audit or revise gold-eligible trials blind to registry defaults.
+
+    - Skips any trial that is quarantined or lacks an exact ``(nct_id, pmid, abstract_sha256)``
+      adjudication with ``eligible_for_gold=True``.
+    - Never displays registry labels during first-pass abstract extraction.
+    - Verifies every stated evidence quote as an exact verbatim substring of ``abstract_text``.
+    - Supports revising an already-audited eligible trial via ``revise_nct``, preserving prior
+      ``revision_history`` and recording the actual reviewer name.
+    """
+    from .linkage import index_valid_adjudications, load_linkage_adjudications
+
+    queue: list[TrialRecord] = load_jsonl_models(queue_path, TrialRecord)
+    effective_linkage_path = linkage_path or (queue_path.parent / "linkage_adjudication_200.jsonl")
+    adjudications: list[TrialLinkageRecord] = load_linkage_adjudications(effective_linkage_path)
+    valid_adjs, _ = index_valid_adjudications(queue, adjudications)
+
+    eligible_queue: list[tuple[TrialRecord, TrialLinkageRecord]] = [
+        (trial, valid_adjs[trial.nct_id])
+        for trial in queue
+        if trial.nct_id in valid_adjs and valid_adjs[trial.nct_id].eligible_for_gold
+    ]
+    skipped_count = len(queue) - len(eligible_queue)
+
+    completed_list: list[GoldAuditRecord] = load_jsonl_models(output_path, GoldAuditRecord)
+    completed_by_nct: dict[str, GoldAuditRecord] = {rec.nct_id: rec for rec in completed_list}
+
+    if revise_nct is not None:
+        target_nct = revise_nct.strip().upper()
+        targets = [(t, a) for t, a in eligible_queue if t.nct_id == target_nct]
+        if not targets:
+            raise ValueError(
+                f"{target_nct} is not eligible for gold audit (missing, quarantined, or stale linkage)."
+            )
+    else:
+        targets = [
+            (t, a)
+            for t, a in eligible_queue
+            if t.nct_id not in completed_by_nct
+            or completed_by_nct[t.nct_id].pmid != t.pmid
+            or (
+                completed_by_nct[t.nct_id].abstract_sha256 is not None
+                and completed_by_nct[t.nct_id].abstract_sha256 != t.abstract_sha256
+            )
+        ]
+
+    active_reviewer = (reviewer or "").strip()
+    if not active_reviewer and targets:
+        active_reviewer = input_fn("Reviewer name (recorded in revision history) -> ").strip()
+    if targets and len(active_reviewer) < 2:
+        raise ValueError("A reviewer name of at least 2 characters is required.")
+
+    print(
+        f"Gold audit progress: {len(completed_by_nct)}/{len(eligible_queue)} eligible trials "
+        f"({len(targets)} selected; {skipped_count} quarantined/ineligible skipped)."
+    )
+    print(
+        "First-pass blind prompts (registry labels hidden until saved): "
+        "enter value | 'null' or [Enter] = unreported | 'ambiguous' | 'q' = save & quit\n"
+    )
+
+    for idx, (trial, adj) in enumerate(targets, start=1):
+        prior = completed_by_nct.get(trial.nct_id)
         print("=" * 84)
         print(
-            f"[{idx}/{len(queue)}] {trial.nct_id} | PMID {trial.pmid} | {trial.journal} ({trial.pub_year})"
+            f"[{idx}/{len(targets)}] {trial.nct_id} | PMID {trial.pmid} | "
+            f"{trial.journal} ({trial.pub_year}) | {adj.article_class}"
         )
         print(f"Title: {trial.article_title}\n")
         print(trial.abstract_text)
@@ -65,39 +137,40 @@ def run_gold_audit_session(queue_path: Path, output_path: Path) -> None:
         for fname in EXTRACTION_FIELDS:
             reg_val = getattr(trial.registry_labels, fname)
             while True:
-                raw = input(f"  {fname} [registry={reg_val!r}] -> ").strip()
+                raw = input_fn(f"  {fname} (value / null / ambiguous / q) -> ").strip()
                 if raw.lower() == "q":
                     aborted = True
                     break
-                if raw == "":
-                    if reg_val is not None:
-                        quote = input("    Verbatim evidence quote -> ").strip()
-                        if not quote:
-                            print("    Evidence quote is required for stated fields.")
-                            continue
-                        audited_fields[fname] = GoldFieldAudit(
-                            field_status="stated",
-                            gold_value=reg_val,
-                            stated_in_abstract=True,
-                            registry_drift=False,
-                            evidence_quote=quote,
-                        )
-                    else:
-                        audited_fields[fname] = GoldFieldAudit(
-                            field_status="unreported",
-                            gold_value=None,
-                            stated_in_abstract=False,
-                            registry_drift=False,
-                        )
+                if raw == "" or raw.lower() in ("null", "none", "n/a", "-"):
+                    audited_fields[fname] = GoldFieldAudit(
+                        field_status="unreported",
+                        gold_value=None,
+                        stated_in_abstract=False,
+                        registry_drift=False,
+                    )
                     break
                 if raw.lower() == "ambiguous":
-                    amb_note = input("    Ambiguity note -> ").strip()
+                    amb_note = input_fn("    Ambiguity note -> ").strip()
                     if not amb_note:
                         print("    Explanatory note is required for ambiguous fields.")
                         continue
+                    raw_alts = input_fn(
+                        "    Optional acceptable values (comma-separated, Enter to skip) -> "
+                    ).strip()
+                    acceptable: list[int | bool | str] = []
+                    if raw_alts:
+                        try:
+                            for token in raw_alts.split(","):
+                                parsed_alt = _parse_typed(fname, token)
+                                if parsed_alt is not None:
+                                    acceptable.append(parsed_alt)
+                        except ValueError as exc:
+                            print(f"    Invalid acceptable value: {exc}")
+                            continue
                     audited_fields[fname] = GoldFieldAudit(
                         field_status="ambiguous",
                         gold_value=None,
+                        acceptable_values=acceptable,
                         stated_in_abstract=False,
                         registry_drift=False,
                         notes=amb_note,
@@ -108,55 +181,72 @@ def run_gold_audit_session(queue_path: Path, output_path: Path) -> None:
                 except ValueError as exc:
                     print(f"    Invalid input: {exc}")
                     continue
-                if val is not None:
-                    quote = input("    Verbatim evidence quote -> ").strip()
-                    if not quote:
-                        print("    Evidence quote is required for stated fields.")
-                        continue
-                    audited_fields[fname] = GoldFieldAudit(
-                        field_status="stated",
-                        gold_value=val,
-                        stated_in_abstract=True,
-                        registry_drift=(reg_val is not None and val != reg_val),
-                        evidence_quote=quote,
-                    )
-                else:
+                if val is None:
                     audited_fields[fname] = GoldFieldAudit(
                         field_status="unreported",
                         gold_value=None,
                         stated_in_abstract=False,
                         registry_drift=False,
                     )
+                    break
+                quote = input_fn("    Exact verbatim quote from abstract -> ").strip()
+                if not quote:
+                    print("    Exact verbatim evidence quote is required for stated fields.")
+                    continue
+                gres = verify_quote(trial.abstract_text, val, quote)
+                if gres.status != "exact":
+                    print(
+                        f"    Quote not found verbatim in abstract (status={gres.status}); "
+                        "copy an exact substring."
+                    )
+                    continue
+                audited_fields[fname] = GoldFieldAudit(
+                    field_status="stated",
+                    gold_value=val,
+                    stated_in_abstract=True,
+                    registry_drift=(reg_val is not None and val != reg_val),
+                    evidence_quote=quote,
+                )
                 break
             if aborted:
                 break
 
         if aborted:
             print("Saved progress and exited cleanly.")
-            return
+            return sorted(completed_by_nct.values(), key=lambda r: r.nct_id)
 
-        note = input("  Optional note (Enter to skip): ").strip() or None
+        note = input_fn("  Optional note (Enter to skip): ").strip() or None
+        rev_summary = input_fn("  Revision summary (Enter for default): ").strip() or (
+            "Revised eligible pinned trial via human audit CLI."
+            if prior is not None
+            else "Blind-first human verification via audit CLI."
+        )
         now_utc = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        history = list(prior.revision_history) if prior is not None else []
+        history.append(
+            AuditRevision(
+                reviewer=active_reviewer,
+                timestamp_utc=now_utc,
+                codebook_version="codebook-v2",
+                summary=rev_summary,
+            )
+        )
         rec = GoldAuditRecord(
             nct_id=trial.nct_id,
             pmid=trial.pmid,
-            auditor="Robert Lane",
+            abstract_sha256=trial.abstract_sha256,
+            auditor=active_reviewer,
             audit_kind="human_verified",
             codebook_version="codebook-v2",
+            linkage_status=adj.linkage_status,
+            article_class=adj.article_class,
             audited_at_utc=now_utc,
             fields=audited_fields,
             overall_notes=note,
-            revision_history=[
-                AuditRevision(
-                    reviewer="Robert Lane",
-                    timestamp_utc=now_utc,
-                    codebook_version="codebook-v2",
-                    summary="Interactive human verification via audit CLI.",
-                )
-            ],
+            revision_history=history,
         )
-        with output_path.open("a", encoding="utf-8") as fh:
-            fh.write(rec.model_dump_json() + "\n")
-        print(f"Saved {trial.nct_id}.\n")
+        completed_by_nct[trial.nct_id] = rec
+        _write_gold_audits(output_path, list(completed_by_nct.values()))
+        print(f"Saved {trial.nct_id} (revision #{len(history)} by {active_reviewer}).\n")
 
-    print(f"All {len(queue)} gold-audit records complete in {output_path}!")
+    return sorted(completed_by_nct.values(), key=lambda r: r.nct_id)

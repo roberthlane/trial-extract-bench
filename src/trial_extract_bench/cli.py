@@ -186,6 +186,9 @@ def cmd_audit(args: argparse.Namespace) -> int:
     run_gold_audit_session(
         queue_path=data_dir / "gold_audit_queue_40.jsonl",
         output_path=data_dir / "gold_audit_40.jsonl",
+        linkage_path=data_dir / "linkage_adjudication_200.jsonl",
+        reviewer=args.reviewer,
+        revise_nct=args.revise,
     )
     return 0
 
@@ -246,8 +249,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp.add_argument("--artifacts-dir", default=str(ARTIFACTS_DIR))
     p_cmp.set_defaults(func=cmd_compare)
 
-    p_audit = sub.add_parser("audit", help="Run interactive 40-trial human gold audit session")
+    p_audit = sub.add_parser(
+        "audit", help="Run interactive human gold audit or revise an eligible trial"
+    )
     p_audit.add_argument("--data-dir", default=str(DATA_DIR))
+    p_audit.add_argument(
+        "--reviewer", default=None, help="Reviewer name recorded in revision history"
+    )
+    p_audit.add_argument(
+        "--revise",
+        default=None,
+        help="Optional eligible NCTId to re-audit and append revision history",
+    )
     p_audit.set_defaults(func=cmd_audit)
     return parser
 

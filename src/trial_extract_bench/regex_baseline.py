@@ -240,6 +240,7 @@ def run_regex_baseline(trials: list[TrialRecord]) -> list[ModelPredictionRecord]
             ModelPredictionRecord(
                 nct_id=trial.nct_id,
                 pmid=trial.pmid,
+                abstract_sha256=trial.abstract_sha256,
                 model_id="regex-baseline-v1",
                 provider="deterministic-python",
                 prompt_version="rules-v1",
@@ -250,6 +251,7 @@ def run_regex_baseline(trials: list[TrialRecord]) -> list[ModelPredictionRecord]
                 input_tokens=0,
                 output_tokens=0,
                 cost_usd=0.0,
+                cost_source="zero_cost_local",
                 raw_response=extraction.model_dump_json(),
                 timestamp_utc=now,
             )

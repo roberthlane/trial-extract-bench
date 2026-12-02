@@ -15,6 +15,7 @@ from trial_extract_bench.metrics import (
     mcnemar_exact_p,
     risk_coverage_curve,
     trial_cluster_bootstrap_ci,
+    trial_cluster_bootstrap_ci_with_method,
     trial_cluster_paired_permutation_p,
     wilson_ci,
 )
@@ -46,8 +47,18 @@ def test_statistical_primitives_and_clustered_inference() -> None:
     assert 0.0 < mcnemar_exact_p(200, 5) < 1e-40
 
     # Trial-clustered bootstrap CI avoids degenerate [0, 0] when all clusters have 0 events
-    z_lo, z_hi = trial_cluster_bootstrap_ci([(0, 2)] * 20) or (0.0, 0.0)
-    assert z_lo == 0.0 and z_hi > 0.10
+    # and labels the fallback method explicitly
+    z_ci, z_method = trial_cluster_bootstrap_ci_with_method([(0, 2)] * 20)
+    assert z_ci is not None and z_ci[0] == 0.0 and z_ci[1] > 0.10
+    assert z_method == "wilson_zero_event_fallback"
+
+    a_ci, a_method = trial_cluster_bootstrap_ci_with_method([(2, 2)] * 20)
+    assert a_ci is not None and a_ci[1] == 1.0 and a_ci[0] < 0.90
+    assert a_method == "wilson_all_event_fallback"
+
+    b_ci, b_method = trial_cluster_bootstrap_ci_with_method([(1, 2), (2, 2), (0, 2), (1, 2)])
+    assert b_ci is not None and b_method == "trial_cluster_bootstrap"
+    assert trial_cluster_bootstrap_ci([(0, 2)] * 20) == z_ci
 
     # Paired sign-flip permutation test + Holm-Bonferroni adjustment
     p_perm, is_exact = trial_cluster_paired_permutation_p([2, 1, 2, 1, 3, 1, 2, 1])

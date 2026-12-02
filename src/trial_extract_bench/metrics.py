@@ -34,32 +34,33 @@ def wilson_ci(successes: int, total: int, z: float = 1.959963984540054) -> tuple
     return (round(max(0.0, center - margin), 6), round(min(1.0, center + margin), 6))
 
 
-def trial_cluster_bootstrap_ci(
+def trial_cluster_bootstrap_ci_with_method(
     trial_pairs: list[tuple[int, int]],
     *,
     n_boot: int = BOOTSTRAP_RESAMPLES,
     seed: int = STAT_SEED,
     alpha: float = 0.05,
-) -> tuple[float, float] | None:
-    """Compute deterministic trial-clustered percentile bootstrap CI for ratio sum(num)/sum(den).
+) -> tuple[tuple[float, float] | None, str]:
+    """Compute trial-clustered percentile bootstrap CI and explicitly label any Wilson fallback.
 
     Each tuple ``(num_i, den_i)`` summarizes one trial cluster. Resampling whole trials preserves
-    within-trial correlation across the six extracted fields.
+    within-trial correlation across the six extracted fields. When all clusters have 0 events or
+    100% events (where percentile bootstrap collapses to a degenerate point), falls back to a
+    cluster-count Wilson interval and labels the method explicitly.
     """
     non_empty = [pair for pair in trial_pairs if pair[1] > 0]
     n_clusters = len(non_empty)
     if n_clusters == 0:
-        return None
+        return None, "unavailable"
     if n_clusters == 1:
         num, den = non_empty[0]
         p = num / den
-        return (round(p, 6), round(p, 6))
+        return (round(p, 6), round(p, 6)), "single_cluster_point"
 
-    # Avoid degenerate [0, 0] or [1, 1] percentile bootstrap CIs when all clusters are 0% or 100%.
     if all(num == 0 for num, _ in non_empty):
-        return wilson_ci(0, n_clusters)
+        return wilson_ci(0, n_clusters), "wilson_zero_event_fallback"
     if all(num == den for num, den in non_empty):
-        return wilson_ci(n_clusters, n_clusters)
+        return wilson_ci(n_clusters, n_clusters), "wilson_all_event_fallback"
 
     rng = random.Random(seed)
     samples: list[float] = []
@@ -73,11 +74,39 @@ def trial_cluster_bootstrap_ci(
         if den_sum > 0:
             samples.append(num_sum / den_sum)
     if not samples:
-        return None
+        return None, "unavailable"
     samples.sort()
     lo_idx = max(0, min(len(samples) - 1, int(math.floor((alpha / 2.0) * len(samples)))))
     hi_idx = max(0, min(len(samples) - 1, int(math.ceil((1.0 - alpha / 2.0) * len(samples))) - 1))
-    return (round(samples[lo_idx], 6), round(samples[hi_idx], 6))
+    return (round(samples[lo_idx], 6), round(samples[hi_idx], 6)), "trial_cluster_bootstrap"
+
+
+def trial_cluster_bootstrap_ci(
+    trial_pairs: list[tuple[int, int]],
+    *,
+    n_boot: int = BOOTSTRAP_RESAMPLES,
+    seed: int = STAT_SEED,
+    alpha: float = 0.05,
+) -> tuple[float, float] | None:
+    """Compute deterministic trial-clustered percentile bootstrap CI for ratio sum(num)/sum(den)."""
+    ci, _ = trial_cluster_bootstrap_ci_with_method(
+        trial_pairs, n_boot=n_boot, seed=seed, alpha=alpha
+    )
+    return ci
+
+
+def prediction_matches_trial(
+    pred: ModelPredictionRecord,
+    trial: TrialRecord,
+    *,
+    require_digest: bool = False,
+) -> bool:
+    """Verify prediction lineage against the trial's ``(nct_id, pmid)`` and abstract SHA-256 digest."""
+    if pred.nct_id != trial.nct_id or pred.pmid != trial.pmid:
+        return False
+    if pred.abstract_sha256 is not None:
+        return pred.abstract_sha256 == trial.abstract_sha256
+    return not require_digest
 
 
 def trial_cluster_bootstrap_diff_ci(
@@ -326,16 +355,27 @@ def _percentile(sorted_vals: list[float], q: float) -> float:
 def evaluate_against_silver(
     trials: list[TrialRecord],
     predictions: list[ModelPredictionRecord],
+    *,
+    require_digest_ncts: set[str] | None = None,
 ) -> dict[str, Any]:
     """Evaluate one model's pinned predictions against eligible ClinicalTrials.gov silver labels."""
-    by_key = {(p.nct_id, p.pmid): p for p in predictions}
     if not predictions:
         raise ValueError("predictions must be non-empty")
+
+    req_digests = require_digest_ncts or set()
+    by_key = {(p.nct_id, p.pmid): p for p in predictions}
+    matched_by_nct: dict[str, ModelPredictionRecord] = {}
+    for trial in trials:
+        cand = by_key.get((trial.nct_id, trial.pmid))
+        if cand is not None and prediction_matches_trial(
+            cand, trial, require_digest=(trial.nct_id in req_digests)
+        ):
+            matched_by_nct[trial.nct_id] = cand
 
     model_id = predictions[0].model_id
     provider = predictions[0].provider
 
-    matched_preds = [by_key[(t.nct_id, t.pmid)] for t in trials if (t.nct_id, t.pmid) in by_key]
+    matched_preds = [matched_by_nct[t.nct_id] for t in trials if t.nct_id in matched_by_nct]
     latencies = sorted(p.latency_ms for p in matched_preds)
     schema_valid_count = sum(
         1 for p in matched_preds if p.schema_valid and p.extraction is not None
@@ -379,7 +419,7 @@ def evaluate_against_silver(
             total_evaluatable_slots += 1
             trial_exact_clusters[trial.nct_id][1] += 1
 
-            pred_rec = by_key.get((trial.nct_id, trial.pmid))
+            pred_rec = matched_by_nct.get(trial.nct_id)
             if pred_rec is None:
                 missing_pred_slots += 1
                 total_missing_prediction_slots += 1
@@ -469,10 +509,10 @@ def evaluate_against_silver(
             report["clinical_collapsed_when_answered"] = relaxed_answered
         field_reports[fname] = report
 
-    exact_cluster_ci = trial_cluster_bootstrap_ci(
+    exact_cluster_ci, exact_ci_method = trial_cluster_bootstrap_ci_with_method(
         [(v[0], v[1]) for v in trial_exact_clusters.values()]
     )
-    prec_cluster_ci = trial_cluster_bootstrap_ci(
+    prec_cluster_ci, prec_ci_method = trial_cluster_bootstrap_ci_with_method(
         [(v[0], v[1]) for v in trial_prec_clusters.values()]
     )
     sub_rate = (
@@ -503,6 +543,7 @@ def evaluate_against_silver(
         "overall_exact_accuracy_ci95": list(exact_cluster_ci)
         if exact_cluster_ci
         else list(wilson_ci(total_strict_correct, total_evaluatable_slots)),
+        "overall_exact_accuracy_ci95_method": exact_ci_method,
         "overall_exact_accuracy_ci95_wilson_slot": list(
             wilson_ci(total_strict_correct, total_evaluatable_slots)
         ),
@@ -513,6 +554,7 @@ def evaluate_against_silver(
         "precision_when_answered_ci95": list(prec_cluster_ci)
         if prec_cluster_ci
         else (list(wilson_ci(total_strict_correct, total_answered)) if total_answered else None),
+        "precision_when_answered_ci95_method": prec_ci_method,
         "quote_substring_match_rate": sub_rate,
         "quote_grounded_rate": sub_rate,
         "brier_score": brier_score(all_conf, all_outcomes),
@@ -538,8 +580,10 @@ def evaluate_against_gold(
     predictions: list[ModelPredictionRecord],
     *,
     thresholds: tuple[float, ...] = DEFAULT_THRESHOLDS,
+    require_digest_ncts: set[str] | None = None,
 ) -> dict[str, Any]:
     """Evaluate predictions on the codebook-governed reference audit with paired silver delta & τ curve."""
+    req_digests = require_digest_ncts or set()
     trial_by_nct = {t.nct_id: t for t in trials}
     pred_by_key = {(p.nct_id, p.pmid): p for p in predictions}
 
@@ -578,8 +622,20 @@ def evaluate_against_gold(
             raise ValueError(
                 f"Gold audit PMID mismatch for {audit.nct_id}: audit={audit.pmid} != trial={trial.pmid}"
             )
+        if audit.abstract_sha256 is not None and audit.abstract_sha256 != trial.abstract_sha256:
+            raise ValueError(
+                f"Gold audit abstract_sha256 mismatch for {audit.nct_id} / PMID {audit.pmid}"
+            )
         used_audits += 1
-        pred_rec = pred_by_key.get((trial.nct_id, trial.pmid))
+        cand_pred = pred_by_key.get((trial.nct_id, trial.pmid))
+        pred_rec = (
+            cand_pred
+            if cand_pred is not None
+            and prediction_matches_trial(
+                cand_pred, trial, require_digest=(trial.nct_id in req_digests)
+            )
+            else None
+        )
 
         t_stated_ok = 0
         t_stated_n = 0
@@ -594,7 +650,7 @@ def evaluate_against_gold(
             if not ga:
                 continue
             total_fields += 1
-            if ga.registry_drift:
+            if ga.field_status == "stated" and ga.registry_drift:
                 drift_total += 1
 
             if pred_rec is None:
@@ -667,8 +723,10 @@ def evaluate_against_gold(
     halluc_rate = (
         round(unreported_false_extractions / unreported_total, 6) if unreported_total else None
     )
-    stated_cluster_ci = trial_cluster_bootstrap_ci(stated_trial_clusters)
-    unrep_cluster_ci = trial_cluster_bootstrap_ci(unrep_trial_clusters)
+    stated_cluster_ci, stated_ci_method = trial_cluster_bootstrap_ci_with_method(
+        stated_trial_clusters
+    )
+    unrep_cluster_ci, unrep_ci_method = trial_cluster_bootstrap_ci_with_method(unrep_trial_clusters)
 
     common_silver_acc = (
         round(common_silver_correct / common_stated_total, 6) if common_stated_total else None
@@ -676,8 +734,9 @@ def evaluate_against_gold(
     common_gold_acc = (
         round(common_gold_correct / common_stated_total, 6) if common_stated_total else None
     )
+    # Retain full 6-decimal precision from underlying counts so display layers round only once.
     paired_lift_pp = (
-        round(((common_gold_correct - common_silver_correct) / common_stated_total) * 100.0, 2)
+        round(((common_gold_correct - common_silver_correct) / common_stated_total) * 100.0, 6)
         if common_stated_total
         else None
     )
@@ -740,6 +799,7 @@ def evaluate_against_gold(
         "stated_exact_accuracy_ci95": list(stated_cluster_ci)
         if stated_cluster_ci
         else (list(wilson_ci(stated_correct, stated_total)) if stated_total else None),
+        "stated_exact_accuracy_ci95_method": stated_ci_method,
         "stated_exact_accuracy_ci95_wilson_slot": list(wilson_ci(stated_correct, stated_total))
         if stated_total
         else None,
@@ -756,6 +816,7 @@ def evaluate_against_gold(
             if unreported_total
             else None
         ),
+        "hallucination_rate_ci95_method": unrep_ci_method,
         "hallucination_rate_ci95_wilson_slot": list(
             wilson_ci(unreported_false_extractions, unreported_total)
         )
@@ -763,16 +824,21 @@ def evaluate_against_gold(
         else None,
         "ambiguous_fields_n": ambiguous_total,
         "registry_drift_slots_n": drift_total,
+        "stated_registry_drift_rate": round(drift_total / stated_total, 6)
+        if stated_total
+        else None,
         "registry_abstract_drift_rate": round(drift_total / total_fields, 6)
         if total_fields
         else None,
         "paired_common_stated_slots_n": common_stated_total,
+        "paired_common_silver_correct_n": common_silver_correct,
+        "paired_common_gold_correct_n": common_gold_correct,
         "paired_silver_exact_on_common_stated": common_silver_acc,
         "paired_gold_exact_on_common_stated": common_gold_acc,
         "paired_drift_lift_pp": paired_lift_pp,
         "paired_drift_lift_ci95_pp": [
-            round(paired_diff_ci[0] * 100.0, 2),
-            round(paired_diff_ci[1] * 100.0, 2),
+            round(paired_diff_ci[0] * 100.0, 6),
+            round(paired_diff_ci[1] * 100.0, 6),
         ]
         if paired_diff_ci
         else None,

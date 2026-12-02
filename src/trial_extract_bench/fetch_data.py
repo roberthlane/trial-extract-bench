@@ -130,7 +130,7 @@ def parse_ctgov_candidate(study: dict[str, Any]) -> dict[str, Any] | None:
         for ref in refs
         if ref.get("type") == "RESULT" and ref.get("pmid") and str(ref["pmid"]).strip().isdigit()
     ]
-    # Prefer trials with 1-2 result publications so the primary abstract link is clean.
+    # Prefer trials with 1-2 result publications so candidate evaluation stays tractable.
     if not result_pmids or len(result_pmids) > 2:
         return None
 
@@ -332,25 +332,27 @@ def select_stratified(
     return selected
 
 
-def build_pinned_dataset(
-    data_dir: Path,
-    target_silver: int = 200,
-    target_gold_queue: int = 40,
-    seed: int = 20261201,
-) -> tuple[list[TrialRecord], list[TrialRecord]]:
-    """Fetch, join, stratify, and pin the silver 200-trial dataset and 40-trial audit queue."""
-    fetched_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    candidates = fetch_ctgov_candidates(max_candidates=max(target_silver * 2 + 80, 460))
-    pubmed = fetch_pubmed_articles([c["pmid"] for c in candidates])
+_LINKAGE_RANK: dict[str, int] = {
+    "verified_nct_primary": 4,
+    "corroborated_metadata_primary": 3,
+    "verified_nct_pooled_or_substudy": 2,
+    "corroborated_metadata_pooled_or_substudy": 1,
+}
 
-    joined: list[TrialRecord] = []
-    for cand in candidates:
-        art = pubmed.get(cand["pmid"])
+
+def select_best_result_pmid(
+    cand: dict[str, Any],
+    pubmed: dict[str, dict[str, Any]],
+) -> tuple[str, dict[str, Any]] | None:
+    """Evaluate all available RESULT PMIDs for a candidate trial and select the strongest eligible join."""
+    best: tuple[int, str, dict[str, Any]] | None = None
+    for pmid in cand.get("result_pmids") or [cand["pmid"]]:
+        art = pubmed.get(pmid)
         if not art:
             continue
-        _, _, is_eligible, _ = classify_linkage_automated(
+        status, _, is_eligible, _ = classify_linkage_automated(
             target_nct_id=cand["nct_id"],
-            pmid=cand["pmid"],
+            pmid=pmid,
             article_title=art["article_title"],
             abstract_text=art["abstract_text"],
             pubmed_databank_ncts=art.get("pubmed_databank_ncts"),
@@ -360,10 +362,42 @@ def build_pinned_dataset(
         )
         if not is_eligible:
             continue
+        rank = _LINKAGE_RANK.get(status, 0)
+        if best is None or rank > best[0]:
+            best = (rank, pmid, art)
+    if best is None:
+        return None
+    return best[1], best[2]
+
+
+def build_pinned_dataset(
+    data_dir: Path,
+    target_silver: int = 200,
+    target_gold_queue: int = 40,
+    seed: int = 20261201,
+) -> tuple[list[TrialRecord], list[TrialRecord]]:
+    """Fetch, join, stratify, and pin the silver 200-trial dataset and 40-trial audit queue."""
+    fetched_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    candidates = fetch_ctgov_candidates(max_candidates=max(target_silver * 2 + 80, 460))
+    all_pmids = sorted(
+        {pmid for cand in candidates for pmid in (cand.get("result_pmids") or [cand["pmid"]])}
+    )
+    pubmed = fetch_pubmed_articles(all_pmids)
+
+    joined: list[TrialRecord] = []
+    used_pmids: set[str] = set()
+    for cand in candidates:
+        chosen = select_best_result_pmid(cand, pubmed)
+        if not chosen:
+            continue
+        chosen_pmid, art = chosen
+        if chosen_pmid in used_pmids:
+            continue
+        used_pmids.add(chosen_pmid)
         joined.append(
             TrialRecord(
                 nct_id=cand["nct_id"],
-                pmid=cand["pmid"],
+                pmid=chosen_pmid,
                 pub_year=art["pub_year"],
                 journal=art["journal"],
                 article_title=art["article_title"],
@@ -427,9 +461,14 @@ def write_provenance_doc(
     lines = [
         "# Dataset Provenance",
         "",
-        "All benchmark records are 100% public federal biomedical records fetched from:",
+        "Benchmark records are assembled from two public biomedical APIs:",
         "- **ClinicalTrials.gov API v2** (`https://clinicaltrials.gov/api/v2/studies`)",
         "- **NCBI PubMed E-utilities** (`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi`)",
+        "",
+        "## Licensing & Third-Party Rights Notice",
+        "- The **MIT License** in this repository covers the benchmark code, scoring harness, documentation, and original metadata annotations only; it does **not** relicense third-party registry text or publisher-copyrighted PubMed abstracts.",
+        "- **ClinicalTrials.gov Terms & Conditions** (`https://clinicaltrials.gov/about-site/terms-conditions`): ClinicalTrials.gov data are made publicly available by NLM/NIH subject to its Terms and Conditions; study records are submitted by third-party sponsors and investigators and are not uniformly U.S. Government works in the public domain.",
+        "- **PubMed Abstracts**: Publisher-supplied abstracts remain subject to original publisher copyright and NLM/NCBI terms of use.",
         "",
         "## Snapshot Metadata",
         f"- **Fetched (UTC):** `{fetched_at}`",

@@ -290,6 +290,7 @@ def invoke_model_once(
 
             latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             extraction, err = parse_extraction_json(raw_text)
+            cost_source = "provider_reported" if explicit_cost is not None else "rate_card_estimate"
             cost = (
                 round(explicit_cost, 6)
                 if explicit_cost is not None
@@ -298,6 +299,7 @@ def invoke_model_once(
             return ModelPredictionRecord(
                 nct_id=trial.nct_id,
                 pmid=trial.pmid,
+                abstract_sha256=trial.abstract_sha256,
                 model_id=spec.model_id,
                 provider=spec.provider,
                 prompt_version=PROMPT_VERSION,
@@ -308,6 +310,7 @@ def invoke_model_once(
                 input_tokens=in_tok,
                 output_tokens=out_tok,
                 cost_usd=cost,
+                cost_source=cost_source,
                 raw_response=raw_text,
                 timestamp_utc=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             )
@@ -349,11 +352,15 @@ def run_model_benchmark(
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     existing: list[ModelPredictionRecord] = load_jsonl_models(out_path, ModelPredictionRecord)
-    target_pmid_by_nct = {t.nct_id: t.pmid for t in target_trials}
+    target_by_nct = {t.nct_id: (t.pmid, t.abstract_sha256) for t in target_trials}
     kept_existing = [
         rec
         for rec in existing
-        if rec.nct_id not in target_pmid_by_nct or rec.pmid == target_pmid_by_nct[rec.nct_id]
+        if rec.nct_id not in target_by_nct
+        or (
+            rec.pmid == target_by_nct[rec.nct_id][0]
+            and (rec.abstract_sha256 is None or rec.abstract_sha256 == target_by_nct[rec.nct_id][1])
+        )
     ]
     if len(kept_existing) != len(existing):
         with out_path.open("w", encoding="utf-8") as fh:
