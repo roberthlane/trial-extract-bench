@@ -52,7 +52,7 @@ def compute_slot_dispositions_and_quote_flags(
     sum equals ``total_evaluatable_slots``. ``quote_audit_flags`` tracks verbatim substring presence
     orthogonally over answered slots (text presence only — does not verify semantic entailment).
     """
-    by_nct = {p.nct_id: p for p in predictions}
+    by_key = {(p.nct_id, p.pmid): p for p in predictions}
     dispositions: Counter[str] = Counter(
         {
             "exact_match": 0,
@@ -75,7 +75,7 @@ def compute_slot_dispositions_and_quote_flags(
     )
 
     for trial in trials:
-        pred_rec = by_nct.get(trial.nct_id)
+        pred_rec = by_key.get((trial.nct_id, trial.pmid))
         for fname in EXTRACTION_FIELDS:
             truth = getattr(trial.registry_labels, fname)
             if truth is None:
@@ -138,7 +138,7 @@ def compute_pairwise_comparisons(
     Also computes exact two-sided slot-level McNemar p-values (full precision) as a secondary
     diagnostic sensitivity check.
     """
-    maps = {mid: {p.nct_id: p for p in plist} for mid, plist in preds_by_model.items()}
+    maps = {mid: {(p.nct_id, p.pmid): p for p in plist} for mid, plist in preds_by_model.items()}
     raw_rows: list[dict[str, Any]] = []
 
     for pair_idx, (m_a, m_b) in enumerate(combinations(sorted(preds_by_model.keys()), 2)):
@@ -149,8 +149,8 @@ def compute_pairwise_comparisons(
         trial_diffs: list[int] = []
 
         for trial in trials:
-            pa = maps[m_a].get(trial.nct_id)
-            pb = maps[m_b].get(trial.nct_id)
+            pa = maps[m_a].get((trial.nct_id, trial.pmid))
+            pb = maps[m_b].get((trial.nct_id, trial.pmid))
             if pa is None or pb is None:
                 continue
             n_paired_trials += 1
@@ -228,14 +228,14 @@ def sample_inspectable_cases(
     max_cases: int = 12,
 ) -> list[dict[str, Any]]:
     """Select eligible real NCTId/PMID examples highlighting interesting model disagreements or drift."""
-    maps = {mid: {p.nct_id: p for p in plist} for mid, plist in preds_by_model.items()}
+    maps = {mid: {(p.nct_id, p.pmid): p for p in plist} for mid, plist in preds_by_model.items()}
     scored: list[tuple[int, TrialRecord]] = []
     for trial in trials:
         disagreements = 0
         for fname in ("enrollment_n", "masking_level", "arm_count", "study_phase"):
             vals = set()
             for mid in preds_by_model:
-                rec = maps[mid].get(trial.nct_id)
+                rec = maps[mid].get((trial.nct_id, trial.pmid))
                 if rec and rec.schema_valid and rec.extraction:
                     vals.add(rec.extraction.get_field(fname).value)
             if len(vals) > 1:
@@ -251,7 +251,7 @@ def sample_inspectable_cases(
         adj = (adjudications or {}).get(trial.nct_id)
         model_outputs: dict[str, Any] = {}
         for mid in sorted(preds_by_model):
-            rec = maps[mid].get(trial.nct_id)
+            rec = maps[mid].get((trial.nct_id, trial.pmid))
             if rec is None:
                 model_outputs[mid] = {
                     f: {"value": None, "confidence": None, "status": "missing_prediction"}
@@ -320,6 +320,7 @@ def build_benchmark_report(
     adjudications = load_linkage_adjudications(data_dir / "linkage_adjudication_200.jsonl")
     eligible_trials, excluded_records = filter_eligible_trials(raw_trials, adjudications)
     eligible_ncts = {t.nct_id for t in eligible_trials}
+    eligible_keys = {(t.nct_id, t.pmid) for t in eligible_trials}
 
     article_class_counts = Counter(
         adjudications[t.nct_id].article_class if t.nct_id in adjudications else "primary_report"
@@ -367,14 +368,14 @@ def build_benchmark_report(
         if not all_preds:
             continue
         mid = all_preds[0].model_id
-        eligible_preds = [p for p in all_preds if p.nct_id in eligible_ncts]
+        eligible_preds = [p for p in all_preds if (p.nct_id, p.pmid) in eligible_keys]
         preds_by_model[mid] = eligible_preds
 
         silver_eval = evaluate_against_silver(eligible_trials, eligible_preds)
         silver_eval["tier"] = infer_tier(mid, all_preds[0].provider)
         silver_eval["prediction_file"] = pf.name
-        silver_eval["n_predicted_trials_raw"] = len({p.nct_id for p in all_preds})
-        silver_eval["n_predicted_trials"] = len({p.nct_id for p in eligible_preds})
+        silver_eval["n_predicted_trials_raw"] = len({(p.nct_id, p.pmid) for p in all_preds})
+        silver_eval["n_predicted_trials"] = len({(p.nct_id, p.pmid) for p in eligible_preds})
         silver_eval["cost_basis"] = (
             "zero_cost_local_regex"
             if silver_eval["tier"] == "baseline"

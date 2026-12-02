@@ -113,7 +113,6 @@ def test_pinned_adjudication_quarantines_all_known_bad_joins() -> None:
         "NCT02739542",
         "NCT00746811",
         "NCT02589977",
-        "NCT00205179",
         "NCT00865969",
         "NCT01158820",
         "NCT04182880",
@@ -122,8 +121,56 @@ def test_pinned_adjudication_quarantines_all_known_bad_joins() -> None:
         assert adjs[bad_nct].eligible_for_silver is False, f"{bad_nct} must be quarantined"
         assert adjs[bad_nct].eligible_for_gold is False, f"{bad_nct} must be excluded from gold"
 
+    # The 4 replaced trials now resolve cleanly to verified/corroborated clinical trial reports
+    assert adjs["NCT00205179"].pmid == "26401779"
+    assert adjs["NCT00205179"].eligible_for_silver is True
+    assert adjs["NCT00205179"].eligible_for_gold is True
+    assert adjs["NCT03519412"].pmid == "35522273"
+    assert adjs["NCT03519412"].eligible_for_silver is True
+    assert adjs["NCT01672892"].pmid == "29989857"
+    assert adjs["NCT01672892"].article_class == "primary_report"
+    assert adjs["NCT04343261"].pmid == "32951151"
+    assert adjs["NCT04343261"].article_class == "primary_report"
+    assert all(r.pending_replacement_pmid is None for r in adjs.values())
+
     excluded = json.loads((DATA_DIR / "excluded_trials.json").read_text(encoding="utf-8"))
     assert excluded["raw_cohort_n"] == 200
-    assert excluded["eligible_cohort_n"] == 181
-    assert excluded["excluded_n"] == 19
-    assert len(excluded["excluded_trials"]) == 19
+    assert excluded["eligible_cohort_n"] == 183
+    assert excluded["excluded_n"] == 17
+    assert len(excluded["excluded_trials"]) == 17
+
+
+def test_evaluator_never_reuses_prediction_from_different_pmid() -> None:
+    from trial_extract_bench.metrics import evaluate_against_silver
+    from trial_extract_bench.regex_baseline import run_regex_baseline
+    from trial_extract_bench.schema import RegistryLabels, TrialRecord
+
+    trial = TrialRecord(
+        nct_id="NCT00205179",
+        pmid="26401779",
+        pub_year=2015,
+        journal="J Alzheimers Dis",
+        article_title="Cognitive Effects of Soy Isoflavones",
+        abstract_text="Of the sixty-five participants enrolled, two treatment groups received soy isoflavones or placebo."
+        * 6,
+        abstract_sections=[],
+        abstract_sha256="a" * 64,
+        conditions=["Alzheimer Disease"],
+        registry_labels=RegistryLabels(
+            enrollment_n=72,
+            enrollment_type="ACTUAL",
+            study_phase="PHASE2",
+            is_randomized=True,
+            masking_level="TRIPLE_OR_QUADRUPLE_BLIND",
+            masking_raw="QUADRUPLE",
+            arm_count=2,
+            intervention_type="DRUG",
+        ),
+        fetched_at_utc="2026-12-02T00:00:00Z",
+    )
+    stale_pred = run_regex_baseline([trial.model_copy(update={"pmid": "19054783"})])[0]
+    res = evaluate_against_silver([trial], [stale_pred])
+    assert res["n_matched_predictions"] == 0
+    assert res["n_missing_predictions"] == 1
+    assert res["total_missing_prediction_slots"] == 6
+    assert res["total_answered_slots"] == 0

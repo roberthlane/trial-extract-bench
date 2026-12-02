@@ -65,12 +65,12 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
     )
     adjudications = load_linkage_adjudications(DATA_DIR / "linkage_adjudication_200.jsonl")
     eligible_trials, excluded_records = filter_eligible_trials(raw_silver, adjudications)
-    raw_nct_set = {r.nct_id for r in raw_silver}
-    eligible_nct_set = {r.nct_id for r in eligible_trials}
+    raw_keys = {(r.nct_id, r.pmid) for r in raw_silver}
+    eligible_keys = {(r.nct_id, r.pmid) for r in eligible_trials}
     excluded_nct_set = {r.nct_id for r in excluded_records}
 
-    assert len(eligible_trials) == 181
-    assert len(excluded_records) == 19
+    assert len(eligible_trials) == 183
+    assert len(excluded_records) == 17
 
     summary_path = ARTIFACTS_DIR / "benchmark_summary.json"
     report_path = ARTIFACTS_DIR / "BENCHMARK_REPORT.md"
@@ -79,8 +79,9 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
 
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     assert summary["n_raw_fetched_trials"] == 200
-    assert summary["n_quarantined_trials"] == 19
-    assert summary["n_silver_trials"] == 181
+    assert summary["n_quarantined_trials"] == 17
+    assert summary["n_silver_trials"] == 183
+    assert summary["pending_replacement_candidates"] == []
     assert summary["models_evaluated"] == len(EXPECTED_PREDICTION_FILES)
     by_file = {row["prediction_file"]: row for row in summary["leaderboard"]}
     assert set(by_file.keys()) == set(EXPECTED_PREDICTION_FILES)
@@ -94,13 +95,15 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
         assert pred_path.exists(), f"Missing pinned prediction file: {fname}"
         preds: list[ModelPredictionRecord] = load_jsonl_models(pred_path, ModelPredictionRecord)
         assert len(preds) == 200, f"{fname} must retain all 200 pinned raw predictions"
-        assert {p.nct_id for p in preds} == raw_nct_set
+        assert {(p.nct_id, p.pmid) for p in preds} == raw_keys, (
+            f"{fname} contains a prediction whose PMID does not match silver_trials_200.jsonl"
+        )
 
-        eligible_preds = [p for p in preds if p.nct_id in eligible_nct_set]
+        eligible_preds = [p for p in preds if (p.nct_id, p.pmid) in eligible_keys]
         recomputed = evaluate_against_silver(eligible_trials, eligible_preds)
         committed = by_file[fname]
         assert committed["model_id"] == recomputed["model_id"]
-        assert committed["n_trials"] == 181
+        assert committed["n_trials"] == 183
         assert committed["overall_exact_accuracy"] == recomputed["overall_exact_accuracy"]
         assert committed["overall_coverage"] == recomputed["overall_coverage"]
         assert committed["schema_valid_rate"] == recomputed["schema_valid_rate"]
@@ -118,13 +121,14 @@ def test_pinned_gold_audit_verbatim_grounding_and_codebook_integrity() -> None:
         DATA_DIR / "gold_audit_40.jsonl", GoldAuditRecord
     )
     eligible_gold_ids = {r.nct_id for r in adjudications.values() if r.eligible_for_gold}
-    assert len(audits) == len(eligible_gold_ids) == 35
+    assert len(audits) == len(eligible_gold_ids) == 36
 
     by_nct = {t.nct_id: t for t in queue}
     assert {a.nct_id for a in audits} == eligible_gold_ids
 
     for audit in audits:
         trial = by_nct[audit.nct_id]
+        assert audit.pmid == trial.pmid
         assert audit.codebook_version == "codebook-v2"
         assert audit.audit_kind == "ai_assisted_reference"
         assert len(audit.revision_history) >= 2
@@ -144,5 +148,5 @@ def test_pinned_gold_audit_verbatim_grounding_and_codebook_integrity() -> None:
                 assert ga.notes and ga.notes.strip()
 
     summary = json.loads((ARTIFACTS_DIR / "benchmark_summary.json").read_text(encoding="utf-8"))
-    assert summary["n_gold_audited_trials"] == 35
+    assert summary["n_gold_audited_trials"] == 36
     assert all("gold_audit" in row for row in summary["leaderboard"])

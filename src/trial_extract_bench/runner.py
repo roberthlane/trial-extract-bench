@@ -349,8 +349,19 @@ def run_model_benchmark(
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     existing: list[ModelPredictionRecord] = load_jsonl_models(out_path, ModelPredictionRecord)
-    done_ids = {rec.nct_id for rec in existing}
-    pending = [t for t in target_trials if t.nct_id not in done_ids]
+    target_pmid_by_nct = {t.nct_id: t.pmid for t in target_trials}
+    kept_existing = [
+        rec
+        for rec in existing
+        if rec.nct_id not in target_pmid_by_nct or rec.pmid == target_pmid_by_nct[rec.nct_id]
+    ]
+    if len(kept_existing) != len(existing):
+        with out_path.open("w", encoding="utf-8") as fh:
+            for rec in kept_existing:
+                fh.write(rec.model_dump_json() + "\n")
+    existing = kept_existing
+    done_keys = {(rec.nct_id, rec.pmid) for rec in existing}
+    pending = [t for t in target_trials if (t.nct_id, t.pmid) not in done_keys]
 
     if not pending:
         return existing
@@ -358,7 +369,7 @@ def run_model_benchmark(
     owns_client = client is None
     active_client = client or httpx.Client(timeout=90.0)
     write_lock = threading.Lock()
-    completed_count = len(done_ids)
+    completed_count = len(done_keys)
 
     def _process(trial: TrialRecord) -> ModelPredictionRecord:
         rec = invoke_model_once(active_client, spec, api_key, trial)

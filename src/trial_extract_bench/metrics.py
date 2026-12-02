@@ -328,20 +328,19 @@ def evaluate_against_silver(
     predictions: list[ModelPredictionRecord],
 ) -> dict[str, Any]:
     """Evaluate one model's pinned predictions against eligible ClinicalTrials.gov silver labels."""
-    by_nct = {p.nct_id: p for p in predictions}
+    by_key = {(p.nct_id, p.pmid): p for p in predictions}
     if not predictions:
         raise ValueError("predictions must be non-empty")
 
     model_id = predictions[0].model_id
     provider = predictions[0].provider
 
-    eligible_ncts = {t.nct_id for t in trials}
-    matched_preds = [by_nct[t.nct_id] for t in trials if t.nct_id in by_nct]
+    matched_preds = [by_key[(t.nct_id, t.pmid)] for t in trials if (t.nct_id, t.pmid) in by_key]
     latencies = sorted(p.latency_ms for p in matched_preds)
     schema_valid_count = sum(
         1 for p in matched_preds if p.schema_valid and p.extraction is not None
     )
-    missing_trial_count = len(eligible_ncts) - len(matched_preds)
+    missing_trial_count = len(trials) - len(matched_preds)
     total_cost = round(math.fsum(p.cost_usd or 0.0 for p in matched_preds), 6)
 
     field_reports: dict[str, Any] = {}
@@ -380,7 +379,7 @@ def evaluate_against_silver(
             total_evaluatable_slots += 1
             trial_exact_clusters[trial.nct_id][1] += 1
 
-            pred_rec = by_nct.get(trial.nct_id)
+            pred_rec = by_key.get((trial.nct_id, trial.pmid))
             if pred_rec is None:
                 missing_pred_slots += 1
                 total_missing_prediction_slots += 1
@@ -542,7 +541,7 @@ def evaluate_against_gold(
 ) -> dict[str, Any]:
     """Evaluate predictions on the codebook-governed reference audit with paired silver delta & τ curve."""
     trial_by_nct = {t.nct_id: t for t in trials}
-    pred_by_nct = {p.nct_id: p for p in predictions}
+    pred_by_key = {(p.nct_id, p.pmid): p for p in predictions}
 
     stated_total = 0
     stated_correct = 0
@@ -575,8 +574,12 @@ def evaluate_against_gold(
         trial = trial_by_nct.get(audit.nct_id)
         if not trial:
             continue
+        if audit.pmid != trial.pmid:
+            raise ValueError(
+                f"Gold audit PMID mismatch for {audit.nct_id}: audit={audit.pmid} != trial={trial.pmid}"
+            )
         used_audits += 1
-        pred_rec = pred_by_nct.get(audit.nct_id)
+        pred_rec = pred_by_key.get((trial.nct_id, trial.pmid))
 
         t_stated_ok = 0
         t_stated_n = 0
