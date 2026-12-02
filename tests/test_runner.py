@@ -1,0 +1,169 @@
+"""Offline mocked tests for prompt parsing, all four provider adapters, and resumability."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import httpx
+
+from trial_extract_bench.prompts import parse_extraction_json
+from trial_extract_bench.runner import (
+    MODEL_PRESETS,
+    estimate_dry_run_cost,
+    invoke_model_once,
+    load_dotenv_if_present,
+    run_model_benchmark,
+)
+from trial_extract_bench.schema import AbstractSection, RegistryLabels, TrialRecord
+
+SAMPLE_PAYLOAD = {
+    "enrollment_n": {"value": 240, "quote": "240 patients", "confidence": 0.93},
+    "study_phase": {"value": "PHASE3", "quote": "phase 3", "confidence": 0.96},
+    "is_randomized": {"value": True, "quote": "randomized", "confidence": 0.98},
+    "masking_level": {"value": "DOUBLE_BLIND", "quote": "double-blind", "confidence": 0.91},
+    "arm_count": {"value": 2, "quote": "1:1 ratio", "confidence": 0.87},
+    "intervention_type": {"value": "DRUG", "quote": "oral drug", "confidence": 0.89},
+}
+
+
+def _sample_trial(nct_id: str = "NCT00000101", pmid: str = "99990001") -> TrialRecord:
+    abstract = (
+        "METHODS: This randomized, double-blind phase 3 trial enrolled 240 patients "
+        "in a 1:1 ratio to oral drug or placebo. " * 4
+    )
+    return TrialRecord(
+        nct_id=nct_id,
+        pmid=pmid,
+        pub_year=2025,
+        journal="Mock Med J",
+        article_title="Mock Phase 3 RCT",
+        abstract_text=abstract,
+        abstract_sections=[AbstractSection(label="METHODS", text=abstract)],
+        abstract_sha256="b" * 64,
+        registry_labels=RegistryLabels(
+            enrollment_n=240,
+            enrollment_type="ACTUAL",
+            study_phase="PHASE3",
+            is_randomized=True,
+            allocation_raw="RANDOMIZED",
+            masking_level="DOUBLE_BLIND",
+            masking_raw="DOUBLE",
+            arm_count=2,
+            intervention_type="DRUG",
+        ),
+        fetched_at_utc="2026-12-02T00:00:00Z",
+    )
+
+
+def test_parse_extraction_json_handles_fences_and_errors() -> None:
+    fenced = f"Here is the JSON:\n```json\n{json.dumps(SAMPLE_PAYLOAD)}\n```"
+    ext, err = parse_extraction_json(fenced)
+    assert err is None and ext is not None
+    assert ext.enrollment_n.value == 240
+
+    bad_ext, bad_err = parse_extraction_json("not valid json")
+    assert bad_ext is None and bad_err and "json_decode_error" in bad_err
+
+
+def test_all_four_provider_adapters_with_mock_transport() -> None:
+    trial = _sample_trial()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        if host == "api.openai.com":
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": json.dumps(SAMPLE_PAYLOAD)}}],
+                    "usage": {"prompt_tokens": 500, "completion_tokens": 200},
+                },
+            )
+        if host == "openrouter.ai":
+            assert request.headers.get("HTTP-Referer") == "https://sortacatcompany.com"
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": json.dumps(SAMPLE_PAYLOAD)}}],
+                    "usage": {"prompt_tokens": 500, "completion_tokens": 200, "cost": 0.00025},
+                },
+            )
+        if host == "api.anthropic.com":
+            return httpx.Response(
+                200,
+                json={
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "name": "submit_trial_extraction",
+                            "input": SAMPLE_PAYLOAD,
+                        }
+                    ],
+                    "usage": {"input_tokens": 520, "output_tokens": 210},
+                },
+            )
+        if host == "generativelanguage.googleapis.com":
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [{"content": {"parts": [{"text": json.dumps(SAMPLE_PAYLOAD)}]}}],
+                    "usageMetadata": {"promptTokenCount": 490, "candidatesTokenCount": 195},
+                },
+            )
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        for alias in ("gpt-4.1-mini", "qwen-2.5-72b", "claude-sonnet", "gemini-2.5-flash"):
+            rec = invoke_model_once(client, MODEL_PRESETS[alias], "test-key", trial)
+            assert rec.schema_valid is True
+            assert rec.extraction is not None
+            assert rec.extraction.enrollment_n.value == 240
+            assert rec.cost_usd is not None and rec.cost_usd > 0
+            if alias == "qwen-2.5-72b":
+                assert rec.cost_usd == 0.00025
+
+
+def test_resumable_runner_skips_already_pinned_trials(tmp_path: Path) -> None:
+    trials = [
+        _sample_trial("NCT00000101", "99990001"),
+        _sample_trial("NCT00000102", "99990002"),
+        _sample_trial("NCT00000103", "99990003"),
+    ]
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps(SAMPLE_PAYLOAD)}}],
+                "usage": {"prompt_tokens": 400, "completion_tokens": 180},
+            },
+        )
+
+    spec = MODEL_PRESETS["llama-3.3-70b"]
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        first = run_model_benchmark(
+            spec, trials, tmp_path, api_key="k", limit=2, sleep_s=0, client=client
+        )
+        assert len(first) == 2 and calls == 2
+
+        resumed = run_model_benchmark(
+            spec, trials, tmp_path, api_key="k", limit=3, sleep_s=0, client=client
+        )
+        assert len(resumed) == 3 and calls == 3
+
+
+def test_dry_run_estimator_and_dotenv_loader(tmp_path: Path, monkeypatch) -> None:
+    est = estimate_dry_run_cost(MODEL_PRESETS["claude-sonnet"], [_sample_trial()])
+    assert est["n_trials"] == 1 and est["est_total_cost_usd"] > 0
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("# comment\nTEST_BENCH_KEY=abc123\n", encoding="utf-8")
+    monkeypatch.delenv("TEST_BENCH_KEY", raising=False)
+    load_dotenv_if_present(env_file)
+    assert env_file.exists()
+    import os
+
+    assert os.environ["TEST_BENCH_KEY"] == "abc123"

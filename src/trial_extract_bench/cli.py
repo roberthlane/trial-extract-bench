@@ -1,15 +1,24 @@
-"""Command-line entrypoints for fetching data, running baselines, auditing, and scoring."""
+"""Command-line entrypoints for fetching data, running models, auditing, and comparing."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+from dataclasses import replace
 from pathlib import Path
 
 from .audit_cli import load_jsonl_models, run_gold_audit_session
+from .compare import build_benchmark_report
 from .fetch_data import build_pinned_dataset
 from .metrics import evaluate_against_silver
 from .regex_baseline import run_regex_baseline
+from .runner import (
+    MODEL_PRESETS,
+    estimate_dry_run_cost,
+    load_dotenv_if_present,
+    run_model_benchmark,
+)
 from .schema import TrialRecord
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -25,7 +34,8 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         seed=args.seed,
     )
     print(
-        f"Pinned {len(silver)} silver trials and {len(gold_queue)} gold-audit queue trials in {args.data_dir}."
+        f"Pinned {len(silver)} silver trials and {len(gold_queue)} gold-audit queue trials "
+        f"in {args.data_dir}."
     )
     return 0
 
@@ -50,7 +60,6 @@ def cmd_baseline(args: argparse.Namespace) -> int:
         if not summary_path.exists():
             raise SystemExit(f"Missing committed baseline summary: {summary_path}")
         expected = json.loads(summary_path.read_text(encoding="utf-8"))
-        # Compare all deterministic accuracy/coverage/calibration fields (ignore wall-clock latency)
         for key in (
             "model_id",
             "n_trials",
@@ -67,7 +76,8 @@ def cmd_baseline(args: argparse.Namespace) -> int:
                 raise SystemExit(f"Baseline reproducibility mismatch on '{key}'.")
         print(
             f"Verified deterministic regex baseline on {summary['n_trials']} real trials "
-            f"(coverage={summary['overall_coverage']:.1%}, exact_acc={summary['overall_exact_accuracy']:.1%}, "
+            f"(coverage={summary['overall_coverage']:.1%}, "
+            f"exact_acc={summary['overall_exact_accuracy']:.1%}, "
             f"precision_answered={summary['precision_when_answered']:.1%})."
         )
         return 0
@@ -78,6 +88,87 @@ def cmd_baseline(args: argparse.Namespace) -> int:
     )
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=2))
+    return 0
+
+
+def cmd_models(args: argparse.Namespace) -> int:
+    load_dotenv_if_present(REPO_ROOT / ".env")
+    trials: list[TrialRecord] = load_jsonl_models(
+        Path(args.data_dir) / "silver_trials_200.jsonl", TrialRecord
+    )
+    sample_n = args.limit if args.limit is not None else len(trials)
+    subset = trials[:sample_n]
+
+    total_est = 0.0
+    print(f"Configured model presets (estimated over N={len(subset)} trials):\n")
+    for spec in MODEL_PRESETS.values():
+        est = estimate_dry_run_cost(spec, subset)
+        total_est += est["est_total_cost_usd"]
+        key_state = "READY" if bool(os.environ.get(spec.env_var)) else f"MISSING {spec.env_var}"
+        print(
+            f"  {spec.alias:18s} | {spec.tier:11s} | {spec.provider:10s} | "
+            f"{spec.model_id:34s} | est=${est['est_total_cost_usd']:.2f} | {key_state}"
+        )
+    print(f"\nEstimated combined one-time cost across all 5 cloud models: ~${total_est:.2f}")
+    return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    load_dotenv_if_present(REPO_ROOT / ".env")
+    trials: list[TrialRecord] = load_jsonl_models(
+        Path(args.data_dir) / "silver_trials_200.jsonl", TrialRecord
+    )
+    if not trials:
+        raise SystemExit("No silver trials found; run `trial-extract-bench fetch` first.")
+
+    if args.all:
+        aliases = list(MODEL_PRESETS.keys())
+    elif args.preset:
+        if args.preset not in MODEL_PRESETS:
+            raise SystemExit(
+                f"Unknown preset '{args.preset}'. Choose one of: {', '.join(MODEL_PRESETS)}"
+            )
+        aliases = [args.preset]
+    else:
+        raise SystemExit("Provide either --preset <alias> or --all.")
+
+    for alias in aliases:
+        spec = MODEL_PRESETS[alias]
+        if args.model_id and not args.all:
+            spec = replace(spec, model_id=args.model_id)
+        subset = trials[: args.limit] if args.limit is not None else trials
+        est = estimate_dry_run_cost(spec, subset)
+        if args.dry_run:
+            print(json.dumps(est, indent=2))
+            continue
+
+        api_key = os.environ.get(spec.env_var, "").strip()
+        if not api_key:
+            raise SystemExit(
+                f"Missing {spec.env_var} in environment or .env for preset '{spec.alias}'."
+            )
+        print(
+            f"Running {spec.alias} ({spec.model_id} via {spec.provider}) on {len(subset)} trials "
+            f"(est. ${est['est_total_cost_usd']:.2f})..."
+        )
+        run_model_benchmark(
+            spec,
+            trials,
+            Path(args.artifacts_dir),
+            api_key=api_key,
+            limit=args.limit,
+            sleep_s=args.sleep,
+        )
+    return 0
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    summary = build_benchmark_report(Path(args.data_dir), Path(args.artifacts_dir))
+    print(
+        f"Wrote benchmark_summary.json and BENCHMARK_REPORT.md for "
+        f"{summary['models_evaluated']} model(s) across {summary['n_silver_trials']} silver "
+        f"and {summary['n_gold_audited_trials']} gold trials."
+    )
     return 0
 
 
@@ -110,6 +201,36 @@ def build_parser() -> argparse.ArgumentParser:
         "--check", action="store_true", help="Verify deterministic parity with committed summary"
     )
     p_base.set_defaults(func=cmd_baseline)
+
+    p_models = sub.add_parser(
+        "models", help="List configured model presets, API key readiness, and dry-run costs"
+    )
+    p_models.add_argument("--data-dir", default=str(DATA_DIR))
+    p_models.add_argument("--limit", type=int, default=None)
+    p_models.set_defaults(func=cmd_models)
+
+    p_run = sub.add_parser("run", help="Run resumable LLM inference for one preset or all presets")
+    p_run.add_argument("--preset", help=f"Model preset ({', '.join(MODEL_PRESETS)})")
+    p_run.add_argument("--all", action="store_true", help="Run all configured presets")
+    p_run.add_argument("--model-id", help="Optional override model ID for a single --preset")
+    p_run.add_argument(
+        "--limit", type=int, default=None, help="Cap number of trials (e.g. 5 for smoke test)"
+    )
+    p_run.add_argument("--sleep", type=float, default=0.15, help="Delay between requests (seconds)")
+    p_run.add_argument(
+        "--dry-run", action="store_true", help="Print estimated tokens/cost without calling APIs"
+    )
+    p_run.add_argument("--data-dir", default=str(DATA_DIR))
+    p_run.add_argument("--artifacts-dir", default=str(ARTIFACTS_DIR))
+    p_run.set_defaults(func=cmd_run)
+
+    p_cmp = sub.add_parser(
+        "compare",
+        help="Aggregate all pinned predictions into benchmark_summary.json and BENCHMARK_REPORT.md",
+    )
+    p_cmp.add_argument("--data-dir", default=str(DATA_DIR))
+    p_cmp.add_argument("--artifacts-dir", default=str(ARTIFACTS_DIR))
+    p_cmp.set_defaults(func=cmd_compare)
 
     p_audit = sub.add_parser("audit", help="Run interactive 40-trial human gold audit session")
     p_audit.add_argument("--data-dir", default=str(DATA_DIR))

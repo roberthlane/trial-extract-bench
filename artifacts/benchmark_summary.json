@@ -1,0 +1,746 @@
+{
+  "n_silver_trials": 200,
+  "n_gold_audited_trials": 0,
+  "models_evaluated": 1,
+  "leaderboard": [
+    {
+      "model_id": "regex-baseline-v1",
+      "provider": "deterministic-python",
+      "n_trials": 200,
+      "schema_valid_rate": 1.0,
+      "overall_coverage": 0.4683,
+      "overall_exact_accuracy": 0.3536,
+      "overall_exact_accuracy_ci95": [
+        0.3265,
+        0.3817
+      ],
+      "precision_when_answered": 0.7551,
+      "precision_when_answered_ci95": [
+        0.7171,
+        0.7895
+      ],
+      "quote_grounded_rate": 1.0,
+      "brier_score": 0.187,
+      "ece_10bin": 0.1102,
+      "risk_coverage_curve": [
+        {
+          "threshold": 0.0,
+          "answered": 539,
+          "coverage": 0.4683,
+          "error_rate": 0.2449,
+          "human_review_rate": 0.5317
+        },
+        {
+          "threshold": 0.5,
+          "answered": 539,
+          "coverage": 0.4683,
+          "error_rate": 0.2449,
+          "human_review_rate": 0.5317
+        },
+        {
+          "threshold": 0.6,
+          "answered": 539,
+          "coverage": 0.4683,
+          "error_rate": 0.2449,
+          "human_review_rate": 0.5317
+        },
+        {
+          "threshold": 0.7,
+          "answered": 539,
+          "coverage": 0.4683,
+          "error_rate": 0.2449,
+          "human_review_rate": 0.5317
+        },
+        {
+          "threshold": 0.8,
+          "answered": 358,
+          "coverage": 0.311,
+          "error_rate": 0.2179,
+          "human_review_rate": 0.689
+        },
+        {
+          "threshold": 0.85,
+          "answered": 314,
+          "coverage": 0.2728,
+          "error_rate": 0.2134,
+          "human_review_rate": 0.7272
+        },
+        {
+          "threshold": 0.9,
+          "answered": 200,
+          "coverage": 0.1738,
+          "error_rate": 0.055,
+          "human_review_rate": 0.8262
+        },
+        {
+          "threshold": 0.95,
+          "answered": 0,
+          "coverage": 0.0,
+          "error_rate": null,
+          "human_review_rate": 1.0
+        }
+      ],
+      "latency_ms_p50": 0.297,
+      "latency_ms_p95": 0.513,
+      "total_cost_usd": 0.0,
+      "fields": {
+        "enrollment_n": {
+          "evaluatable_n": 200,
+          "answered_n": 72,
+          "coverage": 0.36,
+          "exact_correct_n": 37,
+          "overall_accuracy": 0.185,
+          "overall_accuracy_ci95": [
+            0.1373,
+            0.2446
+          ],
+          "precision_when_answered": 0.5139,
+          "precision_when_answered_ci95": [
+            0.4007,
+            0.6257
+          ],
+          "quote_grounded_rate": 1.0,
+          "within_5pct_overall": 0.21,
+          "within_5pct_when_answered": 0.5833
+        },
+        "study_phase": {
+          "evaluatable_n": 200,
+          "answered_n": 78,
+          "coverage": 0.39,
+          "exact_correct_n": 70,
+          "overall_accuracy": 0.35,
+          "overall_accuracy_ci95": [
+            0.2873,
+            0.4184
+          ],
+          "precision_when_answered": 0.8974,
+          "precision_when_answered_ci95": [
+            0.8105,
+            0.9471
+          ],
+          "quote_grounded_rate": 1.0,
+          "cohens_kappa_answered": 0.8302,
+          "macro_f1_answered": 0.8977
+        },
+        "is_randomized": {
+          "evaluatable_n": 151,
+          "answered_n": 121,
+          "coverage": 0.8013,
+          "exact_correct_n": 120,
+          "overall_accuracy": 0.7947,
+          "overall_accuracy_ci95": [
+            0.7234,
+            0.8514
+          ],
+          "precision_when_answered": 0.9917,
+          "precision_when_answered_ci95": [
+            0.9547,
+            0.9985
+          ],
+          "quote_grounded_rate": 1.0,
+          "cohens_kappa_answered": 0.796,
+          "macro_f1_answered": 0.8979
+        },
+        "masking_level": {
+          "evaluatable_n": 200,
+          "answered_n": 91,
+          "coverage": 0.455,
+          "exact_correct_n": 43,
+          "overall_accuracy": 0.215,
+          "overall_accuracy_ci95": [
+            0.1637,
+            0.277
+          ],
+          "precision_when_answered": 0.4725,
+          "precision_when_answered_ci95": [
+            0.3732,
+            0.5741
+          ],
+          "quote_grounded_rate": 1.0,
+          "cohens_kappa_answered": 0.3145,
+          "macro_f1_answered": 0.3592,
+          "clinical_collapsed_overall": 0.425,
+          "clinical_collapsed_when_answered": 0.9341
+        },
+        "arm_count": {
+          "evaluatable_n": 200,
+          "answered_n": 18,
+          "coverage": 0.09,
+          "exact_correct_n": 16,
+          "overall_accuracy": 0.08,
+          "overall_accuracy_ci95": [
+            0.0498,
+            0.126
+          ],
+          "precision_when_answered": 0.8889,
+          "precision_when_answered_ci95": [
+            0.672,
+            0.969
+          ],
+          "quote_grounded_rate": 1.0
+        },
+        "intervention_type": {
+          "evaluatable_n": 200,
+          "answered_n": 159,
+          "coverage": 0.795,
+          "exact_correct_n": 121,
+          "overall_accuracy": 0.605,
+          "overall_accuracy_ci95": [
+            0.5359,
+            0.6702
+          ],
+          "precision_when_answered": 0.761,
+          "precision_when_answered_ci95": [
+            0.6891,
+            0.8206
+          ],
+          "quote_grounded_rate": 1.0,
+          "cohens_kappa_answered": 0.3583,
+          "macro_f1_answered": 0.4009
+        }
+      },
+      "tier": "baseline",
+      "prediction_file": "regex_baseline_predictions.jsonl",
+      "n_predicted_trials": 200,
+      "cost_per_1k_trials_usd": 0.0,
+      "error_taxonomy": {
+        "abstention": 612,
+        "enrollment_major_mismatch": 30,
+        "enrollment_within_5pct_drift": 5,
+        "masking_granularity_drift": 42,
+        "wrong_category": 55
+      }
+    }
+  ],
+  "pairwise_mcnemar": [],
+  "inspectable_cases": [
+    {
+      "nct_id": "NCT00106171",
+      "pmid": "26600459",
+      "journal": "PLoS One",
+      "pub_year": 2015,
+      "article_title": "A Randomized Trial of Time-Limited Antiretroviral Therapy in Acute/Early HIV Infection.",
+      "abstract_excerpt": "BACKGROUND: It has been proposed that initiation of antiretroviral treatment (ART) very soon after establishment of HIV infection may be beneficial by improving host control of HIV replication and delaying disease progression.\n\nMETHODS: People with documented HIV infection of less than 12 months' duration in Baltimore MD and seven Canadian sites were randomized to either a) observation and deferred ART, or b) immediate treatment with ART for 12 months. All subjects not receiv...",
+      "registry_labels": {
+        "enrollment_n": 113,
+        "study_phase": "PHASE4",
+        "is_randomized": true,
+        "masking_level": "OPEN_LABEL",
+        "arm_count": 2,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.2
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT00205179",
+      "pmid": "19054783",
+      "journal": "Age Ageing",
+      "pub_year": 2009,
+      "article_title": "A preliminary study of the safety, feasibility and cognitive efficacy of soy isoflavone supplements in older men and women.",
+      "abstract_excerpt": "BACKGROUND: a small number of reports exist on the cognitive effects of soy isoflavones, the findings from which are mixed. Isoflavone efficacy is dependent upon conversion of glycosides contained in soy foods and supplements to the biologically active aglycons. Of particular interest is the production of the metabolite, equol, which is dependent upon intestinal microflora and an integrous digestive system, both being altered by age and age-associated conditions. Unfortunatel...",
+      "registry_labels": {
+        "enrollment_n": 72,
+        "study_phase": "PHASE2",
+        "is_randomized": true,
+        "masking_level": "TRIPLE_OR_QUADRUPLE_BLIND",
+        "arm_count": 2,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.88
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT00246129",
+      "pmid": "21836540",
+      "journal": "Transplantation",
+      "pub_year": 2011,
+      "article_title": "Kidney transplantation with minimized maintenance: alemtuzumab induction with tacrolimus monotherapy--an open label, randomized trial.",
+      "abstract_excerpt": "BACKGROUND: Immunosuppressive regimens for kidney transplantation which reduce the long-term burden of immunosuppression are attractive, but little data are available to judge the safety and efficacy of the different strategies used. We tested the hypothesis that the simple, cheap, regimen of alemtuzumab induction combined with tacrolimus monotherapy maintenance provided equivalent outcomes to the more commonly used combination of interleukin-2 receptor monoclonal antibody in...",
+      "registry_labels": {
+        "enrollment_n": 123,
+        "study_phase": "PHASE4",
+        "is_randomized": true,
+        "masking_level": "OPEN_LABEL",
+        "arm_count": 2,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.78
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT00266851",
+      "pmid": "22773713",
+      "journal": "J Am Board Fam Med",
+      "pub_year": 2012,
+      "article_title": "Azithromycin for bronchial asthma in adults: an effectiveness trial.",
+      "abstract_excerpt": "BACKGROUND: Macrolides have antimicrobial and anti-inflammatory properties that may be useful in the treatment of chronic asthma.\n\nMETHODS: We performed a randomized, placebo-controlled, double-blinded effectiveness trial of 12 weekly doses of adjunctive azithromycin, with follow-up to 1 year after randomization, in adults with persistent asthma. Measurements included overall asthma symptoms, asthma quality of life (AQL), and asthma control. Eligible subjects who declined to ...",
+      "registry_labels": {
+        "enrollment_n": 97,
+        "study_phase": "PHASE3",
+        "is_randomized": true,
+        "masking_level": "TRIPLE_OR_QUADRUPLE_BLIND",
+        "arm_count": 3,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.88
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT00268853",
+      "pmid": "23946328",
+      "journal": "Ann Oncol",
+      "pub_year": 2013,
+      "article_title": "Comparison of pixantrone-based regimen (CPOP-R) with doxorubicin-based therapy (CHOP-R) for treatment of diffuse large B-cell lymphoma.",
+      "abstract_excerpt": "BACKGROUND: Pixantrone is an aza-anthracenedione with enhanced, preclinical antitumor activity and reduced cardiotoxicity compared with doxorubicin.\n\nPATIENTS AND METHODS: We compared the efficacy and toxic effect of CPOP-R (substituting pixantrone for doxorubicin) against CHOP-R in untreated, diffuse large B-cell lymphoma (DLBCL) patients. The primary objective was to demonstrate non-inferiority of CPOP-R by complete response/complete response unconfirmed (CR/CRu) rate.\n\nRES...",
+      "registry_labels": {
+        "enrollment_n": 124,
+        "study_phase": "PHASE2",
+        "is_randomized": true,
+        "masking_level": "OPEN_LABEL",
+        "arm_count": 2,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.2
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT00350103",
+      "pmid": "29588972",
+      "journal": "Epilepsia Open",
+      "pub_year": 2017,
+      "article_title": "Safety and tolerability of lacosamide monotherapy in the elderly: A subgroup analysis from lacosamide trials in diabetic neuropathic pain.",
+      "abstract_excerpt": "OBJECTIVE: To assess the safety profile of lacosamide monotherapy in elderly (\u226565 years) subjects with diabetic neuropathic pain (DNP).\n\nMETHODS: Of 1,863 DNP subjects in double-blind, randomized, placebo-controlled trials of lacosamide monotherapy (NCT00861445, NCT00235469, NCT00238524, NCT00135109, NCT00350103), 502 were elderly. Safety data from elderly subjects were compared with that of younger subjects (<65 years) within these DNP trials. It should be noted that lacosam...",
+      "registry_labels": {
+        "enrollment_n": 551,
+        "study_phase": "PHASE3",
+        "is_randomized": true,
+        "masking_level": "TRIPLE_OR_QUADRUPLE_BLIND",
+        "arm_count": 3,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.88
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT00422799",
+      "pmid": "20142586",
+      "journal": "J Clin Oncol",
+      "pub_year": 2010,
+      "article_title": "Phase II trial of weekly bortezomib in combination with rituximab in relapsed or relapsed and refractory Waldenstrom macroglobulinemia.",
+      "abstract_excerpt": "PURPOSE: This study aimed to determine activity and safety of weekly bortezomib and rituximab in patients with relapsed/refractory Waldenstr\u00f6m macroglobulinemia (WM).\n\nPATIENTS AND METHODS: Patients who had at least one previous therapy were eligible. All patients received bortezomib intravenously weekly at 1.6 mg/m(2) on days 1, 8, and 15, every 28 days for six cycles and rituximab 375 mg/m(2) weekly on cycles 1 and 4. The primary end point was the percentage of patients wit...",
+      "registry_labels": {
+        "enrollment_n": 63,
+        "study_phase": "PHASE2",
+        "is_randomized": null,
+        "masking_level": "OPEN_LABEL",
+        "arm_count": 1,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT00457639",
+      "pmid": "23447519",
+      "journal": "Eur J Endocrinol",
+      "pub_year": 2013,
+      "article_title": "Cholic acid for hepatic steatosis in patients with lipodystrophy: a randomized, controlled trial.",
+      "abstract_excerpt": "OBJECTIVE: Hepatic steatosis is a common complication in patients with lipodystrophies and can lead to cirrhosis. There is no proven effective therapy for hepatic steatosis, but cholic acid (CA), a farnesoid X receptor agonist, has previously been shown to reduce hepatic triglyceride (TG) content in mice and serum TG in humans. Our objective was to assess clinical efficacy and tolerability of CA therapy in patients with lipodystrophy and hepatic steatosis.\n\nDESIGN: A randomiz...",
+      "registry_labels": {
+        "enrollment_n": 18,
+        "study_phase": "PHASE2",
+        "is_randomized": true,
+        "masking_level": "TRIPLE_OR_QUADRUPLE_BLIND",
+        "arm_count": 2,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.88
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT00759291",
+      "pmid": "31571412",
+      "journal": "Obesity (Silver Spring)",
+      "pub_year": 2019,
+      "article_title": "Impact of Acipimox Therapy on Free Fatty Acid Efflux and Endothelial Function in the Metabolic Syndrome: A Randomized Trial.",
+      "abstract_excerpt": "OBJECTIVE: Insulin resistance is associated with increased lipolysis and elevated concentrations of free fatty acids (FFA), which in turn contribute to impaired vascular function. It was hypothesized that lowering FFA with acipimox, a nicotinic acid derivative that impairs FFA efflux, would improve endothelial function, measured by flow-mediated dilation (FMD), in individuals with metabolic syndrome.\n\nMETHODS: A total of 18 participants with metabolic syndrome and 17 healthy ...",
+      "registry_labels": {
+        "enrollment_n": 40,
+        "study_phase": "PHASE2_3",
+        "is_randomized": true,
+        "masking_level": "TRIPLE_OR_QUADRUPLE_BLIND",
+        "arm_count": 2,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": 18,
+            "confidence": 0.85
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.88
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT00760513",
+      "pmid": "25043514",
+      "journal": "Hepatology",
+      "pub_year": 2014,
+      "article_title": "Effects of purified eicosapentaenoic and docosahexaenoic acids in nonalcoholic fatty liver disease: results from the Welcome* study.",
+      "abstract_excerpt": "There is no licensed treatment for non-alcoholic fatty liver disease (NAFLD), a condition that increases risk of chronic liver disease, type 2 diabetes and cardiovascular disease. We tested whether 15-18 months treatment with docosahexaenoic acid (DHA) plus eicosapentaenoic acid (EPA) (Omacor/Lovaza) (4 g/day) decreased liver fat and improved two histologically-validated liver fibrosis biomarker scores (primary outcomes). Patients with NAFLD were randomised in a double blind ...",
+      "registry_labels": {
+        "enrollment_n": 103,
+        "study_phase": "PHASE4",
+        "is_randomized": true,
+        "masking_level": "SINGLE_BLIND",
+        "arm_count": 2,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": 51,
+            "confidence": 0.72
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT00768716",
+      "pmid": "28663312",
+      "journal": "J Pharmacol Exp Ther",
+      "pub_year": 2017,
+      "article_title": "Race, Gender, and Genetic Polymorphism Contribute to Variability in Acetaminophen Pharmacokinetics, Metabolism, and Protein-Adduct Concentrations in Healthy African-American and European-American Volunteers.",
+      "abstract_excerpt": "Over 30 years ago, black Africans from Kenya and Ghana were shown to metabolize acetaminophen faster by glucuronidation and slower by oxidation compared with white Scottish Europeans. The objectives of this study were to determine whether similar differences exist between African-Americans and European-Americans, and to identify genetic polymorphisms that could explain these potential differences. Acetaminophen plasma pharmacokinetics and partial urinary metabolite clearances...",
+      "registry_labels": {
+        "enrollment_n": 95,
+        "study_phase": "PHASE4",
+        "is_randomized": false,
+        "masking_level": "OPEN_LABEL",
+        "arm_count": 2,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT00773292",
+      "pmid": "22720101",
+      "journal": "PLoS Negl Trop Dis",
+      "pub_year": 2012,
+      "article_title": "Ciclosporin A proof of concept study in patients with active, progressive HTLV-1 associated myelopathy/tropical spastic paraparesis.",
+      "abstract_excerpt": "INTRODUCTION: Patients with HTLV-1-associated myelopathy/tropical spastic paraparesis (HAM/TSP) become progressively impaired, with chronic pain, immobility and bladder, bowel and sexual dysfunction. Tested antiretroviral therapies have not been effective and most patients are offered a short course of corticosteroids or interferon-\u03b1, physiotherapy and symptomatic management. Pathogenesis studies implicate activated T-lymphocytes and cytokines in tissue damage. We therefore t...",
+      "registry_labels": {
+        "enrollment_n": 7,
+        "study_phase": "PHASE2_3",
+        "is_randomized": null,
+        "masking_level": "OPEN_LABEL",
+        "arm_count": 1,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74
+          }
+        }
+      }
+    }
+  ]
+}
