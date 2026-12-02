@@ -1,4 +1,4 @@
-"""Integrity checks over the pinned real ClinicalTrials.gov + PubMed benchmark dataset."""
+"""Integrity checks over pinned ClinicalTrials.gov + PubMed dataset, linkage, predictions, and audit."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from pathlib import Path
 
 from trial_extract_bench.audit_cli import load_jsonl_models
 from trial_extract_bench.grounding import verify_quote
+from trial_extract_bench.linkage import filter_eligible_trials, load_linkage_adjudications
 from trial_extract_bench.metrics import evaluate_against_silver
 from trial_extract_bench.schema import (
     EXTRACTION_FIELDS,
@@ -47,78 +48,101 @@ def test_pinned_silver_dataset_and_gold_queue_integrity() -> None:
     assert len(set(ncts)) == 200, "duplicate NCTId in silver dataset"
     assert len(set(pmids)) == 200, "duplicate PMID in silver dataset"
 
-    # Every record must have matching SHA-256 and substantial abstract text
     for rec in silver:
         assert len(rec.abstract_text) >= 450
         digest = hashlib.sha256(rec.abstract_text.encode("utf-8")).hexdigest()
         assert rec.abstract_sha256 == digest
 
-    # Gold audit queue must be a strict 40-trial subset of silver
     silver_nct_set = set(ncts)
     queue_ncts = [r.nct_id for r in queue]
     assert len(set(queue_ncts)) == 40
     assert set(queue_ncts).issubset(silver_nct_set)
 
 
-def test_pinned_model_predictions_and_summary_integrity() -> None:
-    silver: list[TrialRecord] = load_jsonl_models(DATA_DIR / "silver_trials_200.jsonl", TrialRecord)
-    silver_nct_set = {r.nct_id for r in silver}
+def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
+    raw_silver: list[TrialRecord] = load_jsonl_models(
+        DATA_DIR / "silver_trials_200.jsonl", TrialRecord
+    )
+    adjudications = load_linkage_adjudications(DATA_DIR / "linkage_adjudication_200.jsonl")
+    eligible_trials, excluded_records = filter_eligible_trials(raw_silver, adjudications)
+    raw_nct_set = {r.nct_id for r in raw_silver}
+    eligible_nct_set = {r.nct_id for r in eligible_trials}
+    excluded_nct_set = {r.nct_id for r in excluded_records}
+
+    assert len(eligible_trials) == 181
+    assert len(excluded_records) == 19
 
     summary_path = ARTIFACTS_DIR / "benchmark_summary.json"
     report_path = ARTIFACTS_DIR / "BENCHMARK_REPORT.md"
-    assert summary_path.exists(), "benchmark_summary.json must be committed"
-    assert report_path.exists(), "BENCHMARK_REPORT.md must be committed"
+    assert summary_path.exists()
+    assert report_path.exists()
 
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
-    assert summary["n_silver_trials"] == 200
+    assert summary["n_raw_fetched_trials"] == 200
+    assert summary["n_quarantined_trials"] == 19
+    assert summary["n_silver_trials"] == 181
     assert summary["models_evaluated"] == len(EXPECTED_PREDICTION_FILES)
     by_file = {row["prediction_file"]: row for row in summary["leaderboard"]}
     assert set(by_file.keys()) == set(EXPECTED_PREDICTION_FILES)
+
+    # Zero quarantined trials may appear in inspectable cases
+    case_ncts = {c["nct_id"] for c in summary["inspectable_cases"]}
+    assert case_ncts.isdisjoint(excluded_nct_set)
 
     for fname in EXPECTED_PREDICTION_FILES:
         pred_path = ARTIFACTS_DIR / fname
         assert pred_path.exists(), f"Missing pinned prediction file: {fname}"
         preds: list[ModelPredictionRecord] = load_jsonl_models(pred_path, ModelPredictionRecord)
-        assert len(preds) == 200, f"{fname} must have exactly 200 predictions"
-        pred_ncts = {p.nct_id for p in preds}
-        assert pred_ncts == silver_nct_set, f"{fname} NCTIds must match silver_trials_200.jsonl"
+        assert len(preds) == 200, f"{fname} must retain all 200 pinned raw predictions"
+        assert {p.nct_id for p in preds} == raw_nct_set
 
-        recomputed = evaluate_against_silver(silver, preds)
+        eligible_preds = [p for p in preds if p.nct_id in eligible_nct_set]
+        recomputed = evaluate_against_silver(eligible_trials, eligible_preds)
         committed = by_file[fname]
         assert committed["model_id"] == recomputed["model_id"]
+        assert committed["n_trials"] == 181
         assert committed["overall_exact_accuracy"] == recomputed["overall_exact_accuracy"]
         assert committed["overall_coverage"] == recomputed["overall_coverage"]
         assert committed["schema_valid_rate"] == recomputed["schema_valid_rate"]
-        assert committed["quote_grounded_rate"] == recomputed["quote_grounded_rate"]
+        assert committed["quote_substring_match_rate"] == recomputed["quote_substring_match_rate"]
+        # Mutually exclusive slot dispositions must sum strictly to total_evaluatable_slots
+        assert sum(committed["slot_dispositions"].values()) == committed["total_evaluatable_slots"]
 
 
-def test_pinned_gold_audit_40_verbatim_grounding_and_integrity() -> None:
+def test_pinned_gold_audit_verbatim_grounding_and_codebook_integrity() -> None:
     queue: list[TrialRecord] = load_jsonl_models(
         DATA_DIR / "gold_audit_queue_40.jsonl", TrialRecord
     )
+    adjudications = load_linkage_adjudications(DATA_DIR / "linkage_adjudication_200.jsonl")
     audits: list[GoldAuditRecord] = load_jsonl_models(
         DATA_DIR / "gold_audit_40.jsonl", GoldAuditRecord
     )
-    assert len(audits) == 40
+    eligible_gold_ids = {r.nct_id for r in adjudications.values() if r.eligible_for_gold}
+    assert len(audits) == len(eligible_gold_ids) == 35
 
     by_nct = {t.nct_id: t for t in queue}
-    audit_ncts = {a.nct_id for a in audits}
-    assert audit_ncts == set(by_nct.keys())
+    assert {a.nct_id for a in audits} == eligible_gold_ids
 
     for audit in audits:
         trial = by_nct[audit.nct_id]
+        assert audit.codebook_version == "codebook-v2"
+        assert audit.audit_kind == "ai_assisted_reference"
+        assert len(audit.revision_history) >= 2
         assert set(audit.fields.keys()) == set(EXTRACTION_FIELDS)
         for fname in EXTRACTION_FIELDS:
             ga = audit.fields[fname]
-            if ga.stated_in_abstract:
+            if ga.field_status == "stated":
                 assert ga.gold_value is not None
                 gres = verify_quote(trial.abstract_text, ga.gold_value, ga.evidence_quote)
                 assert gres.status == "exact", (
                     f"{audit.nct_id}.{fname} audit quote must be exact verbatim substring"
                 )
-            else:
+            elif ga.field_status == "unreported":
                 assert ga.gold_value is None
+                assert ga.evidence_quote is None
+            elif ga.field_status == "ambiguous":
+                assert ga.notes and ga.notes.strip()
 
     summary = json.loads((ARTIFACTS_DIR / "benchmark_summary.json").read_text(encoding="utf-8"))
-    assert summary["n_gold_audited_trials"] == 40
+    assert summary["n_gold_audited_trials"] == 35
     assert all("gold_audit" in row for row in summary["leaderboard"])

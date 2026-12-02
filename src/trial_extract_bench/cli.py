@@ -11,6 +11,7 @@ from pathlib import Path
 from .audit_cli import load_jsonl_models, run_gold_audit_session
 from .compare import build_benchmark_report
 from .fetch_data import build_pinned_dataset
+from .linkage import filter_eligible_trials, load_linkage_adjudications
 from .metrics import evaluate_against_silver
 from .regex_baseline import run_regex_baseline
 from .runner import (
@@ -41,15 +42,21 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 
 def cmd_baseline(args: argparse.Namespace) -> int:
-    silver_path = Path(args.data_dir) / "silver_trials_200.jsonl"
-    trials: list[TrialRecord] = load_jsonl_models(silver_path, TrialRecord)
-    if not trials:
+    data_dir = Path(args.data_dir)
+    silver_path = data_dir / "silver_trials_200.jsonl"
+    raw_trials: list[TrialRecord] = load_jsonl_models(silver_path, TrialRecord)
+    if not raw_trials:
         raise SystemExit(
             f"No trials found at {silver_path}; run `trial-extract-bench fetch` first."
         )
 
-    preds = run_regex_baseline(trials)
-    summary = evaluate_against_silver(trials, preds)
+    adjudications = load_linkage_adjudications(data_dir / "linkage_adjudication_200.jsonl")
+    eligible_trials, _ = filter_eligible_trials(raw_trials, adjudications)
+
+    preds = run_regex_baseline(raw_trials)
+    eligible_ncts = {t.nct_id for t in eligible_trials}
+    eligible_preds = [p for p in preds if p.nct_id in eligible_ncts]
+    summary = evaluate_against_silver(eligible_trials, eligible_preds)
 
     out_dir = Path(args.artifacts_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -63,11 +70,12 @@ def cmd_baseline(args: argparse.Namespace) -> int:
         for key in (
             "model_id",
             "n_trials",
+            "total_evaluatable_slots",
             "schema_valid_rate",
             "overall_coverage",
             "overall_exact_accuracy",
             "precision_when_answered",
-            "quote_grounded_rate",
+            "quote_substring_match_rate",
             "brier_score",
             "ece_10bin",
             "fields",
@@ -75,7 +83,7 @@ def cmd_baseline(args: argparse.Namespace) -> int:
             if expected.get(key) != summary.get(key):
                 raise SystemExit(f"Baseline reproducibility mismatch on '{key}'.")
         print(
-            f"Verified deterministic regex baseline on {summary['n_trials']} real trials "
+            f"Verified deterministic regex baseline on {summary['n_trials']} eligible real trials "
             f"(coverage={summary['overall_coverage']:.1%}, "
             f"exact_acc={summary['overall_exact_accuracy']:.1%}, "
             f"precision_answered={summary['precision_when_answered']:.1%})."

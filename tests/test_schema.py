@@ -1,4 +1,4 @@
-"""Tests for strict Pydantic extraction, registry, and audit schemas."""
+"""Tests for strict Pydantic extraction, registry, linkage, and audit schemas."""
 
 from __future__ import annotations
 
@@ -7,7 +7,10 @@ from pydantic import ValidationError
 
 from trial_extract_bench.schema import (
     ExtractedField,
+    GoldAuditRecord,
+    GoldFieldAudit,
     TrialExtraction,
+    TrialLinkageRecord,
     collapse_masking_clinical,
 )
 
@@ -59,3 +62,60 @@ def test_null_value_clears_orphan_quote_and_masking_collapse() -> None:
     assert collapse_masking_clinical("SINGLE_BLIND") == "SINGLE_BLIND"
     assert collapse_masking_clinical("OPEN_LABEL") == "OPEN_LABEL"
     assert collapse_masking_clinical(None) is None
+
+
+def test_gold_audit_and_linkage_schema_invariants() -> None:
+    # Stated field requires non-empty evidence_quote
+    with pytest.raises(ValidationError):
+        GoldFieldAudit(field_status="stated", gold_value=100, stated_in_abstract=True)
+
+    # Ambiguous field requires explanatory notes
+    with pytest.raises(ValidationError):
+        GoldFieldAudit(field_status="ambiguous", gold_value=None, stated_in_abstract=False)
+
+    # Wrong domain type for study_phase is rejected on GoldAuditRecord
+    with pytest.raises(ValidationError):
+        GoldAuditRecord(
+            nct_id="NCT00000001",
+            pmid="12345678",
+            auditor="Test Reviewer",
+            audited_at_utc="2026-12-02T00:00:00Z",
+            fields={
+                "enrollment_n": GoldFieldAudit(
+                    field_status="stated",
+                    gold_value=100,
+                    stated_in_abstract=True,
+                    evidence_quote="100 patients",
+                ),
+                "study_phase": GoldFieldAudit(
+                    field_status="stated",
+                    gold_value="PHASE1",
+                    stated_in_abstract=True,
+                    evidence_quote="phase 1",
+                ),
+                "is_randomized": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "masking_level": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "arm_count": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "intervention_type": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+            },
+        )
+
+    # Quarantined linkage record cannot be marked eligible
+    with pytest.raises(ValidationError):
+        TrialLinkageRecord(
+            nct_id="NCT02553915",
+            pmid="25272149",
+            linkage_status="quarantined_conflict",
+            article_class="conflicting_trial",
+            eligible_for_silver=True,
+            eligible_for_gold=False,
+            reason="Conflicting NCT ID must never be eligible.",
+        )

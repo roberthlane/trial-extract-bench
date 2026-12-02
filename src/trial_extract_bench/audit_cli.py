@@ -5,7 +5,13 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .schema import EXTRACTION_FIELDS, GoldAuditRecord, GoldFieldAudit, TrialRecord
+from .schema import (
+    EXTRACTION_FIELDS,
+    AuditRevision,
+    GoldAuditRecord,
+    GoldFieldAudit,
+    TrialRecord,
+)
 
 
 def load_jsonl_models(path: Path, model_cls: type) -> list:
@@ -64,10 +70,37 @@ def run_gold_audit_session(queue_path: Path, output_path: Path) -> None:
                     aborted = True
                     break
                 if raw == "":
+                    if reg_val is not None:
+                        quote = input("    Verbatim evidence quote -> ").strip()
+                        if not quote:
+                            print("    Evidence quote is required for stated fields.")
+                            continue
+                        audited_fields[fname] = GoldFieldAudit(
+                            field_status="stated",
+                            gold_value=reg_val,
+                            stated_in_abstract=True,
+                            registry_drift=False,
+                            evidence_quote=quote,
+                        )
+                    else:
+                        audited_fields[fname] = GoldFieldAudit(
+                            field_status="unreported",
+                            gold_value=None,
+                            stated_in_abstract=False,
+                            registry_drift=False,
+                        )
+                    break
+                if raw.lower() == "ambiguous":
+                    amb_note = input("    Ambiguity note -> ").strip()
+                    if not amb_note:
+                        print("    Explanatory note is required for ambiguous fields.")
+                        continue
                     audited_fields[fname] = GoldFieldAudit(
-                        gold_value=reg_val,
-                        stated_in_abstract=reg_val is not None,
+                        field_status="ambiguous",
+                        gold_value=None,
+                        stated_in_abstract=False,
                         registry_drift=False,
+                        notes=amb_note,
                     )
                     break
                 try:
@@ -75,11 +108,25 @@ def run_gold_audit_session(queue_path: Path, output_path: Path) -> None:
                 except ValueError as exc:
                     print(f"    Invalid input: {exc}")
                     continue
-                audited_fields[fname] = GoldFieldAudit(
-                    gold_value=val,
-                    stated_in_abstract=val is not None,
-                    registry_drift=(val is not None and val != reg_val),
-                )
+                if val is not None:
+                    quote = input("    Verbatim evidence quote -> ").strip()
+                    if not quote:
+                        print("    Evidence quote is required for stated fields.")
+                        continue
+                    audited_fields[fname] = GoldFieldAudit(
+                        field_status="stated",
+                        gold_value=val,
+                        stated_in_abstract=True,
+                        registry_drift=(reg_val is not None and val != reg_val),
+                        evidence_quote=quote,
+                    )
+                else:
+                    audited_fields[fname] = GoldFieldAudit(
+                        field_status="unreported",
+                        gold_value=None,
+                        stated_in_abstract=False,
+                        registry_drift=False,
+                    )
                 break
             if aborted:
                 break
@@ -89,12 +136,24 @@ def run_gold_audit_session(queue_path: Path, output_path: Path) -> None:
             return
 
         note = input("  Optional note (Enter to skip): ").strip() or None
+        now_utc = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         rec = GoldAuditRecord(
             nct_id=trial.nct_id,
             pmid=trial.pmid,
-            audited_at_utc=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            auditor="Robert Lane",
+            audit_kind="human_verified",
+            codebook_version="codebook-v2",
+            audited_at_utc=now_utc,
             fields=audited_fields,
             overall_notes=note,
+            revision_history=[
+                AuditRevision(
+                    reviewer="Robert Lane",
+                    timestamp_utc=now_utc,
+                    codebook_version="codebook-v2",
+                    summary="Interactive human verification via audit CLI.",
+                )
+            ],
         )
         with output_path.open("a", encoding="utf-8") as fh:
             fh.write(rec.model_dump_json() + "\n")

@@ -1,8 +1,8 @@
-"""Strict Pydantic v2 schemas for trial records, extractions, and human gold audits."""
+"""Strict Pydantic v2 schemas for trial records, linkage adjudication, extractions, and audits."""
 
 from __future__ import annotations
 
-from typing import Generic, Literal, TypeVar
+from typing import Generic, Literal, TypeVar, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -21,6 +21,24 @@ InterventionType = Literal[
     "BEHAVIORAL",
     "OTHER",
 ]
+LinkageStatus = Literal[
+    "verified_nct_primary",
+    "verified_nct_pooled_or_substudy",
+    "corroborated_metadata_primary",
+    "corroborated_metadata_pooled_or_substudy",
+    "quarantined_conflict",
+    "quarantined_background",
+    "quarantined_unresolved",
+]
+ArticleClass = Literal[
+    "primary_report",
+    "pooled_report",
+    "substudy_or_extension",
+    "background_citation",
+    "conflicting_trial",
+]
+GoldFieldStatus = Literal["stated", "unreported", "ambiguous"]
+AuditKind = Literal["ai_assisted_reference", "human_verified"]
 
 EXTRACTION_FIELDS: tuple[str, ...] = (
     "enrollment_n",
@@ -31,7 +49,37 @@ EXTRACTION_FIELDS: tuple[str, ...] = (
     "intervention_type",
 )
 
+_STUDY_PHASE_VALUES = set(get_args(StudyPhase))
+_MASKING_LEVEL_VALUES = set(get_args(MaskingLevel))
+_INTERVENTION_TYPE_VALUES = set(get_args(InterventionType))
+
 T = TypeVar("T")
+
+
+def validate_typed_field_value(field_name: str, value: object) -> None:
+    """Ensure a non-null clinical extraction value satisfies its field's strict domain."""
+    if field_name == "enrollment_n":
+        if type(value) is not int or value <= 0:
+            raise ValueError(f"enrollment_n must be a positive int, got {value!r}")
+    elif field_name == "arm_count":
+        if type(value) is not int or not (1 <= value <= 30):
+            raise ValueError(f"arm_count must be an int in 1..30, got {value!r}")
+    elif field_name == "is_randomized":
+        if type(value) is not bool:
+            raise ValueError(f"is_randomized must be a bool, got {value!r}")
+    elif field_name == "study_phase":
+        if value not in _STUDY_PHASE_VALUES:
+            raise ValueError(f"study_phase must be in {_STUDY_PHASE_VALUES}, got {value!r}")
+    elif field_name == "masking_level":
+        if value not in _MASKING_LEVEL_VALUES:
+            raise ValueError(f"masking_level must be in {_MASKING_LEVEL_VALUES}, got {value!r}")
+    elif field_name == "intervention_type":
+        if value not in _INTERVENTION_TYPE_VALUES:
+            raise ValueError(
+                f"intervention_type must be in {_INTERVENTION_TYPE_VALUES}, got {value!r}"
+            )
+    else:
+        raise ValueError(f"Unknown extraction field: {field_name!r}")
 
 
 class ExtractedField(BaseModel, Generic[T]):
@@ -56,7 +104,6 @@ class ExtractedField(BaseModel, Generic[T]):
             stripped = self.quote.strip()
             self.quote = stripped if stripped else None
         if self.value is None and self.quote is not None:
-            # Allow abstention quote only to be cleared cleanly rather than failing hard on nulls
             self.quote = None
         return self
 
@@ -130,6 +177,38 @@ class TrialRecord(BaseModel):
     fetched_at_utc: str
 
 
+class TrialLinkageRecord(BaseModel):
+    """Explicit adjudication record verifying whether a linked PubMed article belongs to an NCTId."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nct_id: str = Field(pattern=r"^NCT\d{8}$")
+    pmid: str = Field(pattern=r"^\d+$")
+    ctgov_start_year: int | None = None
+    pub_year: int | None = None
+    pubmed_databank_ncts: list[str] = Field(default_factory=list)
+    abstract_mentioned_ncts: list[str] = Field(default_factory=list)
+    pubmed_publication_types: list[str] = Field(default_factory=list)
+    linkage_status: LinkageStatus
+    article_class: ArticleClass
+    eligible_for_silver: bool
+    eligible_for_gold: bool
+    pending_replacement_pmid: str | None = Field(default=None, pattern=r"^\d+$")
+    reason: str = Field(min_length=10)
+
+    @model_validator(mode="after")
+    def validate_quarantine_consistency(self) -> TrialLinkageRecord:
+        is_quarantined = self.linkage_status.startswith("quarantined_")
+        if is_quarantined and (self.eligible_for_silver or self.eligible_for_gold):
+            raise ValueError("Quarantined trial-article joins cannot be marked eligible.")
+        if not is_quarantined and self.article_class in (
+            "background_citation",
+            "conflicting_trial",
+        ):
+            raise ValueError("Conflicting or background citations must be quarantined.")
+        return self
+
+
 class ModelPredictionRecord(BaseModel):
     """Pinned model output and telemetry for one trial abstract."""
 
@@ -151,29 +230,88 @@ class ModelPredictionRecord(BaseModel):
     timestamp_utc: str
 
 
-class GoldFieldAudit(BaseModel):
-    """Human-audited ground truth for one field of a trial abstract."""
+class AuditRevision(BaseModel):
+    """Single traceable entry in an audit record's adjudication history."""
 
     model_config = ConfigDict(extra="forbid")
 
+    reviewer: str = Field(min_length=2)
+    timestamp_utc: str = Field(min_length=10)
+    codebook_version: str = Field(min_length=2)
+    summary: str = Field(min_length=5)
+
+
+class GoldFieldAudit(BaseModel):
+    """Codebook-governed reference audit for one field of a trial abstract."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field_status: GoldFieldStatus = "stated"
     gold_value: int | bool | str | None = None
+    acceptable_values: list[int | bool | str] = Field(default_factory=list)
     stated_in_abstract: bool
     registry_drift: bool = False
     evidence_quote: str | None = None
     notes: str | None = None
 
+    @model_validator(mode="after")
+    def validate_status_and_evidence(self) -> GoldFieldAudit:
+        if self.evidence_quote is not None:
+            stripped = self.evidence_quote.strip()
+            self.evidence_quote = stripped if stripped else None
+
+        if self.field_status == "stated":
+            if not self.stated_in_abstract:
+                raise ValueError("field_status='stated' requires stated_in_abstract=True.")
+            if self.gold_value is None:
+                raise ValueError("field_status='stated' requires a non-null gold_value.")
+            if not self.evidence_quote:
+                raise ValueError("field_status='stated' requires a non-empty evidence_quote.")
+        elif self.field_status == "unreported":
+            if self.stated_in_abstract:
+                raise ValueError("field_status='unreported' requires stated_in_abstract=False.")
+            if self.gold_value is not None:
+                raise ValueError("field_status='unreported' requires gold_value=None.")
+            if self.evidence_quote is not None:
+                raise ValueError("field_status='unreported' requires evidence_quote=None.")
+        elif self.field_status == "ambiguous":
+            if self.stated_in_abstract:
+                raise ValueError("field_status='ambiguous' requires stated_in_abstract=False.")
+            if not self.notes or not self.notes.strip():
+                raise ValueError("field_status='ambiguous' requires explanatory notes.")
+        return self
+
 
 class GoldAuditRecord(BaseModel):
-    """Human-audited gold standard record separating abstract truth from registry drift."""
+    """Codebook-governed reference audit record separating abstract truth from registry drift."""
 
     model_config = ConfigDict(extra="forbid")
 
     nct_id: str = Field(pattern=r"^NCT\d{8}$")
     pmid: str = Field(pattern=r"^\d+$")
-    auditor: str = "Robert Lane"
+    auditor: str = Field(min_length=2)
+    audit_kind: AuditKind = "ai_assisted_reference"
+    codebook_version: str = "codebook-v2"
+    linkage_status: LinkageStatus = "verified_nct_primary"
+    article_class: ArticleClass = "primary_report"
     audited_at_utc: str
     fields: dict[str, GoldFieldAudit]
     overall_notes: str | None = None
+    revision_history: list[AuditRevision] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_field_domains(self) -> GoldAuditRecord:
+        if set(self.fields.keys()) != set(EXTRACTION_FIELDS):
+            raise ValueError(
+                f"GoldAuditRecord.fields must contain exact keys {EXTRACTION_FIELDS}, "
+                f"got {tuple(sorted(self.fields.keys()))}"
+            )
+        for fname, ga in self.fields.items():
+            if ga.gold_value is not None:
+                validate_typed_field_value(fname, ga.gold_value)
+            for alt in ga.acceptable_values:
+                validate_typed_field_value(fname, alt)
+        return self
 
 
 def collapse_masking_clinical(level: MaskingLevel | None) -> str | None:

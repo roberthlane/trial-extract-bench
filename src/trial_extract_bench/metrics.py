@@ -1,8 +1,9 @@
-"""Statistical evaluation metrics, calibration, selective abstention, and paired tests."""
+"""Statistical evaluation metrics, trial-clustered inference, calibration, and abstention curves."""
 
 from __future__ import annotations
 
 import math
+import random
 from collections import Counter
 from typing import Any
 
@@ -15,6 +16,11 @@ from .schema import (
     collapse_masking_clinical,
 )
 
+DEFAULT_THRESHOLDS: tuple[float, ...] = (0.0, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95)
+BOOTSTRAP_RESAMPLES = 2000
+PERMUTATION_RESAMPLES = 20000
+STAT_SEED = 20261202
+
 
 def wilson_ci(successes: int, total: int, z: float = 1.959963984540054) -> tuple[float, float]:
     """Compute exact 95% Wilson score confidence interval for a binomial proportion."""
@@ -25,7 +31,140 @@ def wilson_ci(successes: int, total: int, z: float = 1.959963984540054) -> tuple
     denom = 1.0 + z2 / total
     center = (p + z2 / (2.0 * total)) / denom
     margin = (z / denom) * math.sqrt((p * (1.0 - p) / total) + (z2 / (4.0 * total * total)))
-    return (round(max(0.0, center - margin), 4), round(min(1.0, center + margin), 4))
+    return (round(max(0.0, center - margin), 6), round(min(1.0, center + margin), 6))
+
+
+def trial_cluster_bootstrap_ci(
+    trial_pairs: list[tuple[int, int]],
+    *,
+    n_boot: int = BOOTSTRAP_RESAMPLES,
+    seed: int = STAT_SEED,
+    alpha: float = 0.05,
+) -> tuple[float, float] | None:
+    """Compute deterministic trial-clustered percentile bootstrap CI for ratio sum(num)/sum(den).
+
+    Each tuple ``(num_i, den_i)`` summarizes one trial cluster. Resampling whole trials preserves
+    within-trial correlation across the six extracted fields.
+    """
+    non_empty = [pair for pair in trial_pairs if pair[1] > 0]
+    n_clusters = len(non_empty)
+    if n_clusters == 0:
+        return None
+    if n_clusters == 1:
+        num, den = non_empty[0]
+        p = num / den
+        return (round(p, 6), round(p, 6))
+
+    # Avoid degenerate [0, 0] or [1, 1] percentile bootstrap CIs when all clusters are 0% or 100%.
+    if all(num == 0 for num, _ in non_empty):
+        return wilson_ci(0, n_clusters)
+    if all(num == den for num, den in non_empty):
+        return wilson_ci(n_clusters, n_clusters)
+
+    rng = random.Random(seed)
+    samples: list[float] = []
+    for _ in range(n_boot):
+        num_sum = 0
+        den_sum = 0
+        for _ in range(n_clusters):
+            num_i, den_i = non_empty[rng.randrange(n_clusters)]
+            num_sum += num_i
+            den_sum += den_i
+        if den_sum > 0:
+            samples.append(num_sum / den_sum)
+    if not samples:
+        return None
+    samples.sort()
+    lo_idx = max(0, min(len(samples) - 1, int(math.floor((alpha / 2.0) * len(samples)))))
+    hi_idx = max(0, min(len(samples) - 1, int(math.ceil((1.0 - alpha / 2.0) * len(samples))) - 1))
+    return (round(samples[lo_idx], 6), round(samples[hi_idx], 6))
+
+
+def trial_cluster_bootstrap_diff_ci(
+    trial_diffs: list[tuple[int, int, int]],
+    *,
+    n_boot: int = BOOTSTRAP_RESAMPLES,
+    seed: int = STAT_SEED,
+    alpha: float = 0.05,
+) -> tuple[float, float] | None:
+    """Trial-clustered bootstrap CI for paired difference sum(num_a - num_b) / sum(den)."""
+    non_empty = [row for row in trial_diffs if row[2] > 0]
+    n_clusters = len(non_empty)
+    if n_clusters == 0:
+        return None
+    rng = random.Random(seed)
+    samples: list[float] = []
+    for _ in range(n_boot):
+        diff_sum = 0
+        den_sum = 0
+        for _ in range(n_clusters):
+            na, nb, den = non_empty[rng.randrange(n_clusters)]
+            diff_sum += na - nb
+            den_sum += den
+        if den_sum > 0:
+            samples.append(diff_sum / den_sum)
+    if not samples:
+        return None
+    samples.sort()
+    lo_idx = max(0, min(len(samples) - 1, int(math.floor((alpha / 2.0) * len(samples)))))
+    hi_idx = max(0, min(len(samples) - 1, int(math.ceil((1.0 - alpha / 2.0) * len(samples))) - 1))
+    return (round(samples[lo_idx], 6), round(samples[hi_idx], 6))
+
+
+def trial_cluster_paired_permutation_p(
+    trial_diffs: list[int],
+    *,
+    n_perm: int = PERMUTATION_RESAMPLES,
+    seed: int = STAT_SEED,
+) -> tuple[float, bool]:
+    """Two-sided paired sign-flip permutation test over trial-level discordant sums.
+
+    Returns ``(p_value, exact)``. Uses exact enumeration when the number of non-zero trial
+    differences is <= 18, and deterministic Monte Carlo sign-flips with Phipson-Smyth (+1)/(B+1)
+    correction otherwise so p-values are strictly positive and never understate resolution.
+    """
+    nonzero = [d for d in trial_diffs if d != 0]
+    m = len(nonzero)
+    if m == 0:
+        return (1.0, True)
+    obs = abs(sum(nonzero))
+
+    if m <= 18:
+        total = 1 << m
+        extreme = 0
+        for mask in range(total):
+            s = 0
+            for idx, val in enumerate(nonzero):
+                s += val if ((mask >> idx) & 1) else -val
+            if abs(s) >= obs:
+                extreme += 1
+        return (min(1.0, extreme / total), True)
+
+    rng = random.Random(seed)
+    extreme = 0
+    for _ in range(n_perm):
+        s = 0
+        for val in nonzero:
+            s += val if rng.getrandbits(1) else -val
+        if abs(s) >= obs:
+            extreme += 1
+    p_val = (extreme + 1) / (n_perm + 1)
+    return (min(1.0, p_val), False)
+
+
+def holm_bonferroni_adjust(p_values: list[float]) -> list[float]:
+    """Holm-Bonferroni step-down family-wise error rate adjustment across a family of tests."""
+    m = len(p_values)
+    if m == 0:
+        return []
+    indexed = sorted(enumerate(p_values), key=lambda item: item[1])
+    adjusted = [0.0] * m
+    running_max = 0.0
+    for rank, (orig_idx, p_val) in enumerate(indexed):
+        cand = min(1.0, p_val * (m - rank))
+        running_max = max(running_max, cand)
+        adjusted[orig_idx] = running_max
+    return adjusted
 
 
 def cohens_kappa(y_true: list[str], y_pred: list[str]) -> float | None:
@@ -40,7 +179,7 @@ def cohens_kappa(y_true: list[str], y_pred: list[str]) -> float | None:
     expected = sum((true_counts[lbl] / n) * (pred_counts[lbl] / n) for lbl in labels)
     if math.isclose(1.0 - expected, 0.0):
         return 1.0 if math.isclose(observed, 1.0) else 0.0
-    return round((observed - expected) / (1.0 - expected), 4)
+    return round((observed - expected) / (1.0 - expected), 6)
 
 
 def macro_f1(y_true: list[str], y_pred: list[str]) -> float | None:
@@ -55,25 +194,37 @@ def macro_f1(y_true: list[str], y_pred: list[str]) -> float | None:
         fn = sum(1 for t, p in zip(y_true, y_pred, strict=True) if t == cls and p != cls)
         denom = 2 * tp + fp + fn
         f1s.append((2.0 * tp / denom) if denom > 0 else 0.0)
-    return round(sum(f1s) / len(f1s), 4)
+    return round(math.fsum(f1s) / len(f1s), 6)
 
 
 def mcnemar_exact_p(b: int, c: int) -> float:
-    """Exact two-sided McNemar binomial test p-value for paired discordant counts (b, c)."""
+    """Exact two-sided McNemar binomial test p-value with full floating-point precision."""
     n = b + c
     if n == 0:
         return 1.0
     k = min(b, c)
-    tail = sum(math.comb(n, i) for i in range(k + 1)) / (2**n)
-    return round(min(1.0, 2.0 * tail), 6)
+    # Use log-space / exact comb ratio to avoid precision loss on large n
+    log2_denom = n
+    tail = 0.0
+    for i in range(k + 1):
+        # math.comb(n, i) * 2^(-n) computed cleanly via log2 to prevent overflow/underflow
+        log2_term = (
+            math.lgamma(n + 1) / math.log(2)
+            - (math.lgamma(i + 1) / math.log(2) + math.lgamma(n - i + 1) / math.log(2))
+            - log2_denom
+        )
+        tail += 2.0**log2_term
+    return min(1.0, 2.0 * tail)
 
 
 def brier_score(confidences: list[float], outcomes: list[int]) -> float | None:
     """Compute Brier score on answered predictions with binary correctness outcomes."""
     if not confidences or len(confidences) != len(outcomes):
         return None
-    val = sum((c - y) ** 2 for c, y in zip(confidences, outcomes, strict=True)) / len(confidences)
-    return round(val, 4)
+    val = math.fsum((c - y) ** 2 for c, y in zip(confidences, outcomes, strict=True)) / len(
+        confidences
+    )
+    return round(val, 6)
 
 
 def expected_calibration_error(
@@ -96,32 +247,44 @@ def expected_calibration_error(
         ]
         if not items:
             continue
-        avg_conf = sum(c for c, _ in items) / len(items)
-        avg_acc = sum(y for _, y in items) / len(items)
+        avg_conf = math.fsum(c for c, _ in items) / len(items)
+        avg_acc = math.fsum(y for _, y in items) / len(items)
         ece += (len(items) / n) * abs(avg_acc - avg_conf)
-    return round(ece, 4)
+    return round(ece, 6)
 
 
 def risk_coverage_curve(
     confidences: list[float],
     outcomes: list[int],
     total_slots: int,
-    thresholds: tuple[float, ...] = (0.0, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95),
+    *,
+    explicit_abstention_slots: int = 0,
+    schema_invalid_slots: int = 0,
+    missing_prediction_slots: int = 0,
+    thresholds: tuple[float, ...] = DEFAULT_THRESHOLDS,
 ) -> list[dict[str, Any]]:
-    """Compute selective abstention coverage and error rate across confidence thresholds."""
+    """Compute selective abstention coverage, error rate, and explicit review-queue breakdown."""
+    total_answered = len(confidences)
     curve: list[dict[str, Any]] = []
     for tau in thresholds:
         kept = [y for c, y in zip(confidences, outcomes, strict=True) if c >= tau]
         n_kept = len(kept)
-        cov = round(n_kept / total_slots, 4) if total_slots > 0 else 0.0
-        err = round(1.0 - (sum(kept) / n_kept), 4) if n_kept > 0 else None
+        threshold_routed = total_answered - n_kept
+        cov = round(n_kept / total_slots, 6) if total_slots > 0 else 0.0
+        err = round(1.0 - (sum(kept) / n_kept), 6) if n_kept > 0 else None
+        total_review = total_slots - n_kept
         curve.append(
             {
                 "threshold": tau,
                 "answered": n_kept,
                 "coverage": cov,
                 "error_rate": err,
-                "human_review_rate": round(1.0 - cov, 4),
+                "explicit_abstention_slots": explicit_abstention_slots,
+                "schema_invalid_slots": schema_invalid_slots,
+                "missing_prediction_slots": missing_prediction_slots,
+                "threshold_routed_slots": threshold_routed,
+                "total_human_review_slots": total_review,
+                "human_review_rate": round(total_review / total_slots, 6) if total_slots else 0.0,
             }
         )
     return curve
@@ -139,7 +302,7 @@ def field_matches(
     if truth is None or pred is None:
         return truth is None and pred is None
     if field_name == "enrollment_n":
-        if not isinstance(truth, int) or not isinstance(pred, int):
+        if type(truth) is not int or type(pred) is not int:
             return False
         if enrollment_tol <= 0.0:
             return truth == pred
@@ -164,7 +327,7 @@ def evaluate_against_silver(
     trials: list[TrialRecord],
     predictions: list[ModelPredictionRecord],
 ) -> dict[str, Any]:
-    """Evaluate one model's pinned predictions against ClinicalTrials.gov silver labels."""
+    """Evaluate one model's pinned predictions against eligible ClinicalTrials.gov silver labels."""
     by_nct = {p.nct_id: p for p in predictions}
     if not predictions:
         raise ValueError("predictions must be non-empty")
@@ -172,9 +335,14 @@ def evaluate_against_silver(
     model_id = predictions[0].model_id
     provider = predictions[0].provider
 
-    latencies = sorted(p.latency_ms for p in predictions)
-    schema_valid_count = sum(1 for p in predictions if p.schema_valid and p.extraction is not None)
-    total_cost = round(sum(p.cost_usd or 0.0 for p in predictions), 6)
+    eligible_ncts = {t.nct_id for t in trials}
+    matched_preds = [by_nct[t.nct_id] for t in trials if t.nct_id in by_nct]
+    latencies = sorted(p.latency_ms for p in matched_preds)
+    schema_valid_count = sum(
+        1 for p in matched_preds if p.schema_valid and p.extraction is not None
+    )
+    missing_trial_count = len(eligible_ncts) - len(matched_preds)
+    total_cost = round(math.fsum(p.cost_usd or 0.0 for p in matched_preds), 6)
 
     field_reports: dict[str, Any] = {}
     all_conf: list[float] = []
@@ -182,12 +350,21 @@ def evaluate_against_silver(
     total_evaluatable_slots = 0
     total_strict_correct = 0
     total_answered = 0
+    total_explicit_abstention = 0
+    total_schema_invalid_slots = 0
+    total_missing_prediction_slots = 0
     total_grounded = 0
     total_grounding_checked = 0
+
+    trial_exact_clusters: dict[str, list[int]] = {t.nct_id: [0, 0] for t in trials}
+    trial_prec_clusters: dict[str, list[int]] = {t.nct_id: [0, 0] for t in trials}
 
     for fname in EXTRACTION_FIELDS:
         evaluatable = 0
         answered = 0
+        explicit_abstention = 0
+        schema_invalid_slots = 0
+        missing_pred_slots = 0
         exact_correct = 0
         relaxed_correct = 0
         grounded_ok = 0
@@ -201,17 +378,27 @@ def evaluate_against_silver(
                 continue
             evaluatable += 1
             total_evaluatable_slots += 1
+            trial_exact_clusters[trial.nct_id][1] += 1
 
             pred_rec = by_nct.get(trial.nct_id)
-            if not pred_rec or not pred_rec.schema_valid or pred_rec.extraction is None:
+            if pred_rec is None:
+                missing_pred_slots += 1
+                total_missing_prediction_slots += 1
+                continue
+            if not pred_rec.schema_valid or pred_rec.extraction is None:
+                schema_invalid_slots += 1
+                total_schema_invalid_slots += 1
                 continue
 
             ef = pred_rec.extraction.get_field(fname)
             if ef.value is None:
+                explicit_abstention += 1
+                total_explicit_abstention += 1
                 continue
 
             answered += 1
             total_answered += 1
+            trial_prec_clusters[trial.nct_id][1] += 1
 
             is_exact = field_matches(fname, truth, ef.value)
             is_relaxed = (
@@ -226,6 +413,8 @@ def evaluate_against_silver(
             if is_exact:
                 exact_correct += 1
                 total_strict_correct += 1
+                trial_exact_clusters[trial.nct_id][0] += 1
+                trial_prec_clusters[trial.nct_id][0] += 1
             if is_relaxed:
                 relaxed_correct += 1
 
@@ -236,22 +425,25 @@ def evaluate_against_silver(
             y_pred_ans.append(str(ef.value))
 
             gres = verify_quote(trial.abstract_text, ef.value, ef.quote)
-            if gres.grounded is not None:
+            if gres.verbatim_text_found is not None:
                 grounding_checked += 1
                 total_grounding_checked += 1
-                if gres.grounded:
+                if gres.verbatim_text_found:
                     grounded_ok += 1
                     total_grounded += 1
 
-        acc_overall = round(exact_correct / evaluatable, 4) if evaluatable else 0.0
-        acc_answered = round(exact_correct / answered, 4) if answered else None
-        relaxed_overall = round(relaxed_correct / evaluatable, 4) if evaluatable else 0.0
-        relaxed_answered = round(relaxed_correct / answered, 4) if answered else None
-        cov = round(answered / evaluatable, 4) if evaluatable else 0.0
+        acc_overall = round(exact_correct / evaluatable, 6) if evaluatable else 0.0
+        acc_answered = round(exact_correct / answered, 6) if answered else None
+        relaxed_overall = round(relaxed_correct / evaluatable, 6) if evaluatable else 0.0
+        relaxed_answered = round(relaxed_correct / answered, 6) if answered else None
+        cov = round(answered / evaluatable, 6) if evaluatable else 0.0
 
         report: dict[str, Any] = {
             "evaluatable_n": evaluatable,
             "answered_n": answered,
+            "explicit_abstention_n": explicit_abstention,
+            "schema_invalid_n": schema_invalid_slots,
+            "missing_prediction_n": missing_pred_slots,
             "coverage": cov,
             "exact_correct_n": exact_correct,
             "overall_accuracy": acc_overall,
@@ -260,7 +452,10 @@ def evaluate_against_silver(
             "precision_when_answered_ci95": list(wilson_ci(exact_correct, answered))
             if answered
             else None,
-            "quote_grounded_rate": round(grounded_ok / grounding_checked, 4)
+            "quote_substring_match_rate": round(grounded_ok / grounding_checked, 6)
+            if grounding_checked
+            else None,
+            "quote_grounded_rate": round(grounded_ok / grounding_checked, 6)
             if grounding_checked
             else None,
         }
@@ -275,32 +470,62 @@ def evaluate_against_silver(
             report["clinical_collapsed_when_answered"] = relaxed_answered
         field_reports[fname] = report
 
+    exact_cluster_ci = trial_cluster_bootstrap_ci(
+        [(v[0], v[1]) for v in trial_exact_clusters.values()]
+    )
+    prec_cluster_ci = trial_cluster_bootstrap_ci(
+        [(v[0], v[1]) for v in trial_prec_clusters.values()]
+    )
+    sub_rate = (
+        round(total_grounded / total_grounding_checked, 6) if total_grounding_checked else None
+    )
+
     return {
         "model_id": model_id,
         "provider": provider,
         "n_trials": len(trials),
-        "schema_valid_rate": round(schema_valid_count / len(trials), 4),
-        "overall_coverage": round(total_answered / total_evaluatable_slots, 4)
+        "n_matched_predictions": len(matched_preds),
+        "n_missing_predictions": missing_trial_count,
+        "total_evaluatable_slots": total_evaluatable_slots,
+        "total_answered_slots": total_answered,
+        "total_explicit_abstention_slots": total_explicit_abstention,
+        "total_schema_invalid_slots": total_schema_invalid_slots,
+        "total_missing_prediction_slots": total_missing_prediction_slots,
+        "schema_valid_rate": round(schema_valid_count / len(matched_preds), 6)
+        if matched_preds
+        else 0.0,
+        "overall_coverage": round(total_answered / total_evaluatable_slots, 6)
         if total_evaluatable_slots
         else 0.0,
-        "overall_exact_accuracy": round(total_strict_correct / total_evaluatable_slots, 4)
+        "overall_exact_accuracy": round(total_strict_correct / total_evaluatable_slots, 6)
         if total_evaluatable_slots
         else 0.0,
-        "overall_exact_accuracy_ci95": list(
+        "overall_exact_accuracy_ci95_cluster": list(exact_cluster_ci) if exact_cluster_ci else None,
+        "overall_exact_accuracy_ci95": list(exact_cluster_ci)
+        if exact_cluster_ci
+        else list(wilson_ci(total_strict_correct, total_evaluatable_slots)),
+        "overall_exact_accuracy_ci95_wilson_slot": list(
             wilson_ci(total_strict_correct, total_evaluatable_slots)
         ),
-        "precision_when_answered": round(total_strict_correct / total_answered, 4)
+        "precision_when_answered": round(total_strict_correct / total_answered, 6)
         if total_answered
         else None,
-        "precision_when_answered_ci95": list(wilson_ci(total_strict_correct, total_answered))
-        if total_answered
-        else None,
-        "quote_grounded_rate": round(total_grounded / total_grounding_checked, 4)
-        if total_grounding_checked
-        else None,
+        "precision_when_answered_ci95_cluster": list(prec_cluster_ci) if prec_cluster_ci else None,
+        "precision_when_answered_ci95": list(prec_cluster_ci)
+        if prec_cluster_ci
+        else (list(wilson_ci(total_strict_correct, total_answered)) if total_answered else None),
+        "quote_substring_match_rate": sub_rate,
+        "quote_grounded_rate": sub_rate,
         "brier_score": brier_score(all_conf, all_outcomes),
         "ece_10bin": expected_calibration_error(all_conf, all_outcomes),
-        "risk_coverage_curve": risk_coverage_curve(all_conf, all_outcomes, total_evaluatable_slots),
+        "risk_coverage_curve": risk_coverage_curve(
+            all_conf,
+            all_outcomes,
+            total_evaluatable_slots,
+            explicit_abstention_slots=total_explicit_abstention,
+            schema_invalid_slots=total_schema_invalid_slots,
+            missing_prediction_slots=total_missing_prediction_slots,
+        ),
         "latency_ms_p50": _percentile(latencies, 0.50),
         "latency_ms_p95": _percentile(latencies, 0.95),
         "total_cost_usd": total_cost,
@@ -312,23 +537,55 @@ def evaluate_against_gold(
     trials: list[TrialRecord],
     gold_audits: list[GoldAuditRecord],
     predictions: list[ModelPredictionRecord],
+    *,
+    thresholds: tuple[float, ...] = DEFAULT_THRESHOLDS,
 ) -> dict[str, Any]:
-    """Evaluate predictions against human-audited abstract truth, measuring null-discipline."""
+    """Evaluate predictions on the codebook-governed reference audit with paired silver delta & τ curve."""
     trial_by_nct = {t.nct_id: t for t in trials}
     pred_by_nct = {p.nct_id: p for p in predictions}
 
     stated_total = 0
     stated_correct = 0
+    stated_explicit_abstention = 0
+    stated_schema_invalid = 0
+    stated_missing_pred = 0
     unreported_total = 0
-    false_extractions = 0
+    unreported_false_extractions = 0
+    unreported_schema_invalid = 0
+    unreported_missing_pred = 0
+    ambiguous_total = 0
     drift_total = 0
     total_fields = 0
 
+    # Paired same-slot comparison where BOTH registry_labels != None AND audit field_status == 'stated'
+    common_stated_total = 0
+    common_silver_correct = 0
+    common_gold_correct = 0
+
+    stated_trial_clusters: list[tuple[int, int]] = []
+    unrep_trial_clusters: list[tuple[int, int]] = []
+    paired_diff_clusters: list[tuple[int, int, int]] = []
+
+    # Collect per-slot records for thresholded gold risk-coverage curve
+    stated_slot_events: list[tuple[float | None, bool, str]] = []
+    unrep_slot_events: list[tuple[float | None, bool, str]] = []
+
+    used_audits = 0
     for audit in gold_audits:
         trial = trial_by_nct.get(audit.nct_id)
-        pred_rec = pred_by_nct.get(audit.nct_id)
         if not trial:
             continue
+        used_audits += 1
+        pred_rec = pred_by_nct.get(audit.nct_id)
+
+        t_stated_ok = 0
+        t_stated_n = 0
+        t_unrep_bad = 0
+        t_unrep_n = 0
+        t_pair_gold = 0
+        t_pair_silver = 0
+        t_pair_n = 0
+
         for fname in EXTRACTION_FIELDS:
             ga = audit.fields.get(fname)
             if not ga:
@@ -337,35 +594,184 @@ def evaluate_against_gold(
             if ga.registry_drift:
                 drift_total += 1
 
-            pred_val = (
-                pred_rec.extraction.get_field(fname).value
-                if pred_rec and pred_rec.schema_valid and pred_rec.extraction
-                else None
-            )
-            if ga.stated_in_abstract:
-                stated_total += 1
-                if field_matches(fname, ga.gold_value, pred_val):
-                    stated_correct += 1
+            if pred_rec is None:
+                pred_state = "missing_prediction"
+                pred_val = None
+                pred_conf: float | None = None
+            elif not pred_rec.schema_valid or pred_rec.extraction is None:
+                pred_state = "schema_invalid"
+                pred_val = None
+                pred_conf = None
             else:
+                ef = pred_rec.extraction.get_field(fname)
+                pred_val = ef.value
+                pred_conf = ef.confidence
+                pred_state = "answered" if pred_val is not None else "explicit_abstention"
+
+            if ga.field_status == "ambiguous":
+                ambiguous_total += 1
+                continue
+
+            if ga.field_status == "stated":
+                stated_total += 1
+                t_stated_n += 1
+                is_gold_ok = pred_state == "answered" and field_matches(
+                    fname, ga.gold_value, pred_val
+                )
+                if pred_state == "explicit_abstention":
+                    stated_explicit_abstention += 1
+                elif pred_state == "schema_invalid":
+                    stated_schema_invalid += 1
+                elif pred_state == "missing_prediction":
+                    stated_missing_pred += 1
+                if is_gold_ok:
+                    stated_correct += 1
+                    t_stated_ok += 1
+                stated_slot_events.append((pred_conf, is_gold_ok, pred_state))
+
+                reg_truth = getattr(trial.registry_labels, fname)
+                if reg_truth is not None:
+                    common_stated_total += 1
+                    t_pair_n += 1
+                    is_silver_ok = pred_state == "answered" and field_matches(
+                        fname, reg_truth, pred_val
+                    )
+                    if is_silver_ok:
+                        common_silver_correct += 1
+                        t_pair_silver += 1
+                    if is_gold_ok:
+                        common_gold_correct += 1
+                        t_pair_gold += 1
+            else:
+                # field_status == "unreported"
                 unreported_total += 1
-                if pred_val is not None:
-                    false_extractions += 1
+                t_unrep_n += 1
+                is_false_ext = pred_state == "answered"
+                if pred_state == "schema_invalid":
+                    unreported_schema_invalid += 1
+                elif pred_state == "missing_prediction":
+                    unreported_missing_pred += 1
+                if is_false_ext:
+                    unreported_false_extractions += 1
+                    t_unrep_bad += 1
+                unrep_slot_events.append((pred_conf, is_false_ext, pred_state))
+
+        stated_trial_clusters.append((t_stated_ok, t_stated_n))
+        unrep_trial_clusters.append((t_unrep_bad, t_unrep_n))
+        paired_diff_clusters.append((t_pair_gold, t_pair_silver, t_pair_n))
+
+    stated_acc = round(stated_correct / stated_total, 6) if stated_total else None
+    halluc_rate = (
+        round(unreported_false_extractions / unreported_total, 6) if unreported_total else None
+    )
+    stated_cluster_ci = trial_cluster_bootstrap_ci(stated_trial_clusters)
+    unrep_cluster_ci = trial_cluster_bootstrap_ci(unrep_trial_clusters)
+
+    common_silver_acc = (
+        round(common_silver_correct / common_stated_total, 6) if common_stated_total else None
+    )
+    common_gold_acc = (
+        round(common_gold_correct / common_stated_total, 6) if common_stated_total else None
+    )
+    paired_lift_pp = (
+        round(((common_gold_correct - common_silver_correct) / common_stated_total) * 100.0, 2)
+        if common_stated_total
+        else None
+    )
+    paired_diff_ci = trial_cluster_bootstrap_diff_ci(paired_diff_clusters)
+
+    # Thresholded reference-audit trade-off curve (reporting BOTH unsupported removed AND correct answers lost!)
+    gold_rc_curve: list[dict[str, Any]] = []
+    for tau in thresholds:
+        s_answered_kept = sum(
+            1
+            for conf, _, st in stated_slot_events
+            if st == "answered" and conf is not None and conf >= tau
+        )
+        s_correct_kept = sum(
+            1
+            for conf, ok, st in stated_slot_events
+            if st == "answered" and ok and conf is not None and conf >= tau
+        )
+        s_correct_filtered_out = stated_correct - s_correct_kept
+
+        u_false_kept = sum(
+            1
+            for conf, is_bad, st in unrep_slot_events
+            if st == "answered" and is_bad and conf is not None and conf >= tau
+        )
+        u_false_removed = unreported_false_extractions - u_false_kept
+
+        gold_rc_curve.append(
+            {
+                "threshold": tau,
+                "stated_answered_kept": s_answered_kept,
+                "stated_correct_kept": s_correct_kept,
+                "stated_correct_filtered_out": s_correct_filtered_out,
+                "stated_accuracy_kept": round(s_correct_kept / stated_total, 6)
+                if stated_total
+                else None,
+                "stated_precision_kept": round(s_correct_kept / s_answered_kept, 6)
+                if s_answered_kept
+                else None,
+                "unreported_false_extractions_kept": u_false_kept,
+                "unreported_false_extractions_removed": u_false_removed,
+                "hallucination_rate_kept": round(u_false_kept / unreported_total, 6)
+                if unreported_total
+                else None,
+            }
+        )
 
     return {
-        "n_gold_trials": len(gold_audits),
+        "n_gold_trials": used_audits,
+        "total_audited_slots": total_fields,
         "stated_fields_n": stated_total,
-        "stated_exact_accuracy": round(stated_correct / stated_total, 4) if stated_total else None,
-        "stated_exact_accuracy_ci95": list(wilson_ci(stated_correct, stated_total))
+        "stated_correct_n": stated_correct,
+        "stated_explicit_abstention_n": stated_explicit_abstention,
+        "stated_schema_invalid_n": stated_schema_invalid,
+        "stated_missing_prediction_n": stated_missing_pred,
+        "stated_exact_accuracy": stated_acc,
+        "stated_exact_accuracy_ci95_cluster": list(stated_cluster_ci)
+        if stated_cluster_ci
+        else None,
+        "stated_exact_accuracy_ci95": list(stated_cluster_ci)
+        if stated_cluster_ci
+        else (list(wilson_ci(stated_correct, stated_total)) if stated_total else None),
+        "stated_exact_accuracy_ci95_wilson_slot": list(wilson_ci(stated_correct, stated_total))
         if stated_total
         else None,
         "unreported_fields_n": unreported_total,
-        "hallucination_rate_on_unreported": (
-            round(false_extractions / unreported_total, 4) if unreported_total else None
+        "unreported_false_extractions_n": unreported_false_extractions,
+        "unreported_schema_invalid_n": unreported_schema_invalid,
+        "unreported_missing_prediction_n": unreported_missing_pred,
+        "hallucination_rate_on_unreported": halluc_rate,
+        "hallucination_rate_ci95_cluster": list(unrep_cluster_ci) if unrep_cluster_ci else None,
+        "hallucination_rate_ci95": list(unrep_cluster_ci)
+        if unrep_cluster_ci
+        else (
+            list(wilson_ci(unreported_false_extractions, unreported_total))
+            if unreported_total
+            else None
         ),
-        "hallucination_rate_ci95": (
-            list(wilson_ci(false_extractions, unreported_total)) if unreported_total else None
-        ),
-        "registry_abstract_drift_rate": round(drift_total / total_fields, 4)
+        "hallucination_rate_ci95_wilson_slot": list(
+            wilson_ci(unreported_false_extractions, unreported_total)
+        )
+        if unreported_total
+        else None,
+        "ambiguous_fields_n": ambiguous_total,
+        "registry_drift_slots_n": drift_total,
+        "registry_abstract_drift_rate": round(drift_total / total_fields, 6)
         if total_fields
         else None,
+        "paired_common_stated_slots_n": common_stated_total,
+        "paired_silver_exact_on_common_stated": common_silver_acc,
+        "paired_gold_exact_on_common_stated": common_gold_acc,
+        "paired_drift_lift_pp": paired_lift_pp,
+        "paired_drift_lift_ci95_pp": [
+            round(paired_diff_ci[0] * 100.0, 2),
+            round(paired_diff_ci[1] * 100.0, 2),
+        ]
+        if paired_diff_ci
+        else None,
+        "gold_risk_coverage_curve": gold_rc_curve,
     }

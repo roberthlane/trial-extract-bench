@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .linkage import classify_linkage_automated
 from .schema import (
     AbstractSection,
     InterventionType,
@@ -134,10 +135,16 @@ def parse_ctgov_candidate(study: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     conditions = list((ps.get("conditionsModule") or {}).get("conditions") or [])[:5]
+    start_date_str = str(
+        ((ps.get("statusModule") or {}).get("startDateStruct") or {}).get("date") or ""
+    )
+    start_year = int(start_date_str[:4]) if start_date_str[:4].isdigit() else None
 
     return {
         "nct_id": nct_id,
         "pmid": result_pmids[0],
+        "result_pmids": result_pmids,
+        "ctgov_start_year": start_year,
         "conditions": conditions,
         "registry_labels": RegistryLabels(
             enrollment_n=enroll_count,
@@ -262,6 +269,19 @@ def fetch_pubmed_articles(pmids: list[str], batch_size: int = 50) -> dict[str, d
             if len(abstract_text) < 450:
                 continue
 
+            databank_ncts: list[str] = []
+            for db in article.findall(".//DataBankList/DataBank"):
+                if (db.findtext("DataBankName") or "").lower() == "clinicaltrials.gov":
+                    for acc in db.findall(".//AccessionNumber"):
+                        if acc.text and acc.text.strip():
+                            databank_ncts.append(acc.text.strip().upper())
+
+            pub_types = [
+                pt.text.strip()
+                for pt in article.findall(".//PublicationTypeList/PublicationType")
+                if pt.text and pt.text.strip()
+            ]
+
             articles[pmid] = {
                 "pmid": pmid,
                 "pub_year": pub_year,
@@ -270,6 +290,8 @@ def fetch_pubmed_articles(pmids: list[str], batch_size: int = 50) -> dict[str, d
                 "abstract_text": abstract_text,
                 "abstract_sections": sections,
                 "abstract_sha256": hashlib.sha256(abstract_text.encode("utf-8")).hexdigest(),
+                "pubmed_databank_ncts": sorted(set(databank_ncts)),
+                "pubmed_publication_types": pub_types,
             }
 
         if start + batch_size < len(pmids):
@@ -325,6 +347,18 @@ def build_pinned_dataset(
     for cand in candidates:
         art = pubmed.get(cand["pmid"])
         if not art:
+            continue
+        _, _, is_eligible, _ = classify_linkage_automated(
+            target_nct_id=cand["nct_id"],
+            pmid=cand["pmid"],
+            article_title=art["article_title"],
+            abstract_text=art["abstract_text"],
+            pubmed_databank_ncts=art.get("pubmed_databank_ncts"),
+            pubmed_publication_types=art.get("pubmed_publication_types"),
+            ctgov_start_year=cand.get("ctgov_start_year"),
+            pub_year=art["pub_year"],
+        )
+        if not is_eligible:
             continue
         joined.append(
             TrialRecord(
