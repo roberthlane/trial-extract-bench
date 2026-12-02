@@ -1,0 +1,429 @@
+"""Deterministic public data fetcher for ClinicalTrials.gov v2 + NCBI PubMed."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+import re
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from collections import Counter
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from .schema import (
+    AbstractSection,
+    InterventionType,
+    MaskingLevel,
+    RegistryLabels,
+    StudyPhase,
+    TrialRecord,
+)
+
+USER_AGENT = "trial-extract-bench/0.1 (public clinical trial evaluation benchmark)"
+CTGOV_ENDPOINT = "https://clinicaltrials.gov/api/v2/studies"
+PUBMED_EFETCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+
+_EXCLUDED_TITLE_RE = re.compile(
+    r"\b(erratum|corrigendum|retraction|commentary|editorial|protocol|letter to the editor|"
+    r"secondary analysis|post[- ]hoc|pooled analysis|meta-analysis|systematic review|subanalysis)\b",
+    re.IGNORECASE,
+)
+
+_PHASE_MAP: dict[tuple[str, ...], StudyPhase] = {
+    ("PHASE2",): "PHASE2",
+    ("PHASE3",): "PHASE3",
+    ("PHASE4",): "PHASE4",
+    ("PHASE2", "PHASE3"): "PHASE2_3",
+}
+
+_MASKING_MAP: dict[str, MaskingLevel] = {
+    "NONE": "OPEN_LABEL",
+    "SINGLE": "SINGLE_BLIND",
+    "DOUBLE": "DOUBLE_BLIND",
+    "TRIPLE": "TRIPLE_OR_QUADRUPLE_BLIND",
+    "QUADRUPLE": "TRIPLE_OR_QUADRUPLE_BLIND",
+}
+
+_INTERVENTION_PRIORITY: tuple[InterventionType, ...] = (
+    "DRUG",
+    "BIOLOGICAL",
+    "DEVICE",
+    "PROCEDURE",
+    "BEHAVIORAL",
+    "OTHER",
+)
+
+
+def _http_get(url: str, timeout: int = 30) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def map_intervention_type(raw_types: list[str]) -> InterventionType:
+    """Map ClinicalTrials.gov intervention types to a single canonical primary category."""
+    cleaned = {t.upper() for t in raw_types if t}
+    for candidate in ("DRUG", "BIOLOGICAL", "DEVICE", "PROCEDURE", "BEHAVIORAL"):
+        if candidate in cleaned:
+            return candidate  # type: ignore[return-value]
+    return "OTHER"
+
+
+def parse_ctgov_candidate(study: dict[str, Any]) -> dict[str, Any] | None:
+    """Parse one ClinicalTrials.gov v2 study dict into a candidate record, or None if ineligible."""
+    ps = study.get("protocolSection", {})
+    nct_id = ps.get("identificationModule", {}).get("nctId")
+    if not nct_id or not re.match(r"^NCT\d{8}$", nct_id):
+        return None
+
+    design = ps.get("designModule", {})
+    phases_raw = tuple(sorted(design.get("phases") or []))
+    study_phase = _PHASE_MAP.get(phases_raw)
+    if not study_phase:
+        return None
+
+    enroll = design.get("enrollmentInfo") or {}
+    enroll_count = enroll.get("count")
+    enroll_type = enroll.get("type")
+    if not isinstance(enroll_count, int) or enroll_count <= 0 or enroll_type != "ACTUAL":
+        return None
+
+    design_info = design.get("designInfo") or {}
+    allocation = design_info.get("allocation")
+    if allocation == "RANDOMIZED":
+        is_randomized: bool | None = True
+    elif allocation == "NON_RANDOMIZED":
+        is_randomized = False
+    else:
+        is_randomized = None
+
+    masking_info = design_info.get("maskingInfo") or {}
+    masking_raw = masking_info.get("masking")
+    masking_level = _MASKING_MAP.get(masking_raw or "")
+    if not masking_level:
+        return None
+    who_masked = list(masking_info.get("whoMasked") or [])
+
+    arms_mod = ps.get("armsInterventionsModule") or {}
+    arm_groups = arms_mod.get("armGroups") or []
+    arm_count = len(arm_groups)
+    if arm_count < 1 or arm_count > 30:
+        return None
+
+    interventions = arms_mod.get("interventions") or []
+    raw_int_types = [
+        str(item.get("type", "")).upper() for item in interventions if item.get("type")
+    ]
+    if not raw_int_types:
+        return None
+    primary_int_type = map_intervention_type(raw_int_types)
+
+    refs = (ps.get("referencesModule") or {}).get("references") or []
+    result_pmids = [
+        str(ref["pmid"]).strip()
+        for ref in refs
+        if ref.get("type") == "RESULT" and ref.get("pmid") and str(ref["pmid"]).strip().isdigit()
+    ]
+    # Prefer trials with 1-2 result publications so the primary abstract link is clean.
+    if not result_pmids or len(result_pmids) > 2:
+        return None
+
+    conditions = list((ps.get("conditionsModule") or {}).get("conditions") or [])[:5]
+
+    return {
+        "nct_id": nct_id,
+        "pmid": result_pmids[0],
+        "conditions": conditions,
+        "registry_labels": RegistryLabels(
+            enrollment_n=enroll_count,
+            enrollment_type="ACTUAL",
+            study_phase=study_phase,
+            is_randomized=is_randomized,
+            allocation_raw=allocation,
+            masking_level=masking_level,
+            masking_raw=masking_raw,
+            who_masked=who_masked,
+            arm_count=arm_count,
+            intervention_type=primary_int_type,
+            intervention_types_raw=sorted(set(raw_int_types)),
+        ),
+    }
+
+
+def fetch_ctgov_candidates(max_candidates: int = 450, page_size: int = 100) -> list[dict[str, Any]]:
+    """Fetch eligible completed Phase 2-4 trials with linked RESULT PMIDs from ClinicalTrials.gov."""
+    candidates: list[dict[str, Any]] = []
+    seen_nct: set[str] = set()
+    seen_pmid: set[str] = set()
+    next_token: str | None = None
+
+    while len(candidates) < max_candidates:
+        params: dict[str, str] = {
+            "format": "json",
+            "filter.overallStatus": "COMPLETED",
+            "aggFilters": "results:with,studyType:int,phase:2 3 4",
+            "filter.advanced": "AREA[ReferenceType]RESULT AND AREA[ResultsFirstPostDate]RANGE[2018-01-01,2026-12-01]",
+            "pageSize": str(page_size),
+        }
+        if next_token:
+            params["pageToken"] = next_token
+
+        url = f"{CTGOV_ENDPOINT}?{urllib.parse.urlencode(params)}"
+        payload = json.loads(_http_get(url).decode("utf-8"))
+        studies = payload.get("studies") or []
+        if not studies:
+            break
+
+        for study in studies:
+            parsed = parse_ctgov_candidate(study)
+            if not parsed:
+                continue
+            if parsed["nct_id"] in seen_nct or parsed["pmid"] in seen_pmid:
+                continue
+            seen_nct.add(parsed["nct_id"])
+            seen_pmid.add(parsed["pmid"])
+            candidates.append(parsed)
+            if len(candidates) >= max_candidates:
+                break
+
+        next_token = payload.get("nextPageToken")
+        if not next_token:
+            break
+        time.sleep(0.25)
+
+    return candidates
+
+
+def fetch_pubmed_articles(pmids: list[str], batch_size: int = 50) -> dict[str, dict[str, Any]]:
+    """Batch-fetch PubMed XML records via NCBI E-utilities with polite rate limiting."""
+    articles: dict[str, dict[str, Any]] = {}
+    for start in range(0, len(pmids), batch_size):
+        batch = pmids[start : start + batch_size]
+        params = urllib.parse.urlencode(
+            {
+                "db": "pubmed",
+                "retmode": "xml",
+                "id": ",".join(batch),
+                "tool": "trial-extract-bench",
+            }
+        )
+        raw_xml = _http_get(f"{PUBMED_EFETCH}?{params}")
+        root = ET.fromstring(raw_xml)
+
+        for article in root.findall(".//PubmedArticle"):
+            pmid_el = article.find(".//MedlineCitation/PMID")
+            if pmid_el is None or not pmid_el.text:
+                continue
+            pmid = pmid_el.text.strip()
+
+            title_el = article.find(".//Article/ArticleTitle")
+            title = " ".join("".join(title_el.itertext()).split()) if title_el is not None else ""
+            if not title or _EXCLUDED_TITLE_RE.search(title):
+                continue
+
+            journal_el = article.find(".//Article/Journal/ISOAbbreviation")
+            if journal_el is None or not journal_el.text:
+                journal_el = article.find(".//Article/Journal/Title")
+            journal = (
+                (journal_el.text or "Unknown Journal").strip()
+                if journal_el is not None
+                else "Unknown Journal"
+            )
+
+            year_el = article.find(".//Article/Journal/JournalIssue/PubDate/Year")
+            if year_el is None or not year_el.text:
+                year_el = article.find(".//Article/Journal/JournalIssue/PubDate/MedlineDate")
+            pub_year: int | None = None
+            if year_el is not None and year_el.text:
+                year_match = re.search(r"\b(19|20)\d{2}\b", year_el.text)
+                if year_match:
+                    pub_year = int(year_match.group(0))
+
+            sections: list[AbstractSection] = []
+            for abs_el in article.findall(".//Article/Abstract/AbstractText"):
+                text = " ".join("".join(abs_el.itertext()).split())
+                if not text:
+                    continue
+                label = abs_el.attrib.get("Label") or abs_el.attrib.get("NlmCategory")
+                sections.append(AbstractSection(label=label, text=text))
+
+            if not sections:
+                continue
+
+            formatted_parts = [
+                f"{sec.label}: {sec.text}" if sec.label else sec.text for sec in sections
+            ]
+            abstract_text = "\n\n".join(formatted_parts)
+            if len(abstract_text) < 450:
+                continue
+
+            articles[pmid] = {
+                "pmid": pmid,
+                "pub_year": pub_year,
+                "journal": journal,
+                "article_title": title,
+                "abstract_text": abstract_text,
+                "abstract_sections": sections,
+                "abstract_sha256": hashlib.sha256(abstract_text.encode("utf-8")).hexdigest(),
+            }
+
+        if start + batch_size < len(pmids):
+            time.sleep(0.4)
+
+    return articles
+
+
+def select_stratified(
+    records: list[TrialRecord],
+    target_n: int,
+    seed: int = 20261201,
+) -> list[TrialRecord]:
+    """Deterministically sample target_n trials balanced across study phases."""
+    rng = random.Random(seed)
+    by_phase: dict[str, list[TrialRecord]] = {}
+    for rec in sorted(records, key=lambda r: r.nct_id):
+        by_phase.setdefault(rec.registry_labels.study_phase, []).append(rec)
+
+    for bucket in by_phase.values():
+        rng.shuffle(bucket)
+
+    selected: list[TrialRecord] = []
+    phase_order = ["PHASE2", "PHASE3", "PHASE4", "PHASE2_3"]
+    while len(selected) < target_n:
+        progressed = False
+        for phase in phase_order:
+            bucket = by_phase.get(phase)
+            if bucket:
+                selected.append(bucket.pop())
+                progressed = True
+                if len(selected) >= target_n:
+                    break
+        if not progressed:
+            break
+
+    selected.sort(key=lambda r: r.nct_id)
+    return selected
+
+
+def build_pinned_dataset(
+    data_dir: Path,
+    target_silver: int = 200,
+    target_gold_queue: int = 40,
+    seed: int = 20261201,
+) -> tuple[list[TrialRecord], list[TrialRecord]]:
+    """Fetch, join, stratify, and pin the silver 200-trial dataset and 40-trial audit queue."""
+    fetched_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    candidates = fetch_ctgov_candidates(max_candidates=max(target_silver * 2 + 80, 460))
+    pubmed = fetch_pubmed_articles([c["pmid"] for c in candidates])
+
+    joined: list[TrialRecord] = []
+    for cand in candidates:
+        art = pubmed.get(cand["pmid"])
+        if not art:
+            continue
+        joined.append(
+            TrialRecord(
+                nct_id=cand["nct_id"],
+                pmid=cand["pmid"],
+                pub_year=art["pub_year"],
+                journal=art["journal"],
+                article_title=art["article_title"],
+                abstract_text=art["abstract_text"],
+                abstract_sections=art["abstract_sections"],
+                abstract_sha256=art["abstract_sha256"],
+                conditions=cand["conditions"],
+                registry_labels=cand["registry_labels"],
+                fetched_at_utc=fetched_at,
+            )
+        )
+
+    if len(joined) < target_silver:
+        raise RuntimeError(
+            f"Expected at least {target_silver} joined CT.gov+PubMed trials, got {len(joined)}."
+        )
+
+    silver = select_stratified(joined, target_n=target_silver, seed=seed)
+    gold_queue = select_stratified(silver, target_n=target_gold_queue, seed=seed + 1)
+
+    data_dir.mkdir(parents=True, exist_ok=True)
+    silver_path = data_dir / "silver_trials_200.jsonl"
+    gold_queue_path = data_dir / "gold_audit_queue_40.jsonl"
+
+    silver_path.write_text(
+        "\n".join(rec.model_dump_json() for rec in silver) + "\n",
+        encoding="utf-8",
+    )
+    gold_queue_path.write_text(
+        "\n".join(rec.model_dump_json() for rec in gold_queue) + "\n",
+        encoding="utf-8",
+    )
+
+    write_provenance_doc(
+        data_dir / "PROVENANCE.md",
+        silver=silver,
+        gold_queue=gold_queue,
+        total_candidates=len(candidates),
+        total_joined=len(joined),
+        seed=seed,
+        fetched_at=fetched_at,
+    )
+    return silver, gold_queue
+
+
+def write_provenance_doc(
+    path: Path,
+    silver: list[TrialRecord],
+    gold_queue: list[TrialRecord],
+    total_candidates: int,
+    total_joined: int,
+    seed: int,
+    fetched_at: str,
+) -> None:
+    phase_counts = Counter(r.registry_labels.study_phase for r in silver)
+    masking_counts = Counter(r.registry_labels.masking_level for r in silver)
+    intervention_counts = Counter(r.registry_labels.intervention_type for r in silver)
+    rand_counts = Counter(str(r.registry_labels.is_randomized) for r in silver)
+    silver_sha = hashlib.sha256((path.parent / "silver_trials_200.jsonl").read_bytes()).hexdigest()
+
+    lines = [
+        "# Dataset Provenance",
+        "",
+        "All benchmark records are 100% public federal biomedical records fetched from:",
+        "- **ClinicalTrials.gov API v2** (`https://clinicaltrials.gov/api/v2/studies`)",
+        "- **NCBI PubMed E-utilities** (`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi`)",
+        "",
+        "## Snapshot Metadata",
+        f"- **Fetched (UTC):** `{fetched_at}`",
+        f"- **Deterministic Sampling Seed:** `{seed}`",
+        "- **ClinicalTrials.gov Filter:** Completed interventional trials (`PHASE2`, `PHASE3`, `PHASE4`, `PHASE2_3`) with posted results (`results:with`), `ACTUAL` enrollment counts, and 1–2 linked `RESULT` PMIDs posted between `2018-01-01` and `2026-12-01`.",
+        "- **PubMed Filter:** Abstract length >= 450 characters; excludes errata, corrigenda, protocols, commentaries, secondary/post-hoc analyses, and meta-analyses by title.",
+        f"- **Candidates Fetched:** `{total_candidates}` -> **Joined with Valid PubMed Abstract:** `{total_joined}`",
+        f"- **Pinned Silver Benchmark (`silver_trials_200.jsonl`):** `{len(silver)}` trials (`SHA-256: {silver_sha[:16]}...`)",
+        f"- **Stratified Human Audit Queue (`gold_audit_queue_40.jsonl`):** `{len(gold_queue)}` trials",
+        "",
+        "## Silver Dataset Distribution (N = 200)",
+        "",
+        "### Study Phase",
+        *[f"- `{k}`: {v}" for k, v in sorted(phase_counts.items())],
+        "",
+        "### Masking Level (ClinicalTrials.gov Registry)",
+        *[f"- `{k}`: {v}" for k, v in sorted(masking_counts.items())],
+        "",
+        "### Randomization Allocation",
+        *[f"- `{k}`: {v}" for k, v in sorted(rand_counts.items())],
+        "",
+        "### Primary Intervention Type",
+        *[f"- `{k}`: {v}" for k, v in sorted(intervention_counts.items())],
+        "",
+        "## Known Registry-vs.-Abstract Caveats (Why Tier B Gold Audit Matters)",
+        "1. **Planned/Total vs. Analyzed Enrollment:** ClinicalTrials.gov records total `ACTUAL` enrolled participants, whereas PubMed abstracts sometimes report the efficacy-evaluable or primary-cohort subset.",
+        "2. **Double-Blind vs. Triple/Quadruple Masking:** ClinicalTrials.gov encodes masking by number of masked parties (`TRIPLE`, `QUADRUPLE`), whereas clinical journals routinely refer to the same designs as `double-blind`.",
+        "3. **Omitted Fields:** Abstracts frequently omit arm count, study phase, or blinding details entirely; a well-calibrated extractor should return `null` rather than hallucinate.",
+        "",
+    ]
+    path.write_text("\n".join(lines), encoding="utf-8")

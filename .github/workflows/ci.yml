@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra dev
+      - name: Format and lint with ruff
+        run: uv run ruff format --check src tests && uv run ruff check src tests
+      - name: Run offline unit & dataset integrity tests
+        run: uv run pytest
+      - name: Recompute offline baseline evaluation
+        run: uv run trial-extract-bench baseline --check

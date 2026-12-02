@@ -1,0 +1,197 @@
+{
+  "model_id": "regex-baseline-v1",
+  "provider": "deterministic-python",
+  "n_trials": 200,
+  "schema_valid_rate": 1.0,
+  "overall_coverage": 0.4683,
+  "overall_exact_accuracy": 0.3536,
+  "overall_exact_accuracy_ci95": [
+    0.3265,
+    0.3817
+  ],
+  "precision_when_answered": 0.7551,
+  "precision_when_answered_ci95": [
+    0.7171,
+    0.7895
+  ],
+  "quote_grounded_rate": 1.0,
+  "brier_score": 0.187,
+  "ece_10bin": 0.1102,
+  "risk_coverage_curve": [
+    {
+      "threshold": 0.0,
+      "answered": 539,
+      "coverage": 0.4683,
+      "error_rate": 0.2449,
+      "human_review_rate": 0.5317
+    },
+    {
+      "threshold": 0.5,
+      "answered": 539,
+      "coverage": 0.4683,
+      "error_rate": 0.2449,
+      "human_review_rate": 0.5317
+    },
+    {
+      "threshold": 0.6,
+      "answered": 539,
+      "coverage": 0.4683,
+      "error_rate": 0.2449,
+      "human_review_rate": 0.5317
+    },
+    {
+      "threshold": 0.7,
+      "answered": 539,
+      "coverage": 0.4683,
+      "error_rate": 0.2449,
+      "human_review_rate": 0.5317
+    },
+    {
+      "threshold": 0.8,
+      "answered": 358,
+      "coverage": 0.311,
+      "error_rate": 0.2179,
+      "human_review_rate": 0.689
+    },
+    {
+      "threshold": 0.85,
+      "answered": 314,
+      "coverage": 0.2728,
+      "error_rate": 0.2134,
+      "human_review_rate": 0.7272
+    },
+    {
+      "threshold": 0.9,
+      "answered": 200,
+      "coverage": 0.1738,
+      "error_rate": 0.055,
+      "human_review_rate": 0.8262
+    },
+    {
+      "threshold": 0.95,
+      "answered": 0,
+      "coverage": 0.0,
+      "error_rate": null,
+      "human_review_rate": 1.0
+    }
+  ],
+  "latency_ms_p50": 0.297,
+  "latency_ms_p95": 0.513,
+  "total_cost_usd": 0.0,
+  "fields": {
+    "enrollment_n": {
+      "evaluatable_n": 200,
+      "answered_n": 72,
+      "coverage": 0.36,
+      "exact_correct_n": 37,
+      "overall_accuracy": 0.185,
+      "overall_accuracy_ci95": [
+        0.1373,
+        0.2446
+      ],
+      "precision_when_answered": 0.5139,
+      "precision_when_answered_ci95": [
+        0.4007,
+        0.6257
+      ],
+      "quote_grounded_rate": 1.0,
+      "within_5pct_overall": 0.21,
+      "within_5pct_when_answered": 0.5833
+    },
+    "study_phase": {
+      "evaluatable_n": 200,
+      "answered_n": 78,
+      "coverage": 0.39,
+      "exact_correct_n": 70,
+      "overall_accuracy": 0.35,
+      "overall_accuracy_ci95": [
+        0.2873,
+        0.4184
+      ],
+      "precision_when_answered": 0.8974,
+      "precision_when_answered_ci95": [
+        0.8105,
+        0.9471
+      ],
+      "quote_grounded_rate": 1.0,
+      "cohens_kappa_answered": 0.8302,
+      "macro_f1_answered": 0.8977
+    },
+    "is_randomized": {
+      "evaluatable_n": 151,
+      "answered_n": 121,
+      "coverage": 0.8013,
+      "exact_correct_n": 120,
+      "overall_accuracy": 0.7947,
+      "overall_accuracy_ci95": [
+        0.7234,
+        0.8514
+      ],
+      "precision_when_answered": 0.9917,
+      "precision_when_answered_ci95": [
+        0.9547,
+        0.9985
+      ],
+      "quote_grounded_rate": 1.0,
+      "cohens_kappa_answered": 0.796,
+      "macro_f1_answered": 0.8979
+    },
+    "masking_level": {
+      "evaluatable_n": 200,
+      "answered_n": 91,
+      "coverage": 0.455,
+      "exact_correct_n": 43,
+      "overall_accuracy": 0.215,
+      "overall_accuracy_ci95": [
+        0.1637,
+        0.277
+      ],
+      "precision_when_answered": 0.4725,
+      "precision_when_answered_ci95": [
+        0.3732,
+        0.5741
+      ],
+      "quote_grounded_rate": 1.0,
+      "cohens_kappa_answered": 0.3145,
+      "macro_f1_answered": 0.3592,
+      "clinical_collapsed_overall": 0.425,
+      "clinical_collapsed_when_answered": 0.9341
+    },
+    "arm_count": {
+      "evaluatable_n": 200,
+      "answered_n": 18,
+      "coverage": 0.09,
+      "exact_correct_n": 16,
+      "overall_accuracy": 0.08,
+      "overall_accuracy_ci95": [
+        0.0498,
+        0.126
+      ],
+      "precision_when_answered": 0.8889,
+      "precision_when_answered_ci95": [
+        0.672,
+        0.969
+      ],
+      "quote_grounded_rate": 1.0
+    },
+    "intervention_type": {
+      "evaluatable_n": 200,
+      "answered_n": 159,
+      "coverage": 0.795,
+      "exact_correct_n": 121,
+      "overall_accuracy": 0.605,
+      "overall_accuracy_ci95": [
+        0.5359,
+        0.6702
+      ],
+      "precision_when_answered": 0.761,
+      "precision_when_answered_ci95": [
+        0.6891,
+        0.8206
+      ],
+      "quote_grounded_rate": 1.0,
+      "cohens_kappa_answered": 0.3583,
+      "macro_f1_answered": 0.4009
+    }
+  }
+}
