@@ -10,6 +10,7 @@ import httpx
 from trial_extract_bench.prompts import parse_extraction_json
 from trial_extract_bench.runner import (
     MODEL_PRESETS,
+    ModelSpec,
     estimate_dry_run_cost,
     invoke_model_once,
     load_dotenv_if_present,
@@ -112,14 +113,29 @@ def test_all_four_provider_adapters_with_mock_transport() -> None:
             )
         return httpx.Response(404)
 
+    direct_openai = ModelSpec(
+        alias="openai-direct",
+        model_id="gpt-4.1-mini",
+        provider="openai",
+        tier="frontier",
+        env_var="OPENAI_API_KEY",
+        input_usd_per_1m=0.40,
+        output_usd_per_1m=1.60,
+    )
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        for alias in ("gpt-4.1-mini", "qwen-2.5-72b", "claude-sonnet", "gemini-3.5-flash"):
-            rec = invoke_model_once(client, MODEL_PRESETS[alias], "test-key", trial)
+        for spec in (
+            direct_openai,
+            MODEL_PRESETS["gpt-4.1-mini"],
+            MODEL_PRESETS["qwen-2.5-72b"],
+            MODEL_PRESETS["claude-sonnet"],
+            MODEL_PRESETS["gemini-3.5-flash"],
+        ):
+            rec = invoke_model_once(client, spec, "test-key", trial)
             assert rec.schema_valid is True
             assert rec.extraction is not None
             assert rec.extraction.enrollment_n.value == 240
             assert rec.cost_usd is not None and rec.cost_usd > 0
-            if alias == "qwen-2.5-72b":
+            if spec.alias == "qwen-2.5-72b":
                 assert rec.cost_usd == 0.00025
 
 

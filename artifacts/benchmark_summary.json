@@ -1,8 +1,1058 @@
 {
   "n_silver_trials": 200,
   "n_gold_audited_trials": 0,
-  "models_evaluated": 1,
+  "models_evaluated": 6,
   "leaderboard": [
+    {
+      "model_id": "claude-sonnet-4-6",
+      "provider": "anthropic",
+      "n_trials": 200,
+      "schema_valid_rate": 1.0,
+      "overall_coverage": 0.8158,
+      "overall_exact_accuracy": 0.6221,
+      "overall_exact_accuracy_ci95": [
+        0.5937,
+        0.6496
+      ],
+      "precision_when_answered": 0.7625,
+      "precision_when_answered_ci95": [
+        0.7343,
+        0.7886
+      ],
+      "quote_grounded_rate": 0.9201,
+      "brier_score": 0.2039,
+      "ece_10bin": 0.1802,
+      "risk_coverage_curve": [
+        {
+          "threshold": 0.0,
+          "answered": 939,
+          "coverage": 0.8158,
+          "error_rate": 0.2375,
+          "human_review_rate": 0.1842
+        },
+        {
+          "threshold": 0.5,
+          "answered": 935,
+          "coverage": 0.8123,
+          "error_rate": 0.2374,
+          "human_review_rate": 0.1877
+        },
+        {
+          "threshold": 0.6,
+          "answered": 926,
+          "coverage": 0.8045,
+          "error_rate": 0.2343,
+          "human_review_rate": 0.1955
+        },
+        {
+          "threshold": 0.7,
+          "answered": 907,
+          "coverage": 0.788,
+          "error_rate": 0.2337,
+          "human_review_rate": 0.212
+        },
+        {
+          "threshold": 0.8,
+          "answered": 850,
+          "coverage": 0.7385,
+          "error_rate": 0.2235,
+          "human_review_rate": 0.2615
+        },
+        {
+          "threshold": 0.85,
+          "answered": 814,
+          "coverage": 0.7072,
+          "error_rate": 0.2088,
+          "human_review_rate": 0.2928
+        },
+        {
+          "threshold": 0.9,
+          "answered": 772,
+          "coverage": 0.6707,
+          "error_rate": 0.1969,
+          "human_review_rate": 0.3293
+        },
+        {
+          "threshold": 0.95,
+          "answered": 703,
+          "coverage": 0.6108,
+          "error_rate": 0.1693,
+          "human_review_rate": 0.3892
+        }
+      ],
+      "latency_ms_p50": 3963.685,
+      "latency_ms_p95": 5750.201,
+      "total_cost_usd": 3.073227,
+      "fields": {
+        "enrollment_n": {
+          "evaluatable_n": 200,
+          "answered_n": 182,
+          "coverage": 0.91,
+          "exact_correct_n": 108,
+          "overall_accuracy": 0.54,
+          "overall_accuracy_ci95": [
+            0.4708,
+            0.6077
+          ],
+          "precision_when_answered": 0.5934,
+          "precision_when_answered_ci95": [
+            0.5208,
+            0.6621
+          ],
+          "quote_grounded_rate": 0.956,
+          "within_5pct_overall": 0.635,
+          "within_5pct_when_answered": 0.6978
+        },
+        "study_phase": {
+          "evaluatable_n": 200,
+          "answered_n": 89,
+          "coverage": 0.445,
+          "exact_correct_n": 86,
+          "overall_accuracy": 0.43,
+          "overall_accuracy_ci95": [
+            0.3633,
+            0.4993
+          ],
+          "precision_when_answered": 0.9663,
+          "precision_when_answered_ci95": [
+            0.9055,
+            0.9885
+          ],
+          "quote_grounded_rate": 0.8539,
+          "cohens_kappa_answered": 0.9457,
+          "macro_f1_answered": 0.9324
+        },
+        "is_randomized": {
+          "evaluatable_n": 151,
+          "answered_n": 142,
+          "coverage": 0.9404,
+          "exact_correct_n": 132,
+          "overall_accuracy": 0.8742,
+          "overall_accuracy_ci95": [
+            0.8118,
+            0.9179
+          ],
+          "precision_when_answered": 0.9296,
+          "precision_when_answered_ci95": [
+            0.8752,
+            0.9613
+          ],
+          "quote_grounded_rate": 0.9577,
+          "cohens_kappa_answered": 0.6304,
+          "macro_f1_answered": 0.8136
+        },
+        "masking_level": {
+          "evaluatable_n": 200,
+          "answered_n": 143,
+          "coverage": 0.715,
+          "exact_correct_n": 73,
+          "overall_accuracy": 0.365,
+          "overall_accuracy_ci95": [
+            0.3014,
+            0.4337
+          ],
+          "precision_when_answered": 0.5105,
+          "precision_when_answered_ci95": [
+            0.4294,
+            0.5911
+          ],
+          "quote_grounded_rate": 0.8601,
+          "cohens_kappa_answered": 0.3565,
+          "macro_f1_answered": 0.3877,
+          "clinical_collapsed_overall": 0.65,
+          "clinical_collapsed_when_answered": 0.9091
+        },
+        "arm_count": {
+          "evaluatable_n": 200,
+          "answered_n": 189,
+          "coverage": 0.945,
+          "exact_correct_n": 160,
+          "overall_accuracy": 0.8,
+          "overall_accuracy_ci95": [
+            0.7391,
+            0.8495
+          ],
+          "precision_when_answered": 0.8466,
+          "precision_when_answered_ci95": [
+            0.7883,
+            0.891
+          ],
+          "quote_grounded_rate": 0.9365
+        },
+        "intervention_type": {
+          "evaluatable_n": 200,
+          "answered_n": 194,
+          "coverage": 0.97,
+          "exact_correct_n": 157,
+          "overall_accuracy": 0.785,
+          "overall_accuracy_ci95": [
+            0.723,
+            0.8363
+          ],
+          "precision_when_answered": 0.8093,
+          "precision_when_answered_ci95": [
+            0.7482,
+            0.8583
+          ],
+          "quote_grounded_rate": 0.9175,
+          "cohens_kappa_answered": 0.4442,
+          "macro_f1_answered": 0.4812
+        }
+      },
+      "tier": "frontier",
+      "prediction_file": "claude-sonnet_predictions.jsonl",
+      "n_predicted_trials": 200,
+      "cost_per_1k_trials_usd": 15.366,
+      "error_taxonomy": {
+        "abstention": 212,
+        "enrollment_major_mismatch": 55,
+        "enrollment_within_5pct_drift": 19,
+        "masking_granularity_drift": 57,
+        "ungrounded_quote": 75,
+        "wrong_category": 92
+      }
+    },
+    {
+      "model_id": "openai/gpt-4.1-mini",
+      "provider": "openrouter",
+      "n_trials": 200,
+      "schema_valid_rate": 0.99,
+      "overall_coverage": 0.7672,
+      "overall_exact_accuracy": 0.5899,
+      "overall_exact_accuracy_ci95": [
+        0.5613,
+        0.618
+      ],
+      "precision_when_answered": 0.769,
+      "precision_when_answered_ci95": [
+        0.74,
+        0.7956
+      ],
+      "quote_grounded_rate": 0.8652,
+      "brier_score": 0.2124,
+      "ece_10bin": 0.1994,
+      "risk_coverage_curve": [
+        {
+          "threshold": 0.0,
+          "answered": 883,
+          "coverage": 0.7672,
+          "error_rate": 0.231,
+          "human_review_rate": 0.2328
+        },
+        {
+          "threshold": 0.5,
+          "answered": 883,
+          "coverage": 0.7672,
+          "error_rate": 0.231,
+          "human_review_rate": 0.2328
+        },
+        {
+          "threshold": 0.6,
+          "answered": 883,
+          "coverage": 0.7672,
+          "error_rate": 0.231,
+          "human_review_rate": 0.2328
+        },
+        {
+          "threshold": 0.7,
+          "answered": 883,
+          "coverage": 0.7672,
+          "error_rate": 0.231,
+          "human_review_rate": 0.2328
+        },
+        {
+          "threshold": 0.8,
+          "answered": 880,
+          "coverage": 0.7646,
+          "error_rate": 0.2307,
+          "human_review_rate": 0.2354
+        },
+        {
+          "threshold": 0.85,
+          "answered": 876,
+          "coverage": 0.7611,
+          "error_rate": 0.2306,
+          "human_review_rate": 0.2389
+        },
+        {
+          "threshold": 0.9,
+          "answered": 847,
+          "coverage": 0.7359,
+          "error_rate": 0.2208,
+          "human_review_rate": 0.2641
+        },
+        {
+          "threshold": 0.95,
+          "answered": 794,
+          "coverage": 0.6898,
+          "error_rate": 0.2078,
+          "human_review_rate": 0.3102
+        }
+      ],
+      "latency_ms_p50": 3996.52,
+      "latency_ms_p95": 6104.707,
+      "total_cost_usd": 0.160868,
+      "fields": {
+        "enrollment_n": {
+          "evaluatable_n": 200,
+          "answered_n": 180,
+          "coverage": 0.9,
+          "exact_correct_n": 107,
+          "overall_accuracy": 0.535,
+          "overall_accuracy_ci95": [
+            0.4659,
+            0.6028
+          ],
+          "precision_when_answered": 0.5944,
+          "precision_when_answered_ci95": [
+            0.5215,
+            0.6635
+          ],
+          "quote_grounded_rate": 0.9278,
+          "within_5pct_overall": 0.625,
+          "within_5pct_when_answered": 0.6944
+        },
+        "study_phase": {
+          "evaluatable_n": 200,
+          "answered_n": 87,
+          "coverage": 0.435,
+          "exact_correct_n": 84,
+          "overall_accuracy": 0.42,
+          "overall_accuracy_ci95": [
+            0.3537,
+            0.4893
+          ],
+          "precision_when_answered": 0.9655,
+          "precision_when_answered_ci95": [
+            0.9035,
+            0.9882
+          ],
+          "quote_grounded_rate": 0.8966,
+          "cohens_kappa_answered": 0.9438,
+          "macro_f1_answered": 0.9258
+        },
+        "is_randomized": {
+          "evaluatable_n": 151,
+          "answered_n": 133,
+          "coverage": 0.8808,
+          "exact_correct_n": 127,
+          "overall_accuracy": 0.8411,
+          "overall_accuracy_ci95": [
+            0.7744,
+            0.8908
+          ],
+          "precision_when_answered": 0.9549,
+          "precision_when_answered_ci95": [
+            0.9051,
+            0.9792
+          ],
+          "quote_grounded_rate": 0.9023,
+          "cohens_kappa_answered": 0.6438,
+          "macro_f1_answered": 0.8212
+        },
+        "masking_level": {
+          "evaluatable_n": 200,
+          "answered_n": 117,
+          "coverage": 0.585,
+          "exact_correct_n": 55,
+          "overall_accuracy": 0.275,
+          "overall_accuracy_ci95": [
+            0.2178,
+            0.3407
+          ],
+          "precision_when_answered": 0.4701,
+          "precision_when_answered_ci95": [
+            0.382,
+            0.56
+          ],
+          "quote_grounded_rate": 0.8547,
+          "cohens_kappa_answered": 0.3259,
+          "macro_f1_answered": 0.4004,
+          "clinical_collapsed_overall": 0.535,
+          "clinical_collapsed_when_answered": 0.9145
+        },
+        "arm_count": {
+          "evaluatable_n": 200,
+          "answered_n": 176,
+          "coverage": 0.88,
+          "exact_correct_n": 148,
+          "overall_accuracy": 0.74,
+          "overall_accuracy_ci95": [
+            0.6751,
+            0.7959
+          ],
+          "precision_when_answered": 0.8409,
+          "precision_when_answered_ci95": [
+            0.7797,
+            0.8876
+          ],
+          "quote_grounded_rate": 0.7443
+        },
+        "intervention_type": {
+          "evaluatable_n": 200,
+          "answered_n": 190,
+          "coverage": 0.95,
+          "exact_correct_n": 158,
+          "overall_accuracy": 0.79,
+          "overall_accuracy_ci95": [
+            0.7284,
+            0.8407
+          ],
+          "precision_when_answered": 0.8316,
+          "precision_when_answered_ci95": [
+            0.7719,
+            0.8781
+          ],
+          "quote_grounded_rate": 0.8842,
+          "cohens_kappa_answered": 0.4405,
+          "macro_f1_answered": 0.4372
+        }
+      },
+      "tier": "frontier",
+      "prediction_file": "gpt-4.1-mini_predictions.jsonl",
+      "n_predicted_trials": 200,
+      "cost_per_1k_trials_usd": 0.804,
+      "error_taxonomy": {
+        "abstention": 256,
+        "enrollment_major_mismatch": 55,
+        "enrollment_within_5pct_drift": 18,
+        "masking_granularity_drift": 52,
+        "schema_invalid": 12,
+        "ungrounded_quote": 119,
+        "wrong_category": 79
+      }
+    },
+    {
+      "model_id": "gemini-3.5-flash",
+      "provider": "gemini",
+      "n_trials": 200,
+      "schema_valid_rate": 1.0,
+      "overall_coverage": 0.7585,
+      "overall_exact_accuracy": 0.5838,
+      "overall_exact_accuracy_ci95": [
+        0.5551,
+        0.612
+      ],
+      "precision_when_answered": 0.7698,
+      "precision_when_answered_ci95": [
+        0.7407,
+        0.7965
+      ],
+      "quote_grounded_rate": 0.9519,
+      "brier_score": 0.2086,
+      "ece_10bin": 0.1873,
+      "risk_coverage_curve": [
+        {
+          "threshold": 0.0,
+          "answered": 873,
+          "coverage": 0.7585,
+          "error_rate": 0.2302,
+          "human_review_rate": 0.2415
+        },
+        {
+          "threshold": 0.5,
+          "answered": 873,
+          "coverage": 0.7585,
+          "error_rate": 0.2302,
+          "human_review_rate": 0.2415
+        },
+        {
+          "threshold": 0.6,
+          "answered": 873,
+          "coverage": 0.7585,
+          "error_rate": 0.2302,
+          "human_review_rate": 0.2415
+        },
+        {
+          "threshold": 0.7,
+          "answered": 873,
+          "coverage": 0.7585,
+          "error_rate": 0.2302,
+          "human_review_rate": 0.2415
+        },
+        {
+          "threshold": 0.8,
+          "answered": 870,
+          "coverage": 0.7559,
+          "error_rate": 0.231,
+          "human_review_rate": 0.2441
+        },
+        {
+          "threshold": 0.85,
+          "answered": 865,
+          "coverage": 0.7515,
+          "error_rate": 0.2324,
+          "human_review_rate": 0.2485
+        },
+        {
+          "threshold": 0.9,
+          "answered": 810,
+          "coverage": 0.7037,
+          "error_rate": 0.2173,
+          "human_review_rate": 0.2963
+        },
+        {
+          "threshold": 0.95,
+          "answered": 733,
+          "coverage": 0.6368,
+          "error_rate": 0.2046,
+          "human_review_rate": 0.3632
+        }
+      ],
+      "latency_ms_p50": 6552.695,
+      "latency_ms_p95": 11130.857,
+      "total_cost_usd": 0.204958,
+      "fields": {
+        "enrollment_n": {
+          "evaluatable_n": 200,
+          "answered_n": 180,
+          "coverage": 0.9,
+          "exact_correct_n": 107,
+          "overall_accuracy": 0.535,
+          "overall_accuracy_ci95": [
+            0.4659,
+            0.6028
+          ],
+          "precision_when_answered": 0.5944,
+          "precision_when_answered_ci95": [
+            0.5215,
+            0.6635
+          ],
+          "quote_grounded_rate": 0.9778,
+          "within_5pct_overall": 0.63,
+          "within_5pct_when_answered": 0.7
+        },
+        "study_phase": {
+          "evaluatable_n": 200,
+          "answered_n": 86,
+          "coverage": 0.43,
+          "exact_correct_n": 85,
+          "overall_accuracy": 0.425,
+          "overall_accuracy_ci95": [
+            0.3585,
+            0.4943
+          ],
+          "precision_when_answered": 0.9884,
+          "precision_when_answered_ci95": [
+            0.937,
+            0.9979
+          ],
+          "quote_grounded_rate": 0.8953,
+          "cohens_kappa_answered": 0.9813,
+          "macro_f1_answered": 0.9741
+        },
+        "is_randomized": {
+          "evaluatable_n": 151,
+          "answered_n": 128,
+          "coverage": 0.8477,
+          "exact_correct_n": 123,
+          "overall_accuracy": 0.8146,
+          "overall_accuracy_ci95": [
+            0.7451,
+            0.8685
+          ],
+          "precision_when_answered": 0.9609,
+          "precision_when_answered_ci95": [
+            0.9118,
+            0.9832
+          ],
+          "quote_grounded_rate": 0.9922,
+          "cohens_kappa_answered": 0.5294,
+          "macro_f1_answered": 0.7625
+        },
+        "masking_level": {
+          "evaluatable_n": 200,
+          "answered_n": 112,
+          "coverage": 0.56,
+          "exact_correct_n": 54,
+          "overall_accuracy": 0.27,
+          "overall_accuracy_ci95": [
+            0.2132,
+            0.3354
+          ],
+          "precision_when_answered": 0.4821,
+          "precision_when_answered_ci95": [
+            0.3917,
+            0.5737
+          ],
+          "quote_grounded_rate": 0.8839,
+          "cohens_kappa_answered": 0.3369,
+          "macro_f1_answered": 0.4375,
+          "clinical_collapsed_overall": 0.525,
+          "clinical_collapsed_when_answered": 0.9375
+        },
+        "arm_count": {
+          "evaluatable_n": 200,
+          "answered_n": 177,
+          "coverage": 0.885,
+          "exact_correct_n": 153,
+          "overall_accuracy": 0.765,
+          "overall_accuracy_ci95": [
+            0.7016,
+            0.8184
+          ],
+          "precision_when_answered": 0.8644,
+          "precision_when_answered_ci95": [
+            0.8062,
+            0.9072
+          ],
+          "quote_grounded_rate": 0.9831
+        },
+        "intervention_type": {
+          "evaluatable_n": 200,
+          "answered_n": 190,
+          "coverage": 0.95,
+          "exact_correct_n": 150,
+          "overall_accuracy": 0.75,
+          "overall_accuracy_ci95": [
+            0.6857,
+            0.8049
+          ],
+          "precision_when_answered": 0.7895,
+          "precision_when_answered_ci95": [
+            0.7261,
+            0.8414
+          ],
+          "quote_grounded_rate": 0.9368,
+          "cohens_kappa_answered": 0.4377,
+          "macro_f1_answered": 0.528
+        }
+      },
+      "tier": "frontier",
+      "prediction_file": "gemini-3.5-flash_predictions.jsonl",
+      "n_predicted_trials": 200,
+      "cost_per_1k_trials_usd": 1.025,
+      "error_taxonomy": {
+        "abstention": 278,
+        "enrollment_major_mismatch": 54,
+        "enrollment_within_5pct_drift": 19,
+        "masking_granularity_drift": 51,
+        "ungrounded_quote": 42,
+        "wrong_category": 77
+      }
+    },
+    {
+      "model_id": "meta-llama/llama-3.3-70b-instruct",
+      "provider": "openrouter",
+      "n_trials": 200,
+      "schema_valid_rate": 0.96,
+      "overall_coverage": 0.7411,
+      "overall_exact_accuracy": 0.5673,
+      "overall_exact_accuracy_ci95": [
+        0.5385,
+        0.5957
+      ],
+      "precision_when_answered": 0.7655,
+      "precision_when_answered_ci95": [
+        0.736,
+        0.7927
+      ],
+      "quote_grounded_rate": 0.8968,
+      "brier_score": 0.2124,
+      "ece_10bin": 0.1909,
+      "risk_coverage_curve": [
+        {
+          "threshold": 0.0,
+          "answered": 853,
+          "coverage": 0.7411,
+          "error_rate": 0.2345,
+          "human_review_rate": 0.2589
+        },
+        {
+          "threshold": 0.5,
+          "answered": 850,
+          "coverage": 0.7385,
+          "error_rate": 0.2341,
+          "human_review_rate": 0.2615
+        },
+        {
+          "threshold": 0.6,
+          "answered": 848,
+          "coverage": 0.7368,
+          "error_rate": 0.2347,
+          "human_review_rate": 0.2632
+        },
+        {
+          "threshold": 0.7,
+          "answered": 848,
+          "coverage": 0.7368,
+          "error_rate": 0.2347,
+          "human_review_rate": 0.2632
+        },
+        {
+          "threshold": 0.8,
+          "answered": 838,
+          "coverage": 0.7281,
+          "error_rate": 0.2327,
+          "human_review_rate": 0.2719
+        },
+        {
+          "threshold": 0.85,
+          "answered": 798,
+          "coverage": 0.6933,
+          "error_rate": 0.2231,
+          "human_review_rate": 0.3067
+        },
+        {
+          "threshold": 0.9,
+          "answered": 776,
+          "coverage": 0.6742,
+          "error_rate": 0.2268,
+          "human_review_rate": 0.3258
+        },
+        {
+          "threshold": 0.95,
+          "answered": 695,
+          "coverage": 0.6038,
+          "error_rate": 0.2086,
+          "human_review_rate": 0.3962
+        }
+      ],
+      "latency_ms_p50": 2786.825,
+      "latency_ms_p95": 24762.533,
+      "total_cost_usd": 0.078221,
+      "fields": {
+        "enrollment_n": {
+          "evaluatable_n": 200,
+          "answered_n": 175,
+          "coverage": 0.875,
+          "exact_correct_n": 107,
+          "overall_accuracy": 0.535,
+          "overall_accuracy_ci95": [
+            0.4659,
+            0.6028
+          ],
+          "precision_when_answered": 0.6114,
+          "precision_when_answered_ci95": [
+            0.5376,
+            0.6805
+          ],
+          "quote_grounded_rate": 0.9543,
+          "within_5pct_overall": 0.625,
+          "within_5pct_when_answered": 0.7143
+        },
+        "study_phase": {
+          "evaluatable_n": 200,
+          "answered_n": 84,
+          "coverage": 0.42,
+          "exact_correct_n": 83,
+          "overall_accuracy": 0.415,
+          "overall_accuracy_ci95": [
+            0.3489,
+            0.4843
+          ],
+          "precision_when_answered": 0.9881,
+          "precision_when_answered_ci95": [
+            0.9356,
+            0.9979
+          ],
+          "quote_grounded_rate": 0.7262,
+          "cohens_kappa_answered": 0.9804,
+          "macro_f1_answered": 0.9741
+        },
+        "is_randomized": {
+          "evaluatable_n": 151,
+          "answered_n": 130,
+          "coverage": 0.8609,
+          "exact_correct_n": 122,
+          "overall_accuracy": 0.8079,
+          "overall_accuracy_ci95": [
+            0.7378,
+            0.8628
+          ],
+          "precision_when_answered": 0.9385,
+          "precision_when_answered_ci95": [
+            0.8833,
+            0.9685
+          ],
+          "quote_grounded_rate": 0.9769,
+          "cohens_kappa_answered": 0.4758,
+          "macro_f1_answered": 0.7336
+        },
+        "masking_level": {
+          "evaluatable_n": 200,
+          "answered_n": 110,
+          "coverage": 0.55,
+          "exact_correct_n": 49,
+          "overall_accuracy": 0.245,
+          "overall_accuracy_ci95": [
+            0.1906,
+            0.309
+          ],
+          "precision_when_answered": 0.4455,
+          "precision_when_answered_ci95": [
+            0.356,
+            0.5386
+          ],
+          "quote_grounded_rate": 0.8818,
+          "cohens_kappa_answered": 0.3005,
+          "macro_f1_answered": 0.3987,
+          "clinical_collapsed_overall": 0.505,
+          "clinical_collapsed_when_answered": 0.9182
+        },
+        "arm_count": {
+          "evaluatable_n": 200,
+          "answered_n": 168,
+          "coverage": 0.84,
+          "exact_correct_n": 140,
+          "overall_accuracy": 0.7,
+          "overall_accuracy_ci95": [
+            0.6332,
+            0.7593
+          ],
+          "precision_when_answered": 0.8333,
+          "precision_when_answered_ci95": [
+            0.7697,
+            0.8821
+          ],
+          "quote_grounded_rate": 0.8452
+        },
+        "intervention_type": {
+          "evaluatable_n": 200,
+          "answered_n": 186,
+          "coverage": 0.93,
+          "exact_correct_n": 152,
+          "overall_accuracy": 0.76,
+          "overall_accuracy_ci95": [
+            0.6963,
+            0.8139
+          ],
+          "precision_when_answered": 0.8172,
+          "precision_when_answered_ci95": [
+            0.7554,
+            0.8661
+          ],
+          "quote_grounded_rate": 0.9194,
+          "cohens_kappa_answered": 0.4261,
+          "macro_f1_answered": 0.4286
+        }
+      },
+      "tier": "open_weight",
+      "prediction_file": "llama-3.3-70b_predictions.jsonl",
+      "n_predicted_trials": 200,
+      "cost_per_1k_trials_usd": 0.391,
+      "error_taxonomy": {
+        "abstention": 253,
+        "enrollment_major_mismatch": 50,
+        "enrollment_within_5pct_drift": 18,
+        "masking_granularity_drift": 52,
+        "missing_quote": 4,
+        "schema_invalid": 45,
+        "ungrounded_quote": 84,
+        "wrong_category": 80
+      }
+    },
+    {
+      "model_id": "qwen/qwen-2.5-72b-instruct",
+      "provider": "openrouter",
+      "n_trials": 200,
+      "schema_valid_rate": 0.96,
+      "overall_coverage": 0.7263,
+      "overall_exact_accuracy": 0.5673,
+      "overall_exact_accuracy_ci95": [
+        0.5385,
+        0.5957
+      ],
+      "precision_when_answered": 0.7811,
+      "precision_when_answered_ci95": [
+        0.7518,
+        0.8078
+      ],
+      "quote_grounded_rate": 0.9282,
+      "brier_score": 0.1935,
+      "ece_10bin": 0.1593,
+      "risk_coverage_curve": [
+        {
+          "threshold": 0.0,
+          "answered": 836,
+          "coverage": 0.7263,
+          "error_rate": 0.2189,
+          "human_review_rate": 0.2737
+        },
+        {
+          "threshold": 0.5,
+          "answered": 827,
+          "coverage": 0.7185,
+          "error_rate": 0.2164,
+          "human_review_rate": 0.2815
+        },
+        {
+          "threshold": 0.6,
+          "answered": 826,
+          "coverage": 0.7176,
+          "error_rate": 0.2167,
+          "human_review_rate": 0.2824
+        },
+        {
+          "threshold": 0.7,
+          "answered": 826,
+          "coverage": 0.7176,
+          "error_rate": 0.2167,
+          "human_review_rate": 0.2824
+        },
+        {
+          "threshold": 0.8,
+          "answered": 824,
+          "coverage": 0.7159,
+          "error_rate": 0.2172,
+          "human_review_rate": 0.2841
+        },
+        {
+          "threshold": 0.85,
+          "answered": 818,
+          "coverage": 0.7107,
+          "error_rate": 0.2164,
+          "human_review_rate": 0.2893
+        },
+        {
+          "threshold": 0.9,
+          "answered": 778,
+          "coverage": 0.6759,
+          "error_rate": 0.2044,
+          "human_review_rate": 0.3241
+        },
+        {
+          "threshold": 0.95,
+          "answered": 652,
+          "coverage": 0.5665,
+          "error_rate": 0.2025,
+          "human_review_rate": 0.4335
+        }
+      ],
+      "latency_ms_p50": 48638.635,
+      "latency_ms_p95": 69859.842,
+      "total_cost_usd": 0.101381,
+      "fields": {
+        "enrollment_n": {
+          "evaluatable_n": 200,
+          "answered_n": 168,
+          "coverage": 0.84,
+          "exact_correct_n": 103,
+          "overall_accuracy": 0.515,
+          "overall_accuracy_ci95": [
+            0.4461,
+            0.5833
+          ],
+          "precision_when_answered": 0.6131,
+          "precision_when_answered_ci95": [
+            0.5377,
+            0.6834
+          ],
+          "quote_grounded_rate": 0.9702,
+          "within_5pct_overall": 0.595,
+          "within_5pct_when_answered": 0.7083
+        },
+        "study_phase": {
+          "evaluatable_n": 200,
+          "answered_n": 82,
+          "coverage": 0.41,
+          "exact_correct_n": 81,
+          "overall_accuracy": 0.405,
+          "overall_accuracy_ci95": [
+            0.3394,
+            0.4742
+          ],
+          "precision_when_answered": 0.9878,
+          "precision_when_answered_ci95": [
+            0.9341,
+            0.9978
+          ],
+          "quote_grounded_rate": 0.9146,
+          "cohens_kappa_answered": 0.98,
+          "macro_f1_answered": 0.974
+        },
+        "is_randomized": {
+          "evaluatable_n": 151,
+          "answered_n": 133,
+          "coverage": 0.8808,
+          "exact_correct_n": 125,
+          "overall_accuracy": 0.8278,
+          "overall_accuracy_ci95": [
+            0.7597,
+            0.8797
+          ],
+          "precision_when_answered": 0.9398,
+          "precision_when_answered_ci95": [
+            0.8858,
+            0.9692
+          ],
+          "quote_grounded_rate": 0.9699,
+          "cohens_kappa_answered": 0.6376,
+          "macro_f1_answered": 0.8168
+        },
+        "masking_level": {
+          "evaluatable_n": 200,
+          "answered_n": 115,
+          "coverage": 0.575,
+          "exact_correct_n": 57,
+          "overall_accuracy": 0.285,
+          "overall_accuracy_ci95": [
+            0.227,
+            0.3512
+          ],
+          "precision_when_answered": 0.4957,
+          "precision_when_answered_ci95": [
+            0.4059,
+            0.5857
+          ],
+          "quote_grounded_rate": 0.8609,
+          "cohens_kappa_answered": 0.3445,
+          "macro_f1_answered": 0.4279,
+          "clinical_collapsed_overall": 0.535,
+          "clinical_collapsed_when_answered": 0.9304
+        },
+        "arm_count": {
+          "evaluatable_n": 200,
+          "answered_n": 156,
+          "coverage": 0.78,
+          "exact_correct_n": 134,
+          "overall_accuracy": 0.67,
+          "overall_accuracy_ci95": [
+            0.6022,
+            0.7314
+          ],
+          "precision_when_answered": 0.859,
+          "precision_when_answered_ci95": [
+            0.7957,
+            0.905
+          ],
+          "quote_grounded_rate": 0.8718
+        },
+        "intervention_type": {
+          "evaluatable_n": 200,
+          "answered_n": 182,
+          "coverage": 0.91,
+          "exact_correct_n": 153,
+          "overall_accuracy": 0.765,
+          "overall_accuracy_ci95": [
+            0.7016,
+            0.8184
+          ],
+          "precision_when_answered": 0.8407,
+          "precision_when_answered_ci95": [
+            0.7805,
+            0.8867
+          ],
+          "quote_grounded_rate": 0.956,
+          "cohens_kappa_answered": 0.4752,
+          "macro_f1_answered": 0.4474
+        }
+      },
+      "tier": "open_weight",
+      "prediction_file": "qwen-2.5-72b_predictions.jsonl",
+      "n_predicted_trials": 200,
+      "cost_per_1k_trials_usd": 0.507,
+      "error_taxonomy": {
+        "abstention": 269,
+        "enrollment_major_mismatch": 49,
+        "enrollment_within_5pct_drift": 16,
+        "masking_granularity_drift": 50,
+        "missing_quote": 13,
+        "schema_invalid": 46,
+        "ungrounded_quote": 47,
+        "wrong_category": 68
+      }
+    },
     {
       "model_id": "regex-baseline-v1",
       "provider": "deterministic-python",
@@ -212,112 +1262,290 @@
       }
     }
   ],
-  "pairwise_mcnemar": [],
-  "inspectable_cases": [
+  "pairwise_mcnemar": [
     {
-      "nct_id": "NCT00106171",
-      "pmid": "26600459",
-      "journal": "PLoS One",
-      "pub_year": 2015,
-      "article_title": "A Randomized Trial of Time-Limited Antiretroviral Therapy in Acute/Early HIV Infection.",
-      "abstract_excerpt": "BACKGROUND: It has been proposed that initiation of antiretroviral treatment (ART) very soon after establishment of HIV infection may be beneficial by improving host control of HIV replication and delaying disease progression.\n\nMETHODS: People with documented HIV infection of less than 12 months' duration in Baltimore MD and seven Canadian sites were randomized to either a) observation and deferred ART, or b) immediate treatment with ART for 12 months. All subjects not receiv...",
-      "registry_labels": {
-        "enrollment_n": 113,
-        "study_phase": "PHASE4",
-        "is_randomized": true,
-        "masking_level": "OPEN_LABEL",
-        "arm_count": 2,
-        "intervention_type": "DRUG"
-      },
-      "model_outputs": {
-        "regex-baseline-v1": {
-          "enrollment_n": {
-            "value": null,
-            "confidence": 0.25
-          },
-          "study_phase": {
-            "value": null,
-            "confidence": 0.2
-          },
-          "is_randomized": {
-            "value": true,
-            "confidence": 0.92
-          },
-          "masking_level": {
-            "value": null,
-            "confidence": 0.22
-          },
-          "arm_count": {
-            "value": null,
-            "confidence": 0.2
-          },
-          "intervention_type": {
-            "value": null,
-            "confidence": 0.2
-          }
-        }
-      }
+      "model_a": "claude-sonnet-4-6",
+      "model_b": "gemini-3.5-flash",
+      "n_paired_slots": 1151,
+      "a_only_correct": 58,
+      "b_only_correct": 14,
+      "p_value": 0.0,
+      "significant_p05": true
     },
     {
-      "nct_id": "NCT00205179",
-      "pmid": "19054783",
-      "journal": "Age Ageing",
-      "pub_year": 2009,
-      "article_title": "A preliminary study of the safety, feasibility and cognitive efficacy of soy isoflavone supplements in older men and women.",
-      "abstract_excerpt": "BACKGROUND: a small number of reports exist on the cognitive effects of soy isoflavones, the findings from which are mixed. Isoflavone efficacy is dependent upon conversion of glycosides contained in soy foods and supplements to the biologically active aglycons. Of particular interest is the production of the metabolite, equol, which is dependent upon intestinal microflora and an integrous digestive system, both being altered by age and age-associated conditions. Unfortunatel...",
+      "model_a": "claude-sonnet-4-6",
+      "model_b": "meta-llama/llama-3.3-70b-instruct",
+      "n_paired_slots": 1151,
+      "a_only_correct": 75,
+      "b_only_correct": 12,
+      "p_value": 0.0,
+      "significant_p05": true
+    },
+    {
+      "model_a": "claude-sonnet-4-6",
+      "model_b": "openai/gpt-4.1-mini",
+      "n_paired_slots": 1151,
+      "a_only_correct": 53,
+      "b_only_correct": 16,
+      "p_value": 9e-06,
+      "significant_p05": true
+    },
+    {
+      "model_a": "claude-sonnet-4-6",
+      "model_b": "qwen/qwen-2.5-72b-instruct",
+      "n_paired_slots": 1151,
+      "a_only_correct": 77,
+      "b_only_correct": 14,
+      "p_value": 0.0,
+      "significant_p05": true
+    },
+    {
+      "model_a": "claude-sonnet-4-6",
+      "model_b": "regex-baseline-v1",
+      "n_paired_slots": 1151,
+      "a_only_correct": 321,
+      "b_only_correct": 12,
+      "p_value": 0.0,
+      "significant_p05": true
+    },
+    {
+      "model_a": "gemini-3.5-flash",
+      "model_b": "meta-llama/llama-3.3-70b-instruct",
+      "n_paired_slots": 1151,
+      "a_only_correct": 46,
+      "b_only_correct": 27,
+      "p_value": 0.034416,
+      "significant_p05": true
+    },
+    {
+      "model_a": "gemini-3.5-flash",
+      "model_b": "openai/gpt-4.1-mini",
+      "n_paired_slots": 1151,
+      "a_only_correct": 31,
+      "b_only_correct": 38,
+      "p_value": 0.470369,
+      "significant_p05": false
+    },
+    {
+      "model_a": "gemini-3.5-flash",
+      "model_b": "qwen/qwen-2.5-72b-instruct",
+      "n_paired_slots": 1151,
+      "a_only_correct": 53,
+      "b_only_correct": 34,
+      "p_value": 0.053003,
+      "significant_p05": false
+    },
+    {
+      "model_a": "gemini-3.5-flash",
+      "model_b": "regex-baseline-v1",
+      "n_paired_slots": 1151,
+      "a_only_correct": 286,
+      "b_only_correct": 21,
+      "p_value": 0.0,
+      "significant_p05": true
+    },
+    {
+      "model_a": "meta-llama/llama-3.3-70b-instruct",
+      "model_b": "openai/gpt-4.1-mini",
+      "n_paired_slots": 1151,
+      "a_only_correct": 14,
+      "b_only_correct": 40,
+      "p_value": 0.000535,
+      "significant_p05": true
+    },
+    {
+      "model_a": "meta-llama/llama-3.3-70b-instruct",
+      "model_b": "qwen/qwen-2.5-72b-instruct",
+      "n_paired_slots": 1151,
+      "a_only_correct": 32,
+      "b_only_correct": 32,
+      "p_value": 1.0,
+      "significant_p05": false
+    },
+    {
+      "model_a": "meta-llama/llama-3.3-70b-instruct",
+      "model_b": "regex-baseline-v1",
+      "n_paired_slots": 1151,
+      "a_only_correct": 275,
+      "b_only_correct": 29,
+      "p_value": 0.0,
+      "significant_p05": true
+    },
+    {
+      "model_a": "openai/gpt-4.1-mini",
+      "model_b": "qwen/qwen-2.5-72b-instruct",
+      "n_paired_slots": 1151,
+      "a_only_correct": 48,
+      "b_only_correct": 22,
+      "p_value": 0.002548,
+      "significant_p05": true
+    },
+    {
+      "model_a": "openai/gpt-4.1-mini",
+      "model_b": "regex-baseline-v1",
+      "n_paired_slots": 1151,
+      "a_only_correct": 288,
+      "b_only_correct": 16,
+      "p_value": 0.0,
+      "significant_p05": true
+    },
+    {
+      "model_a": "qwen/qwen-2.5-72b-instruct",
+      "model_b": "regex-baseline-v1",
+      "n_paired_slots": 1151,
+      "a_only_correct": 269,
+      "b_only_correct": 23,
+      "p_value": 0.0,
+      "significant_p05": true
+    }
+  ],
+  "inspectable_cases": [
+    {
+      "nct_id": "NCT03881696",
+      "pmid": "38407394",
+      "journal": "N Engl J Med",
+      "pub_year": 2024,
+      "article_title": "Omalizumab for the Treatment of Multiple Food Allergies.",
+      "abstract_excerpt": "BACKGROUND: Food allergies are common and are associated with substantial morbidity; the only approved treatment is oral immunotherapy for peanut allergy.\n\nMETHODS: In this trial, we assessed whether omalizumab, a monoclonal anti-IgE antibody, would be effective and safe as monotherapy in patients with multiple food allergies. Persons 1 to 55 years of age who were allergic to peanuts and at least two other trial-specified foods (cashew, milk, egg, walnut, wheat, and hazelnut)...",
       "registry_labels": {
-        "enrollment_n": 72,
-        "study_phase": "PHASE2",
+        "enrollment_n": 458,
+        "study_phase": "PHASE3",
         "is_randomized": true,
         "masking_level": "TRIPLE_OR_QUADRUPLE_BLIND",
-        "arm_count": 2,
+        "arm_count": 7,
         "intervention_type": "DRUG"
       },
       "model_outputs": {
-        "regex-baseline-v1": {
+        "claude-sonnet-4-6": {
           "enrollment_n": {
-            "value": null,
-            "confidence": 0.25
+            "value": 180,
+            "confidence": 0.95
           },
           "study_phase": {
             "value": null,
-            "confidence": 0.2
+            "confidence": 0.1
           },
           "is_randomized": {
             "value": true,
-            "confidence": 0.92
+            "confidence": 0.99
           },
           "masking_level": {
             "value": "DOUBLE_BLIND",
-            "confidence": 0.88
+            "confidence": 0.82
           },
           "arm_count": {
+            "value": 2,
+            "confidence": 0.98
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.97
+          }
+        },
+        "gemini-3.5-flash": {
+          "enrollment_n": {
+            "value": 180,
+            "confidence": 0.98
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.95
+          }
+        },
+        "meta-llama/llama-3.3-70b-instruct": {
+          "enrollment_n": {
+            "value": 180,
+            "confidence": 0.95
+          },
+          "study_phase": {
             "value": null,
             "confidence": 0.2
           },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.88
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.9
+          }
+        },
+        "openai/gpt-4.1-mini": {
+          "enrollment_n": {
+            "value": 180,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.7
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.98
+          }
+        },
+        "qwen/qwen-2.5-72b-instruct": {
+          "enrollment_n": {
+            "value": 180,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9
+          },
           "intervention_type": {
             "value": "DRUG",
-            "confidence": 0.74
+            "confidence": 0.95
           }
-        }
-      }
-    },
-    {
-      "nct_id": "NCT00246129",
-      "pmid": "21836540",
-      "journal": "Transplantation",
-      "pub_year": 2011,
-      "article_title": "Kidney transplantation with minimized maintenance: alemtuzumab induction with tacrolimus monotherapy--an open label, randomized trial.",
-      "abstract_excerpt": "BACKGROUND: Immunosuppressive regimens for kidney transplantation which reduce the long-term burden of immunosuppression are attractive, but little data are available to judge the safety and efficacy of the different strategies used. We tested the hypothesis that the simple, cheap, regimen of alemtuzumab induction combined with tacrolimus monotherapy maintenance provided equivalent outcomes to the more commonly used combination of interleukin-2 receptor monoclonal antibody in...",
-      "registry_labels": {
-        "enrollment_n": 123,
-        "study_phase": "PHASE4",
-        "is_randomized": true,
-        "masking_level": "OPEN_LABEL",
-        "arm_count": 2,
-        "intervention_type": "DRUG"
-      },
-      "model_outputs": {
+        },
         "regex-baseline-v1": {
           "enrollment_n": {
             "value": null,
@@ -332,8 +1560,8 @@
             "confidence": 0.92
           },
           "masking_level": {
-            "value": null,
-            "confidence": 0.22
+            "value": "OPEN_LABEL",
+            "confidence": 0.9
           },
           "arm_count": {
             "value": null,
@@ -342,94 +1570,6 @@
           "intervention_type": {
             "value": "BIOLOGICAL",
             "confidence": 0.78
-          }
-        }
-      }
-    },
-    {
-      "nct_id": "NCT00266851",
-      "pmid": "22773713",
-      "journal": "J Am Board Fam Med",
-      "pub_year": 2012,
-      "article_title": "Azithromycin for bronchial asthma in adults: an effectiveness trial.",
-      "abstract_excerpt": "BACKGROUND: Macrolides have antimicrobial and anti-inflammatory properties that may be useful in the treatment of chronic asthma.\n\nMETHODS: We performed a randomized, placebo-controlled, double-blinded effectiveness trial of 12 weekly doses of adjunctive azithromycin, with follow-up to 1 year after randomization, in adults with persistent asthma. Measurements included overall asthma symptoms, asthma quality of life (AQL), and asthma control. Eligible subjects who declined to ...",
-      "registry_labels": {
-        "enrollment_n": 97,
-        "study_phase": "PHASE3",
-        "is_randomized": true,
-        "masking_level": "TRIPLE_OR_QUADRUPLE_BLIND",
-        "arm_count": 3,
-        "intervention_type": "DRUG"
-      },
-      "model_outputs": {
-        "regex-baseline-v1": {
-          "enrollment_n": {
-            "value": null,
-            "confidence": 0.25
-          },
-          "study_phase": {
-            "value": null,
-            "confidence": 0.2
-          },
-          "is_randomized": {
-            "value": true,
-            "confidence": 0.92
-          },
-          "masking_level": {
-            "value": "DOUBLE_BLIND",
-            "confidence": 0.88
-          },
-          "arm_count": {
-            "value": null,
-            "confidence": 0.2
-          },
-          "intervention_type": {
-            "value": "DRUG",
-            "confidence": 0.74
-          }
-        }
-      }
-    },
-    {
-      "nct_id": "NCT00268853",
-      "pmid": "23946328",
-      "journal": "Ann Oncol",
-      "pub_year": 2013,
-      "article_title": "Comparison of pixantrone-based regimen (CPOP-R) with doxorubicin-based therapy (CHOP-R) for treatment of diffuse large B-cell lymphoma.",
-      "abstract_excerpt": "BACKGROUND: Pixantrone is an aza-anthracenedione with enhanced, preclinical antitumor activity and reduced cardiotoxicity compared with doxorubicin.\n\nPATIENTS AND METHODS: We compared the efficacy and toxic effect of CPOP-R (substituting pixantrone for doxorubicin) against CHOP-R in untreated, diffuse large B-cell lymphoma (DLBCL) patients. The primary objective was to demonstrate non-inferiority of CPOP-R by complete response/complete response unconfirmed (CR/CRu) rate.\n\nRES...",
-      "registry_labels": {
-        "enrollment_n": 124,
-        "study_phase": "PHASE2",
-        "is_randomized": true,
-        "masking_level": "OPEN_LABEL",
-        "arm_count": 2,
-        "intervention_type": "DRUG"
-      },
-      "model_outputs": {
-        "regex-baseline-v1": {
-          "enrollment_n": {
-            "value": null,
-            "confidence": 0.25
-          },
-          "study_phase": {
-            "value": null,
-            "confidence": 0.2
-          },
-          "is_randomized": {
-            "value": null,
-            "confidence": 0.25
-          },
-          "masking_level": {
-            "value": null,
-            "confidence": 0.22
-          },
-          "arm_count": {
-            "value": null,
-            "confidence": 0.2
-          },
-          "intervention_type": {
-            "value": null,
-            "confidence": 0.2
           }
         }
       }
@@ -450,6 +1590,136 @@
         "intervention_type": "DRUG"
       },
       "model_outputs": {
+        "claude-sonnet-4-6": {
+          "enrollment_n": {
+            "value": 1863,
+            "confidence": 0.92
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.99
+          },
+          "arm_count": {
+            "value": 4,
+            "confidence": 0.88
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.99
+          }
+        },
+        "gemini-3.5-flash": {
+          "enrollment_n": {
+            "value": 1863,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.99
+          },
+          "arm_count": {
+            "value": 4,
+            "confidence": 0.85
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.99
+          }
+        },
+        "meta-llama/llama-3.3-70b-instruct": {
+          "enrollment_n": {
+            "value": 1863,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95
+          },
+          "arm_count": {
+            "value": 4,
+            "confidence": 0.8
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
+        "openai/gpt-4.1-mini": {
+          "enrollment_n": {
+            "value": 1863,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.98
+          },
+          "arm_count": {
+            "value": 4,
+            "confidence": 0.95
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.98
+          }
+        },
+        "qwen/qwen-2.5-72b-instruct": {
+          "enrollment_n": {
+            "value": 502,
+            "confidence": 0.92
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
         "regex-baseline-v1": {
           "enrollment_n": {
             "value": null,
@@ -479,21 +1749,325 @@
       }
     },
     {
-      "nct_id": "NCT00422799",
-      "pmid": "20142586",
+      "nct_id": "NCT00777491",
+      "pmid": "21205754",
       "journal": "J Clin Oncol",
-      "pub_year": 2010,
-      "article_title": "Phase II trial of weekly bortezomib in combination with rituximab in relapsed or relapsed and refractory Waldenstrom macroglobulinemia.",
-      "abstract_excerpt": "PURPOSE: This study aimed to determine activity and safety of weekly bortezomib and rituximab in patients with relapsed/refractory Waldenstr\u00f6m macroglobulinemia (WM).\n\nPATIENTS AND METHODS: Patients who had at least one previous therapy were eligible. All patients received bortezomib intravenously weekly at 1.6 mg/m(2) on days 1, 8, and 15, every 28 days for six cycles and rituximab 375 mg/m(2) weekly on cycles 1 and 4. The primary end point was the percentage of patients wit...",
+      "pub_year": 2011,
+      "article_title": "Phase II study of conformal hypofractionated radiotherapy with concurrent gemcitabine in muscle-invasive bladder cancer.",
+      "abstract_excerpt": "PURPOSE: The aim of this prospective, phase II trial was to determine the response of muscle-invasive bladder cancer (MIBC) to concurrent chemoradiotherapy of weekly gemcitabine with 4 weeks of radiotherapy (RT; GemX).\n\nPATIENTS AND METHODS: Fifty patients with transitional cell carcinoma, stage T2-3, N0, M0 after transurethral resection and magnetic resonance imaging, were recruited. Gemcitabine was given intravenously at 100 mg/m(2) on days 1, 8, 15, and 22 of a 28-day RT s...",
       "registry_labels": {
-        "enrollment_n": 63,
+        "enrollment_n": 70,
         "study_phase": "PHASE2",
-        "is_randomized": null,
+        "is_randomized": true,
         "masking_level": "OPEN_LABEL",
-        "arm_count": 1,
+        "arm_count": 2,
         "intervention_type": "DRUG"
       },
       "model_outputs": {
+        "claude-sonnet-4-6": {
+          "enrollment_n": {
+            "value": 50,
+            "confidence": 0.97
+          },
+          "study_phase": {
+            "value": "PHASE2",
+            "confidence": 0.99
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.82
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "arm_count": {
+            "value": 1,
+            "confidence": 0.75
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.82
+          }
+        },
+        "gemini-3.5-flash": {
+          "enrollment_n": {
+            "value": 50,
+            "confidence": 1.0
+          },
+          "study_phase": {
+            "value": "PHASE2",
+            "confidence": 1.0
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.85
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 1,
+            "confidence": 0.9
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "meta-llama/llama-3.3-70b-instruct": {
+          "enrollment_n": {
+            "value": 50,
+            "confidence": 0.99
+          },
+          "study_phase": {
+            "value": "PHASE2",
+            "confidence": 0.99
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 1,
+            "confidence": 0.8
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "openai/gpt-4.1-mini": {
+          "enrollment_n": {
+            "value": 50,
+            "confidence": 0.99
+          },
+          "study_phase": {
+            "value": "PHASE2",
+            "confidence": 0.99
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": 1,
+            "confidence": 0.85
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "qwen/qwen-2.5-72b-instruct": {
+          "enrollment_n": {
+            "value": 50,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": "PHASE2",
+            "confidence": 0.95
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.3
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.3
+          },
+          "arm_count": {
+            "value": 1,
+            "confidence": 0.3
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": "PHASE3",
+            "confidence": 0.9
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "PROCEDURE",
+            "confidence": 0.75
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT00902018",
+      "pmid": "25132654",
+      "journal": "Am J Hematol",
+      "pub_year": 2014,
+      "article_title": "Effect of thrombopoietin receptor agonists on the apoptotic profile of platelets in patients with chronic immune thrombocytopenia.",
+      "abstract_excerpt": "Platelet survival depends upon mediators of apoptosis e.g., Bcl-xL, Bax, and Bak, which are regulated by thrombopoietin (TPO)-mediated AKT signaling. Thrombopoietin receptor (TPO-R) signaling might decrease platelet and/or megakaryocyte apoptosis and increase the platelet count. This study therefore explored anti-apoptotic effects of TPO-R-agonists in vivo on platelets of patients with immune thrombocytopenia. Patients received eltrombopag or romiplostim for two weeks. Total,...",
+      "registry_labels": {
+        "enrollment_n": 20,
+        "study_phase": "PHASE2",
+        "is_randomized": false,
+        "masking_level": "OPEN_LABEL",
+        "arm_count": 3,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "claude-sonnet-4-6": {
+          "enrollment_n": {
+            "value": 13,
+            "confidence": 0.55
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.72
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.97
+          }
+        },
+        "gemini-3.5-flash": {
+          "enrollment_n": {
+            "value": 13,
+            "confidence": 0.9
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.85
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
+        "meta-llama/llama-3.3-70b-instruct": {
+          "enrollment_n": {
+            "value": 13,
+            "confidence": 0.9
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.8
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
+        "openai/gpt-4.1-mini": {
+          "enrollment_n": {
+            "value": 13,
+            "confidence": 0.85
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "qwen/qwen-2.5-72b-instruct": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.2
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
         "regex-baseline-v1": {
           "enrollment_n": {
             "value": null,
@@ -523,21 +2097,673 @@
       }
     },
     {
-      "nct_id": "NCT00457639",
-      "pmid": "23447519",
-      "journal": "Eur J Endocrinol",
-      "pub_year": 2013,
-      "article_title": "Cholic acid for hepatic steatosis in patients with lipodystrophy: a randomized, controlled trial.",
-      "abstract_excerpt": "OBJECTIVE: Hepatic steatosis is a common complication in patients with lipodystrophies and can lead to cirrhosis. There is no proven effective therapy for hepatic steatosis, but cholic acid (CA), a farnesoid X receptor agonist, has previously been shown to reduce hepatic triglyceride (TG) content in mice and serum TG in humans. Our objective was to assess clinical efficacy and tolerability of CA therapy in patients with lipodystrophy and hepatic steatosis.\n\nDESIGN: A randomiz...",
+      "nct_id": "NCT01709695",
+      "pmid": "25659477",
+      "journal": "Psychiatry Res",
+      "pub_year": 2015,
+      "article_title": "Neural mechanisms underlying the therapeutic actions of guanfacine treatment in youth with ADHD: a pilot fMRI study.",
+      "abstract_excerpt": "Twenty-five youth with attention-deficit/hyperactivity disorder (ADHD) were scanned with functional magnetic resonance imaging (fMRI) while performing a Go/No-go task before and after 6-8 weeks of randomized once-daily treatment with either the \u03b1\u2082A-adrenergic receptor agonist guanfacine or placebo. Clinical improvement was greater for guanfacine than placebo and was differentially associated with reduced activation for guanfacine compared with placebo in the right midcingulat...",
       "registry_labels": {
-        "enrollment_n": 18,
-        "study_phase": "PHASE2",
+        "enrollment_n": 27,
+        "study_phase": "PHASE4",
         "is_randomized": true,
         "masking_level": "TRIPLE_OR_QUADRUPLE_BLIND",
         "arm_count": 2,
         "intervention_type": "DRUG"
       },
       "model_outputs": {
+        "claude-sonnet-4-6": {
+          "enrollment_n": {
+            "value": 25,
+            "confidence": 0.92
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.95
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.65
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.97
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.98
+          }
+        },
+        "gemini-3.5-flash": {
+          "enrollment_n": {
+            "value": 25,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "meta-llama/llama-3.3-70b-instruct": {
+          "enrollment_n": {
+            "value": 25,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.85
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
+        "openai/gpt-4.1-mini": {
+          "enrollment_n": {
+            "value": 25,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.95
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "qwen/qwen-2.5-72b-instruct": {
+          "enrollment_n": {
+            "value": 25,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.95
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT01956123",
+      "pmid": "34254211",
+      "journal": "J Assist Reprod Genet",
+      "pub_year": 2021,
+      "article_title": "Pregnancy and neonatal outcomes in fresh and frozen cycles using blastocysts derived from ovarian stimulation with follitropin delta.",
+      "abstract_excerpt": "PURPOSE: To describe the pregnancy and neonatal outcomes using fresh and vitrified/warmed blastocysts obtained from ovarian stimulation with follitropin delta in controlled trials versus follitropin alfa.\n\nMETHODS: This investigation evaluated the outcome from 2719 fresh and frozen cycles performed in 1326 IVF/ICSI patients who could start up to three ovarian stimulations in the ESTHER-1 (NCT01956110) and ESTHER-2 (NCT01956123) trials, covering 1012 fresh cycles and 341 froze...",
+      "registry_labels": {
+        "enrollment_n": 513,
+        "study_phase": "PHASE3",
+        "is_randomized": false,
+        "masking_level": "SINGLE_BLIND",
+        "arm_count": 4,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "claude-sonnet-4-6": {
+          "enrollment_n": {
+            "value": 1326,
+            "confidence": 0.88
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.65
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.97
+          }
+        },
+        "gemini-3.5-flash": {
+          "enrollment_n": {
+            "value": 1326,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.85
+          }
+        },
+        "meta-llama/llama-3.3-70b-instruct": {
+          "enrollment_n": {
+            "value": 1326,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.8
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
+        "openai/gpt-4.1-mini": {
+          "enrollment_n": {
+            "value": 1326,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.85
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "qwen/qwen-2.5-72b-instruct": {
+          "enrollment_n": {
+            "value": 1326,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.8
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.2
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT02383355",
+      "pmid": "25265076",
+      "journal": "AIDS",
+      "pub_year": 2014,
+      "article_title": "Reduced platelet hyperreactivity and platelet-monocyte aggregation in HIV-infected individuals receiving a raltegravir-based regimen.",
+      "abstract_excerpt": "OBJECTIVE: Platelets are key cells in atherosclerosis and acute cardiovascular events. Platelet hyperreactivity and increased platelet-monocyte aggregation (PMA) are found in HIV-infected patients and may contribute to the excess cardiovascular risk. The integrase inhibitor raltegravir (RAL) has been associated with better residual viral suppression and reduction in inflammatory and coagulation biomarkers. The aim of our study was to investigate whether RAL-treated patients h...",
+      "registry_labels": {
+        "enrollment_n": 40,
+        "study_phase": "PHASE4",
+        "is_randomized": true,
+        "masking_level": "OPEN_LABEL",
+        "arm_count": 2,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "claude-sonnet-4-6": {
+          "enrollment_n": {
+            "value": 110,
+            "confidence": 0.92
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.05
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.9
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.05
+          },
+          "arm_count": {
+            "value": 4,
+            "confidence": 0.88
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
+        "gemini-3.5-flash": {
+          "enrollment_n": {
+            "value": 110,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 4,
+            "confidence": 0.9
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "meta-llama/llama-3.3-70b-instruct": {
+          "enrollment_n": {
+            "value": 130,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.8
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 3,
+            "confidence": 0.9
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
+        "openai/gpt-4.1-mini": {
+          "enrollment_n": {
+            "value": 80,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.9
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "arm_count": {
+            "value": 3,
+            "confidence": 0.95
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "qwen/qwen-2.5-72b-instruct": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.95
+          },
+          "masking_level": {
+            "value": "OPEN_LABEL",
+            "confidence": 0.85
+          },
+          "arm_count": {
+            "value": 4,
+            "confidence": 0.9
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": 25,
+            "confidence": 0.72
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT02553915",
+      "pmid": "25272149",
+      "journal": "J Clin Psychiatry",
+      "pub_year": 2015,
+      "article_title": "A double-blind, randomized controlled clinical trial comparing eicosapentaenoic acid versus docosahexaenoic acid for depression.",
+      "abstract_excerpt": "OBJECTIVE: To compare 2 omega-3 (n-3) preparations enriched with eicosapentaenoic acid (EPA) versus docosahexaenoic acid (DHA) as monotherapy for major depressive disorder (MDD) in a 2-site, placebo-controlled, randomized, double-blind clinical trial.\n\nMETHOD: 196 adults (53% female; mean [SD] age = 44.7 [13.4] years) with DSM-IV MDD and a baseline 17-item Hamilton Depression Rating Scale (HDRS-17) score \u2265 15 were randomized equally from May 18, 2006, to June 30, 2011, to 8 w...",
+      "registry_labels": {
+        "enrollment_n": 61,
+        "study_phase": "PHASE2_3",
+        "is_randomized": true,
+        "masking_level": "TRIPLE_OR_QUADRUPLE_BLIND",
+        "arm_count": 4,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "claude-sonnet-4-6": {
+          "enrollment_n": {
+            "value": 196,
+            "confidence": 0.97
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.05
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.99
+          },
+          "arm_count": {
+            "value": 3,
+            "confidence": 0.99
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.92
+          }
+        },
+        "gemini-3.5-flash": {
+          "enrollment_n": {
+            "value": 196,
+            "confidence": 0.98
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.98
+          },
+          "arm_count": {
+            "value": 3,
+            "confidence": 0.95
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
+        "meta-llama/llama-3.3-70b-instruct": {
+          "enrollment_n": {
+            "value": 196,
+            "confidence": 0.99
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.99
+          },
+          "arm_count": {
+            "value": 3,
+            "confidence": 0.95
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9
+          }
+        },
+        "openai/gpt-4.1-mini": {
+          "enrollment_n": {
+            "value": 196,
+            "confidence": 0.98
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.99
+          },
+          "arm_count": {
+            "value": 3,
+            "confidence": 0.98
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "qwen/qwen-2.5-72b-instruct": {
+          "enrollment_n": {
+            "value": 196,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95
+          },
+          "arm_count": {
+            "value": 3,
+            "confidence": 0.95
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.85
+          }
+        },
         "regex-baseline-v1": {
           "enrollment_n": {
             "value": null,
@@ -567,25 +2793,329 @@
       }
     },
     {
-      "nct_id": "NCT00759291",
-      "pmid": "31571412",
-      "journal": "Obesity (Silver Spring)",
-      "pub_year": 2019,
-      "article_title": "Impact of Acipimox Therapy on Free Fatty Acid Efflux and Endothelial Function in the Metabolic Syndrome: A Randomized Trial.",
-      "abstract_excerpt": "OBJECTIVE: Insulin resistance is associated with increased lipolysis and elevated concentrations of free fatty acids (FFA), which in turn contribute to impaired vascular function. It was hypothesized that lowering FFA with acipimox, a nicotinic acid derivative that impairs FFA efflux, would improve endothelial function, measured by flow-mediated dilation (FMD), in individuals with metabolic syndrome.\n\nMETHODS: A total of 18 participants with metabolic syndrome and 17 healthy ...",
+      "nct_id": "NCT02589977",
+      "pmid": "24331202",
+      "journal": "J Card Fail",
+      "pub_year": 2013,
+      "article_title": "Impairment of subendocardial perfusion reserve and oxidative metabolism in nonischemic dilated cardiomyopathy.",
+      "abstract_excerpt": "BACKGROUND: Cardiac magnetic resonance (CMR) and [(11)C]acetate positron emission tomography (PET) were used to assess the hypothesis that patients with nonischemic dilated cardiomyopathy (NIDCM) have decreased subendocardial perfusion reserve and impaired oxidative metabolism, consistent with the concept of \"energy starvation\" in heart failure (HF).\n\nMETHODS AND RESULTS: CMR myocardial perfusion was evaluated in 13 NIDCM patients and 15 control subjects with coronary risk fa...",
       "registry_labels": {
-        "enrollment_n": 40,
-        "study_phase": "PHASE2_3",
-        "is_randomized": true,
-        "masking_level": "TRIPLE_OR_QUADRUPLE_BLIND",
-        "arm_count": 2,
+        "enrollment_n": 55,
+        "study_phase": "PHASE4",
+        "is_randomized": false,
+        "masking_level": "OPEN_LABEL",
+        "arm_count": 3,
         "intervention_type": "DRUG"
       },
       "model_outputs": {
+        "claude-sonnet-4-6": {
+          "enrollment_n": {
+            "value": 28,
+            "confidence": 0.85
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.72
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.8
+          },
+          "intervention_type": {
+            "value": "OTHER",
+            "confidence": 0.65
+          }
+        },
+        "gemini-3.5-flash": {
+          "enrollment_n": {
+            "value": 28,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.85
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.1
+          }
+        },
+        "meta-llama/llama-3.3-70b-instruct": {
+          "enrollment_n": {
+            "value": 28,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.8
+          },
+          "intervention_type": {
+            "value": "PROCEDURE",
+            "confidence": 0.7
+          }
+        },
+        "openai/gpt-4.1-mini": {
+          "enrollment_n": {
+            "value": 13,
+            "confidence": 0.9
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.8
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.85
+          },
+          "intervention_type": {
+            "value": "OTHER",
+            "confidence": 0.9
+          }
+        },
+        "qwen/qwen-2.5-72b-instruct": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.2
+          }
+        },
         "regex-baseline-v1": {
           "enrollment_n": {
-            "value": 18,
-            "confidence": 0.85
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.2
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT02622113",
+      "pmid": "29110384",
+      "journal": "Diabetes Obes Metab",
+      "pub_year": 2018,
+      "article_title": "Long-term efficacy and safety of canagliflozin in combination with insulin in Japanese patients with type 2 diabetes mellitus.",
+      "abstract_excerpt": "AIM: The aim of this study was to assess the long-term efficacy and safety of canagliflozin as add-on therapy in Japanese patients with type 2 diabetes mellitus who had inadequate glycaemic control with insulin.\n\nMATERIALS AND METHODS: The study comprised a 16-week, double-blind period in which patients were randomized to either placebo (P; N = 70) or canagliflozin (100 mg, CAN; N = 76), followed by a 36-week open-label period in which all patients received canagliflozin. The...",
+      "registry_labels": {
+        "enrollment_n": 139,
+        "study_phase": "PHASE4",
+        "is_randomized": null,
+        "masking_level": "OPEN_LABEL",
+        "arm_count": 1,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "claude-sonnet-4-6": {
+          "enrollment_n": {
+            "value": 146,
+            "confidence": 0.93
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.92
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.99
+          }
+        },
+        "gemini-3.5-flash": {
+          "enrollment_n": {
+            "value": 146,
+            "confidence": 0.92
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "meta-llama/llama-3.3-70b-instruct": {
+          "enrollment_n": {
+            "value": 146,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "openai/gpt-4.1-mini": {
+          "enrollment_n": {
+            "value": 146,
+            "confidence": 0.98
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.98
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.98
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.98
+          }
+        },
+        "qwen/qwen-2.5-72b-instruct": {
+          "enrollment_n": {
+            "value": 146,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95
+          }
+        },
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25
           },
           "study_phase": {
             "value": null,
@@ -611,24 +3141,250 @@
       }
     },
     {
-      "nct_id": "NCT00760513",
-      "pmid": "25043514",
-      "journal": "Hepatology",
-      "pub_year": 2014,
-      "article_title": "Effects of purified eicosapentaenoic and docosahexaenoic acids in nonalcoholic fatty liver disease: results from the Welcome* study.",
-      "abstract_excerpt": "There is no licensed treatment for non-alcoholic fatty liver disease (NAFLD), a condition that increases risk of chronic liver disease, type 2 diabetes and cardiovascular disease. We tested whether 15-18 months treatment with docosahexaenoic acid (DHA) plus eicosapentaenoic acid (EPA) (Omacor/Lovaza) (4 g/day) decreased liver fat and improved two histologically-validated liver fibrosis biomarker scores (primary outcomes). Patients with NAFLD were randomised in a double blind ...",
+      "nct_id": "NCT02739542",
+      "pmid": "19073949",
+      "journal": "Neurology",
+      "pub_year": 2009,
+      "article_title": "Incidental MRI anomalies suggestive of multiple sclerosis: the radiologically isolated syndrome.",
+      "abstract_excerpt": "BACKGROUND: The discovery and broad application of MRI in medicine has led to an increased awareness in the number of patients with incidental white matter pathology in the CNS. Routinely encountered in clinical practice, the natural history or evolution of such individuals with respect to their risk of developing multiple sclerosis (MS) is unclear.\n\nOBJECTIVE: To investigate the natural history of patients who exhibit incidental imaging findings highly suggestive of MS patho...",
       "registry_labels": {
-        "enrollment_n": 103,
+        "enrollment_n": 87,
         "study_phase": "PHASE4",
         "is_randomized": true,
-        "masking_level": "SINGLE_BLIND",
+        "masking_level": "TRIPLE_OR_QUADRUPLE_BLIND",
         "arm_count": 2,
         "intervention_type": "DRUG"
       },
       "model_outputs": {
+        "claude-sonnet-4-6": {
+          "enrollment_n": {
+            "value": 44,
+            "confidence": 0.55
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.75
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": 1,
+            "confidence": 0.55
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.0
+          }
+        },
+        "gemini-3.5-flash": {
+          "enrollment_n": {
+            "value": 44,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.0
+          }
+        },
+        "meta-llama/llama-3.3-70b-instruct": {
+          "enrollment_n": {
+            "value": 44,
+            "confidence": 0.95
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.8
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.0
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.0
+          }
+        },
+        "openai/gpt-4.1-mini": {
+          "enrollment_n": {
+            "value": 44,
+            "confidence": 0.9
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.1
+          }
+        },
+        "qwen/qwen-2.5-72b-instruct": {
+          "enrollment_n": {
+            "value": 44,
+            "confidence": 0.92
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.95
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.2
+          }
+        },
         "regex-baseline-v1": {
           "enrollment_n": {
-            "value": 51,
+            "value": null,
+            "confidence": 0.25
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.2
+          }
+        }
+      }
+    },
+    {
+      "nct_id": "NCT03073525",
+      "pmid": "33753870",
+      "journal": "Cancer Gene Ther",
+      "pub_year": 2022,
+      "article_title": "Proof of principle study of sequential combination atezolizumab and Vigil in relapsed ovarian cancer.",
+      "abstract_excerpt": "Vigil\u00ae is a personalized vaccine that enhances tumor neoantigen expression. We investigated for the first time safety and efficacy of Vigil in combination with atezolizumab in relapsed ovarian cancer (OC) patients. This is a randomized, Phase 1 study of Vigil, an autologous tumor tissue transfected vaccine encoding for GMCSF and bi-shRNA-furin thereby creating enhanced immune activation and TGF\u03b2 expression control. Part 1 is a safety assessment of Vigil (1 \u00d7 10e7 cells/mL/21 ...",
+      "registry_labels": {
+        "enrollment_n": 25,
+        "study_phase": "PHASE2",
+        "is_randomized": true,
+        "masking_level": "OPEN_LABEL",
+        "arm_count": 4,
+        "intervention_type": "DRUG"
+      },
+      "model_outputs": {
+        "claude-sonnet-4-6": {
+          "enrollment_n": {
+            "value": 24,
+            "confidence": 0.97
+          },
+          "study_phase": {
+            "value": "PHASE2",
+            "confidence": 0.1
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.97
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.93
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.88
+          }
+        },
+        "gemini-3.5-flash": {
+          "enrollment_n": {
+            "value": 24,
+            "confidence": 0.98
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.85
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.95
+          }
+        },
+        "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": 11,
             "confidence": 0.72
           },
           "study_phase": {
@@ -648,96 +3404,8 @@
             "confidence": 0.2
           },
           "intervention_type": {
-            "value": "DRUG",
-            "confidence": 0.74
-          }
-        }
-      }
-    },
-    {
-      "nct_id": "NCT00768716",
-      "pmid": "28663312",
-      "journal": "J Pharmacol Exp Ther",
-      "pub_year": 2017,
-      "article_title": "Race, Gender, and Genetic Polymorphism Contribute to Variability in Acetaminophen Pharmacokinetics, Metabolism, and Protein-Adduct Concentrations in Healthy African-American and European-American Volunteers.",
-      "abstract_excerpt": "Over 30 years ago, black Africans from Kenya and Ghana were shown to metabolize acetaminophen faster by glucuronidation and slower by oxidation compared with white Scottish Europeans. The objectives of this study were to determine whether similar differences exist between African-Americans and European-Americans, and to identify genetic polymorphisms that could explain these potential differences. Acetaminophen plasma pharmacokinetics and partial urinary metabolite clearances...",
-      "registry_labels": {
-        "enrollment_n": 95,
-        "study_phase": "PHASE4",
-        "is_randomized": false,
-        "masking_level": "OPEN_LABEL",
-        "arm_count": 2,
-        "intervention_type": "DRUG"
-      },
-      "model_outputs": {
-        "regex-baseline-v1": {
-          "enrollment_n": {
-            "value": null,
-            "confidence": 0.25
-          },
-          "study_phase": {
-            "value": null,
-            "confidence": 0.2
-          },
-          "is_randomized": {
-            "value": null,
-            "confidence": 0.25
-          },
-          "masking_level": {
-            "value": null,
-            "confidence": 0.22
-          },
-          "arm_count": {
-            "value": null,
-            "confidence": 0.2
-          },
-          "intervention_type": {
-            "value": "DRUG",
-            "confidence": 0.74
-          }
-        }
-      }
-    },
-    {
-      "nct_id": "NCT00773292",
-      "pmid": "22720101",
-      "journal": "PLoS Negl Trop Dis",
-      "pub_year": 2012,
-      "article_title": "Ciclosporin A proof of concept study in patients with active, progressive HTLV-1 associated myelopathy/tropical spastic paraparesis.",
-      "abstract_excerpt": "INTRODUCTION: Patients with HTLV-1-associated myelopathy/tropical spastic paraparesis (HAM/TSP) become progressively impaired, with chronic pain, immobility and bladder, bowel and sexual dysfunction. Tested antiretroviral therapies have not been effective and most patients are offered a short course of corticosteroids or interferon-\u03b1, physiotherapy and symptomatic management. Pathogenesis studies implicate activated T-lymphocytes and cytokines in tissue damage. We therefore t...",
-      "registry_labels": {
-        "enrollment_n": 7,
-        "study_phase": "PHASE2_3",
-        "is_randomized": null,
-        "masking_level": "OPEN_LABEL",
-        "arm_count": 1,
-        "intervention_type": "DRUG"
-      },
-      "model_outputs": {
-        "regex-baseline-v1": {
-          "enrollment_n": {
-            "value": null,
-            "confidence": 0.25
-          },
-          "study_phase": {
-            "value": null,
-            "confidence": 0.2
-          },
-          "is_randomized": {
-            "value": true,
-            "confidence": 0.92
-          },
-          "masking_level": {
-            "value": null,
-            "confidence": 0.22
-          },
-          "arm_count": {
-            "value": null,
-            "confidence": 0.2
-          },
-          "intervention_type": {
-            "value": "DRUG",
-            "confidence": 0.74
+            "value": "BIOLOGICAL",
+            "confidence": 0.78
           }
         }
       }

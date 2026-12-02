@@ -55,13 +55,13 @@ MODEL_PRESETS: dict[str, ModelSpec] = {
     ),
     "gpt-4.1-mini": ModelSpec(
         alias="gpt-4.1-mini",
-        model_id="gpt-4.1-mini",
-        provider="openai",
+        model_id="openai/gpt-4.1-mini",
+        provider="openrouter",
         tier="frontier",
-        env_var="OPENAI_API_KEY",
+        env_var="OPENROUTER_API_KEY",
         input_usd_per_1m=0.40,
         output_usd_per_1m=1.60,
-        notes="OpenAI fast low-cost structured-output tier",
+        notes="OpenAI fast structured-output frontier tier routed via OpenRouter",
     ),
     "gemini-3.5-flash": ModelSpec(
         alias="gemini-3.5-flash",
