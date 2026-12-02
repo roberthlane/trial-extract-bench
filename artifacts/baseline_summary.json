@@ -137,8 +137,8 @@
       "human_review_rate": 1.0
     }
   ],
-  "latency_ms_p50": 0.327,
-  "latency_ms_p95": 0.557,
+  "latency_ms_p50": 0.309,
+  "latency_ms_p95": 0.546,
   "total_cost_usd": 0.0,
   "fields": {
     "enrollment_n": {

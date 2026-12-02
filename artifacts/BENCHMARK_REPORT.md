@@ -1,22 +1,23 @@
 # Benchmark Report — `trial-extract-bench`
 
-- **Raw Snapshot Trials:** `200` → **Quarantined Joins:** `18` → **Eligible Linked Trials:** `182` (`149` primary single-trial reports, `14` pooled multi-trial reports, `19` substudies/extensions)
-- **AI-Assisted Reference Audit Trials (Eligible):** `36` (Antigravity AI-Assisted Verbatim Reference Audit (codebook-v2; initial pass blind to model outputs, subsequent codebook revisions tracked in history))
+- **Raw Snapshot Trials:** `200` → **Quarantined Joins:** `18` → **Eligible Linked Trials:** `182` (`145` primary single-trial reports, `14` pooled multi-trial reports, `23` substudies/extensions)
+- **AI-Assisted Reference Audit Trials (Eligible):** `36` (Antigravity AI-Assisted Verbatim Reference Audit (codebook-v2; initial pass blind to model outputs, later revisions after model runs tracked in history))
 - **Models Evaluated:** `6`
-- **Cost Basis:** OpenRouter models (`prov.`) record provider-reported `usage.cost` (`$0.34` raw / `$0.31` eligible); Anthropic/Gemini (`est.`) use `MODEL_PRESETS` token rate-card estimates (`$3.28` raw / `$3.01` eligible); regex baseline is `$0.00` local Python.
-- **Latency Boundary:** Client-side HTTP round-trip time of the final timed successful attempt (excludes prior retry backoff and local disk I/O).
-- **Quote Check Scope:** Verbatim substring presence in abstract text only (does not verify semantic entailment).
+- **Cost Provenance (Row-Level `cost_source`):** Verified `provider_reported` `18` rows (`$0.01` raw / `$0.01` eligible); verified `rate_card_estimate` `12` rows (`$0.10` raw / `$0.10` eligible); legacy untagged API `970` rows (`$3.52` raw / `$3.22` eligible); combined `$3.63` raw / `$3.33` eligible; regex baseline `$0.00` local Python.
+- **Replacement Lineage vs. Output Quality (6 replaced trials):** Input lineage `36/36` rows matched on live `(nct_id, pmid, abstract_sha256)`; schema validity `35/36` (`1` schema-invalid); quote quality across `145` non-null fields on valid rows = `137` exact, `6` normalized-only, `2` ungrounded, `0` missing.
+- **Latency Boundary:** Elapsed client-side time for the final successful provider call, including response decoding and excluding prior retry backoff and disk writes.
+- **Quote & Masking Scope:** Prompt requests quotes while Pydantic permits `quote: null` on non-null answers (audited separately for verbatim abstract text presence, not semantic entailment). Masking column reports agreement after coarsening `DOUBLE_BLIND` and `TRIPLE_OR_QUADRUPLE_BLIND` into `DOUBLE_PLUS_BLIND`.
 
 ## Eligible Silver Leaderboard (N = 182 Trials)
 
-| Model | Tier | Schema Valid | Coverage | Silver Exact (Cluster 95% CI) | Primary-Only Exact | Clinical Masking | Quote Substring Match | ECE | p50 RTT | Cost / 1k (Basis) |
+| Model | Tier | Schema Valid | Coverage | Silver Exact (Cluster 95% CI) | Primary-Only Exact | Masking (Coarsened) | Quote Substring Match | ECE | p50 Call Time | Cost / 1k (Basis) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `claude-sonnet-4-6` | frontier | 100.0% | 85.6% | **67.0%** (63.6%–69.9%) | 71.6% | 91.5% | 91.9% | 0.165 | 3997.3 ms | $15.51 (est.) |
-| `openai/gpt-4.1-mini` | frontier | 98.9% | 81.0% | **63.7%** (60.2%–67.0%) | 68.6% | 91.4% | 86.4% | 0.184 | 4047.9 ms | $0.82 (prov.) |
-| `gemini-3.5-flash` | frontier | 100.0% | 80.2% | **63.1%** (59.6%–66.4%) | 68.1% | 93.7% | 95.2% | 0.170 | 6552.7 ms | $1.04 (est.) |
-| `meta-llama/llama-3.3-70b-instruct` | open_weight | 96.2% | 78.3% | **61.7%** (57.8%–65.3%) | 66.9% | 91.7% | 89.9% | 0.176 | 2914.7 ms | $0.39 (prov.) |
-| `qwen/qwen-2.5-72b-instruct` | open_weight | 95.6% | 76.6% | **61.1%** (57.2%–64.8%) | 65.6% | 93.8% | 92.9% | 0.148 | 48329.9 ms | $0.52 (prov.) |
-| `regex-baseline-v1` | baseline | 100.0% | 50.3% | **38.4%** (35.3%–41.4%) | 40.3% | 93.3% | 100.0% | 0.108 | 0.3 ms | $0.00 (local) |
+| `claude-sonnet-4-6` | frontier | 100.0% | 85.6% | **67.0%** (63.6%–69.9%) | 71.4% | 91.5% | 91.9% | 0.165 | 3997.3 ms | $15.51 (est.+legacy) |
+| `openai/gpt-4.1-mini` | frontier | 98.9% | 81.0% | **63.7%** (60.2%–67.0%) | 68.7% | 91.4% | 86.4% | 0.184 | 4047.9 ms | $0.82 (prov.+legacy) |
+| `gemini-3.5-flash` | frontier | 100.0% | 80.2% | **63.1%** (59.6%–66.4%) | 68.0% | 93.7% | 95.2% | 0.170 | 6552.7 ms | $1.04 (est.+legacy) |
+| `meta-llama/llama-3.3-70b-instruct` | open_weight | 96.2% | 78.3% | **61.7%** (57.8%–65.3%) | 66.8% | 91.7% | 89.9% | 0.176 | 2914.7 ms | $0.39 (prov.+legacy) |
+| `qwen/qwen-2.5-72b-instruct` | open_weight | 95.6% | 76.6% | **61.1%** (57.2%–64.8%) | 65.5% | 93.8% | 92.9% | 0.148 | 48329.9 ms | $0.52 (prov.+legacy) |
+| `regex-baseline-v1` | baseline | 100.0% | 50.3% | **38.4%** (35.3%–41.4%) | 40.5% | 93.3% | 100.0% | 0.108 | 0.3 ms | $0.00 (local) |
 
 ## 36-Trial AI-Assisted Reference Audit (`codebook-v2`)
 

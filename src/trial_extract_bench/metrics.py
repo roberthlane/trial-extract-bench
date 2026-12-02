@@ -8,18 +8,39 @@ from collections import Counter
 from typing import Any
 
 from .grounding import verify_quote
+from .prompts import compute_input_sha256
 from .schema import (
     EXTRACTION_FIELDS,
     GoldAuditRecord,
     ModelPredictionRecord,
+    TrialLinkageRecord,
     TrialRecord,
     collapse_masking_clinical,
+    compute_abstract_sha256,
+    compute_title_sha256,
 )
 
 DEFAULT_THRESHOLDS: tuple[float, ...] = (0.0, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95)
 BOOTSTRAP_RESAMPLES = 2000
 PERMUTATION_RESAMPLES = 20000
 STAT_SEED = 20261202
+
+# Explicit boundary for legacy pre-input-v1 pinned snapshot predictions (no backfilled digests).
+LEGACY_SNAPSHOT_CUTOFF_UTC = "2026-12-02T22:20:00Z"
+LEGACY_SNAPSHOT_PROMPT_VERSIONS: frozenset[str] = frozenset({"extract-v1", "rules-v1"})
+
+
+def build_legacy_snapshot_digests(
+    adjudications: list[TrialLinkageRecord] | dict[str, TrialLinkageRecord],
+) -> dict[tuple[str, str], tuple[str, str]]:
+    """Build ``(nct_id, pmid) -> (abstract_sha256, article_title_sha256)`` bindings for the
+    verified legacy pre-``input-v1`` snapshot."""
+    items = adjudications.values() if isinstance(adjudications, dict) else adjudications
+    bindings: dict[tuple[str, str], tuple[str, str]] = {}
+    for adj in items:
+        if adj.abstract_sha256 and adj.article_title_sha256:
+            bindings[(adj.nct_id, adj.pmid)] = (adj.abstract_sha256, adj.article_title_sha256)
+    return bindings
 
 
 def wilson_ci(successes: int, total: int, z: float = 1.959963984540054) -> tuple[float, float]:
@@ -100,12 +121,54 @@ def prediction_matches_trial(
     trial: TrialRecord,
     *,
     require_digest: bool = False,
+    legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
+    expected_prompt_version: str | None = None,
 ) -> bool:
-    """Verify prediction lineage against the trial's ``(nct_id, pmid)`` and abstract SHA-256 digest."""
+    """Verify prediction lineage against live input bytes and versioned prompt fingerprint.
+
+    - Always recomputes ``abstract_sha256`` from ``trial.abstract_text`` and rejects any
+      ``TrialRecord`` whose stored digest disagrees with its live bytes.
+    - When ``pred.input_sha256`` is present, verifies the full ``input-v1`` fingerprint
+      (live title + live abstract + serialized prompt + prompt version).
+    - When ``pred.input_sha256`` is missing, fails closed by default. Legacy pre-``input-v1``
+      predictions are accepted ONLY when ``legacy_snapshot_digests`` is explicitly supplied,
+      the trial's live abstract and title hashes match that verified snapshot,
+      ``pred.prompt_version`` is in ``LEGACY_SNAPSHOT_PROMPT_VERSIONS``, and
+      ``pred.timestamp_utc <= LEGACY_SNAPSHOT_CUTOFF_UTC`` (with ``pred.abstract_sha256`` still
+      mandatory whenever ``require_digest=True``).
+    """
+    actual_abs_sha = compute_abstract_sha256(trial.abstract_text)
+    if trial.abstract_sha256 != actual_abs_sha:
+        return False
     if pred.nct_id != trial.nct_id or pred.pmid != trial.pmid:
         return False
+    if expected_prompt_version is not None and pred.prompt_version != expected_prompt_version:
+        return False
+    if pred.input_sha256 is not None:
+        if pred.input_sha256 != compute_input_sha256(trial, pred.prompt_version):
+            return False
+        if pred.abstract_sha256 is not None and pred.abstract_sha256 != actual_abs_sha:
+            return False
+        if require_digest and pred.abstract_sha256 is None:
+            return False
+        return True
+
+    # Legacy pre-input-v1 compatibility: explicit, snapshot-bound, and timestamp-bounded.
+    if legacy_snapshot_digests is None:
+        return False
+    snap = legacy_snapshot_digests.get((trial.nct_id, trial.pmid))
+    if snap is None:
+        return False
+    snap_abs_sha, snap_title_sha = snap
+    actual_title_sha = compute_title_sha256(trial.article_title)
+    if actual_abs_sha != snap_abs_sha or actual_title_sha != snap_title_sha:
+        return False
+    if pred.prompt_version not in LEGACY_SNAPSHOT_PROMPT_VERSIONS:
+        return False
+    if pred.timestamp_utc > LEGACY_SNAPSHOT_CUTOFF_UTC:
+        return False
     if pred.abstract_sha256 is not None:
-        return pred.abstract_sha256 == trial.abstract_sha256
+        return pred.abstract_sha256 == actual_abs_sha
     return not require_digest
 
 
@@ -357,6 +420,7 @@ def evaluate_against_silver(
     predictions: list[ModelPredictionRecord],
     *,
     require_digest_ncts: set[str] | None = None,
+    legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Evaluate one model's pinned predictions against eligible ClinicalTrials.gov silver labels."""
     if not predictions:
@@ -368,7 +432,10 @@ def evaluate_against_silver(
     for trial in trials:
         cand = by_key.get((trial.nct_id, trial.pmid))
         if cand is not None and prediction_matches_trial(
-            cand, trial, require_digest=(trial.nct_id in req_digests)
+            cand,
+            trial,
+            require_digest=(trial.nct_id in req_digests),
+            legacy_snapshot_digests=legacy_snapshot_digests,
         ):
             matched_by_nct[trial.nct_id] = cand
 
@@ -581,6 +648,7 @@ def evaluate_against_gold(
     *,
     thresholds: tuple[float, ...] = DEFAULT_THRESHOLDS,
     require_digest_ncts: set[str] | None = None,
+    legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Evaluate predictions on the codebook-governed reference audit with paired silver delta & τ curve."""
     req_digests = require_digest_ncts or set()
@@ -622,9 +690,22 @@ def evaluate_against_gold(
             raise ValueError(
                 f"Gold audit PMID mismatch for {audit.nct_id}: audit={audit.pmid} != trial={trial.pmid}"
             )
-        if audit.abstract_sha256 is not None and audit.abstract_sha256 != trial.abstract_sha256:
+        actual_abs_sha = compute_abstract_sha256(trial.abstract_text)
+        actual_title_sha = compute_title_sha256(trial.article_title)
+        if trial.abstract_sha256 != actual_abs_sha:
+            raise ValueError(
+                f"TrialRecord {trial.nct_id} abstract_sha256 disagrees with live abstract bytes"
+            )
+        if audit.abstract_sha256 is not None and audit.abstract_sha256 != actual_abs_sha:
             raise ValueError(
                 f"Gold audit abstract_sha256 mismatch for {audit.nct_id} / PMID {audit.pmid}"
+            )
+        if (
+            audit.article_title_sha256 is not None
+            and audit.article_title_sha256 != actual_title_sha
+        ):
+            raise ValueError(
+                f"Gold audit article_title_sha256 mismatch for {audit.nct_id} / PMID {audit.pmid}"
             )
         used_audits += 1
         cand_pred = pred_by_key.get((trial.nct_id, trial.pmid))
@@ -632,7 +713,10 @@ def evaluate_against_gold(
             cand_pred
             if cand_pred is not None
             and prediction_matches_trial(
-                cand_pred, trial, require_digest=(trial.nct_id in req_digests)
+                cand_pred,
+                trial,
+                require_digest=(trial.nct_id in req_digests),
+                legacy_snapshot_digests=legacy_snapshot_digests,
             )
             else None
         )

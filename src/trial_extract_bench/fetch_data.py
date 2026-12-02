@@ -125,16 +125,25 @@ def parse_ctgov_candidate(study: dict[str, Any]) -> dict[str, Any] | None:
     primary_int_type = map_intervention_type(raw_int_types)
 
     refs = (ps.get("referencesModule") or {}).get("references") or []
-    result_pmids = [
-        str(ref["pmid"]).strip()
-        for ref in refs
-        if ref.get("type") == "RESULT" and ref.get("pmid") and str(ref["pmid"]).strip().isdigit()
-    ]
-    # Prefer trials with 1-2 result publications so candidate evaluation stays tractable.
+    result_pmids = list(
+        dict.fromkeys(
+            str(ref["pmid"]).strip()
+            for ref in refs
+            if ref.get("type") == "RESULT"
+            and ref.get("pmid")
+            and str(ref["pmid"]).strip().isdigit()
+        )
+    )
+    # Explicit intake cap: retain completed trials with 1-2 unique RESULT PMIDs so multi-PMID
+    # screening stays tractable and focused on trials with clear primary result publications.
     if not result_pmids or len(result_pmids) > 2:
         return None
 
     conditions = list((ps.get("conditionsModule") or {}).get("conditions") or [])[:5]
+    intervention_names = [
+        str(item.get("name", "")).strip() for item in interventions if item.get("name")
+    ][:5]
+    brief_title = str((ps.get("identificationModule") or {}).get("briefTitle") or "").strip()
     start_date_str = str(
         ((ps.get("statusModule") or {}).get("startDateStruct") or {}).get("date") or ""
     )
@@ -145,6 +154,8 @@ def parse_ctgov_candidate(study: dict[str, Any]) -> dict[str, Any] | None:
         "pmid": result_pmids[0],
         "result_pmids": result_pmids,
         "ctgov_start_year": start_year,
+        "ctgov_title": brief_title,
+        "interventions": intervention_names,
         "conditions": conditions,
         "registry_labels": RegistryLabels(
             enrollment_n=enroll_count,
@@ -163,10 +174,14 @@ def parse_ctgov_candidate(study: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def fetch_ctgov_candidates(max_candidates: int = 450, page_size: int = 100) -> list[dict[str, Any]]:
-    """Fetch eligible completed Phase 2-4 trials with linked RESULT PMIDs from ClinicalTrials.gov."""
+    """Fetch eligible completed Phase 2-4 trials with 1-2 linked RESULT PMIDs from ClinicalTrials.gov.
+
+    Deduplicates intake strictly by ``nct_id`` (never by first-listed PMID) so a trial whose first
+    RESULT PMID collides with an earlier trial still enters candidate evaluation with all of its
+    alternate RESULT PMIDs intact.
+    """
     candidates: list[dict[str, Any]] = []
     seen_nct: set[str] = set()
-    seen_pmid: set[str] = set()
     next_token: str | None = None
 
     while len(candidates) < max_candidates:
@@ -190,10 +205,9 @@ def fetch_ctgov_candidates(max_candidates: int = 450, page_size: int = 100) -> l
             parsed = parse_ctgov_candidate(study)
             if not parsed:
                 continue
-            if parsed["nct_id"] in seen_nct or parsed["pmid"] in seen_pmid:
+            if parsed["nct_id"] in seen_nct:
                 continue
             seen_nct.add(parsed["nct_id"])
-            seen_pmid.add(parsed["pmid"])
             candidates.append(parsed)
             if len(candidates) >= max_candidates:
                 break
@@ -340,13 +354,17 @@ _LINKAGE_RANK: dict[str, int] = {
 }
 
 
-def select_best_result_pmid(
+def rank_eligible_result_pmids(
     cand: dict[str, Any],
     pubmed: dict[str, dict[str, Any]],
-) -> tuple[str, dict[str, Any]] | None:
-    """Evaluate all available RESULT PMIDs for a candidate trial and select the strongest eligible join."""
-    best: tuple[int, str, dict[str, Any]] | None = None
+) -> list[tuple[int, str, dict[str, Any]]]:
+    """Evaluate every available RESULT PMID for a candidate trial and return eligible joins ranked best-first."""
+    ranked: list[tuple[int, str, dict[str, Any]]] = []
+    seen: set[str] = set()
     for pmid in cand.get("result_pmids") or [cand["pmid"]]:
+        if pmid in seen:
+            continue
+        seen.add(pmid)
         art = pubmed.get(pmid)
         if not art:
             continue
@@ -359,15 +377,61 @@ def select_best_result_pmid(
             pubmed_publication_types=art.get("pubmed_publication_types"),
             ctgov_start_year=cand.get("ctgov_start_year"),
             pub_year=art["pub_year"],
+            ctgov_conditions=cand.get("conditions"),
+            ctgov_interventions=cand.get("interventions"),
+            ctgov_title=cand.get("ctgov_title"),
         )
         if not is_eligible:
             continue
-        rank = _LINKAGE_RANK.get(status, 0)
-        if best is None or rank > best[0]:
-            best = (rank, pmid, art)
-    if best is None:
-        return None
-    return best[1], best[2]
+        ranked.append((_LINKAGE_RANK.get(status, 0), pmid, art))
+
+    ranked.sort(key=lambda item: (-item[0], int(item[1]) if item[1].isdigit() else 0, item[1]))
+    return ranked
+
+
+def select_best_result_pmid(
+    cand: dict[str, Any],
+    pubmed: dict[str, dict[str, Any]],
+    *,
+    excluded_pmids: set[str] | None = None,
+) -> tuple[str, dict[str, Any]] | None:
+    """Return the highest-ranked unused eligible RESULT PMID for one candidate trial."""
+    blocked = excluded_pmids or set()
+    for _, pmid, art in rank_eligible_result_pmids(cand, pubmed):
+        if pmid not in blocked:
+            return pmid, art
+    return None
+
+
+def assign_unique_result_pmids(
+    candidates: list[dict[str, Any]],
+    pubmed: dict[str, dict[str, Any]],
+) -> list[tuple[dict[str, Any], str, dict[str, Any]]]:
+    """Deterministically assign unique eligible RESULT PMIDs across candidates, resolving collisions via alternates.
+
+    Processes candidates with fewer eligible PMID options first (then highest top linkage rank,
+    then ``nct_id``) so a trial with only one eligible PMID is never crowded out by a trial that
+    has an eligible alternate.
+    """
+    scored: list[tuple[dict[str, Any], list[tuple[int, str, dict[str, Any]]]]] = []
+    for cand in candidates:
+        ranked = rank_eligible_result_pmids(cand, pubmed)
+        if ranked:
+            scored.append((cand, ranked))
+
+    scored.sort(key=lambda item: (len(item[1]), -item[1][0][0], item[0]["nct_id"]))
+
+    assigned: list[tuple[dict[str, Any], str, dict[str, Any]]] = []
+    used_pmids: set[str] = set()
+    for cand, ranked in scored:
+        for _, pmid, art in ranked:
+            if pmid not in used_pmids:
+                used_pmids.add(pmid)
+                assigned.append((cand, pmid, art))
+                break
+
+    assigned.sort(key=lambda item: item[0]["nct_id"])
+    return assigned
 
 
 def build_pinned_dataset(
@@ -385,15 +449,7 @@ def build_pinned_dataset(
     pubmed = fetch_pubmed_articles(all_pmids)
 
     joined: list[TrialRecord] = []
-    used_pmids: set[str] = set()
-    for cand in candidates:
-        chosen = select_best_result_pmid(cand, pubmed)
-        if not chosen:
-            continue
-        chosen_pmid, art = chosen
-        if chosen_pmid in used_pmids:
-            continue
-        used_pmids.add(chosen_pmid)
+    for cand, chosen_pmid, art in assign_unique_result_pmids(candidates, pubmed):
         joined.append(
             TrialRecord(
                 nct_id=cand["nct_id"],

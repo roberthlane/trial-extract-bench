@@ -2,9 +2,21 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Generic, Literal, TypeVar, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+def compute_abstract_sha256(abstract_text: str) -> str:
+    """Compute SHA-256 hex digest from the actual UTF-8 bytes of ``abstract_text``."""
+    return hashlib.sha256(abstract_text.encode("utf-8")).hexdigest()
+
+
+def compute_title_sha256(article_title: str) -> str:
+    """Compute SHA-256 hex digest from the actual UTF-8 bytes of ``article_title``."""
+    return hashlib.sha256(article_title.encode("utf-8")).hexdigest()
+
 
 StudyPhase = Literal["PHASE2", "PHASE3", "PHASE4", "PHASE2_3"]
 MaskingLevel = Literal[
@@ -180,15 +192,28 @@ class TrialRecord(BaseModel):
     registry_labels: RegistryLabels
     fetched_at_utc: str
 
+    def actual_abstract_sha256(self) -> str:
+        """Recompute SHA-256 from live ``abstract_text`` bytes."""
+        return compute_abstract_sha256(self.abstract_text)
+
+    def actual_title_sha256(self) -> str:
+        """Recompute SHA-256 from live ``article_title`` bytes."""
+        return compute_title_sha256(self.article_title)
+
+    def has_valid_abstract_digest(self) -> bool:
+        """Return True iff stored ``abstract_sha256`` matches live ``abstract_text`` bytes."""
+        return self.abstract_sha256 == self.actual_abstract_sha256()
+
 
 class TrialLinkageRecord(BaseModel):
-    """Explicit adjudication record binding a trial-article join to an exact abstract digest."""
+    """Explicit adjudication record binding a trial-article join to live title & abstract digests."""
 
     model_config = ConfigDict(extra="forbid")
 
     nct_id: str = Field(pattern=r"^NCT\d{8}$")
     pmid: str = Field(pattern=r"^\d+$")
     abstract_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    article_title_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     ctgov_start_year: int | None = None
     pub_year: int | None = None
     pubmed_databank_ncts: list[str] = Field(default_factory=list)
@@ -227,6 +252,7 @@ class ModelPredictionRecord(BaseModel):
     nct_id: str = Field(pattern=r"^NCT\d{8}$")
     pmid: str = Field(pattern=r"^\d+$")
     abstract_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    input_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     model_id: str
     provider: str
     prompt_version: str
@@ -306,6 +332,7 @@ class GoldAuditRecord(BaseModel):
     nct_id: str = Field(pattern=r"^NCT\d{8}$")
     pmid: str = Field(pattern=r"^\d+$")
     abstract_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    article_title_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     auditor: str = Field(min_length=2)
     audit_kind: AuditKind = "ai_assisted_reference"
     codebook_version: str = "codebook-v2"

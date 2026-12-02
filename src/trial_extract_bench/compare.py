@@ -17,6 +17,8 @@ from .linkage import (
     load_linkage_adjudications,
 )
 from .metrics import (
+    LEGACY_SNAPSHOT_CUTOFF_UTC,
+    build_legacy_snapshot_digests,
     evaluate_against_gold,
     evaluate_against_silver,
     field_matches,
@@ -53,6 +55,7 @@ def compute_slot_dispositions_and_quote_flags(
     predictions: list[ModelPredictionRecord],
     *,
     require_digest_ncts: set[str] | None = None,
+    legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
 ) -> tuple[dict[str, int], dict[str, int]]:
     """Return (mutually_exclusive_slot_dispositions, orthogonal_quote_audit_flags).
 
@@ -88,7 +91,12 @@ def compute_slot_dispositions_and_quote_flags(
         pred_rec = (
             cand
             if cand is not None
-            and prediction_matches_trial(cand, trial, require_digest=(trial.nct_id in req_digests))
+            and prediction_matches_trial(
+                cand,
+                trial,
+                require_digest=(trial.nct_id in req_digests),
+                legacy_snapshot_digests=legacy_snapshot_digests,
+            )
             else None
         )
         for fname in EXTRACTION_FIELDS:
@@ -149,6 +157,7 @@ def compute_pairwise_comparisons(
     preds_by_model: dict[str, list[ModelPredictionRecord]],
     *,
     require_digest_ncts: set[str] | None = None,
+    legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Run trial-clustered paired permutation tests + Holm-Bonferroni correction across all pairs.
 
@@ -173,13 +182,23 @@ def compute_pairwise_comparisons(
             pa = (
                 cand_a
                 if cand_a is not None
-                and prediction_matches_trial(cand_a, trial, require_digest=req)
+                and prediction_matches_trial(
+                    cand_a,
+                    trial,
+                    require_digest=req,
+                    legacy_snapshot_digests=legacy_snapshot_digests,
+                )
                 else None
             )
             pb = (
                 cand_b
                 if cand_b is not None
-                and prediction_matches_trial(cand_b, trial, require_digest=req)
+                and prediction_matches_trial(
+                    cand_b,
+                    trial,
+                    require_digest=req,
+                    legacy_snapshot_digests=legacy_snapshot_digests,
+                )
                 else None
             )
             if pa is None or pb is None:
@@ -259,6 +278,7 @@ def sample_inspectable_cases(
     max_cases: int = 12,
     *,
     require_digest_ncts: set[str] | None = None,
+    legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Select eligible real NCTId/PMID examples highlighting interesting model disagreements or drift."""
     req_digests = require_digest_ncts or set()
@@ -274,7 +294,12 @@ def sample_inspectable_cases(
                 rec = (
                     cand
                     if cand is not None
-                    and prediction_matches_trial(cand, trial, require_digest=req)
+                    and prediction_matches_trial(
+                        cand,
+                        trial,
+                        require_digest=req,
+                        legacy_snapshot_digests=legacy_snapshot_digests,
+                    )
                     else None
                 )
                 if rec and rec.schema_valid and rec.extraction:
@@ -296,7 +321,13 @@ def sample_inspectable_cases(
             cand = maps[mid].get((trial.nct_id, trial.pmid))
             rec = (
                 cand
-                if cand is not None and prediction_matches_trial(cand, trial, require_digest=req)
+                if cand is not None
+                and prediction_matches_trial(
+                    cand,
+                    trial,
+                    require_digest=req,
+                    legacy_snapshot_digests=legacy_snapshot_digests,
+                )
                 else None
             )
             if rec is None:
@@ -353,12 +384,163 @@ def _format_p_display(p_val: float) -> str:
     return f"{p_val:.4f}"
 
 
-def _infer_cost_basis(provider: str, tier: str) -> str:
-    if tier == "baseline" or provider == "deterministic-python":
-        return "zero_cost_local_python"
-    if provider == "openrouter":
-        return "provider_reported_openrouter_usage"
-    return "rate_card_estimate_from_tokens"
+def _summarize_row_costs(preds: list[ModelPredictionRecord], tier: str) -> dict[str, Any]:
+    """Aggregate spend strictly by recorded row-level ``cost_source``.
+
+    Prevents OpenRouter rate-card fallback rows or legacy untagged API rows from ever being
+    misattributed as verified provider-reported usage.
+    """
+    prov_usd = 0.0
+    prov_n = 0
+    est_usd = 0.0
+    est_n = 0
+    local_n = 0
+    legacy_usd = 0.0
+    legacy_n = 0
+    legacy_or_usd = 0.0
+    legacy_direct_usd = 0.0
+
+    for p in preds:
+        amt = p.cost_usd or 0.0
+        if p.cost_source == "provider_reported":
+            prov_usd += amt
+            prov_n += 1
+        elif p.cost_source == "rate_card_estimate":
+            est_usd += amt
+            est_n += 1
+        elif p.cost_source == "zero_cost_local" or (
+            tier == "baseline" or p.provider == "deterministic-python"
+        ):
+            local_n += 1
+        else:
+            legacy_usd += amt
+            legacy_n += 1
+            if p.provider == "openrouter":
+                legacy_or_usd += amt
+            else:
+                legacy_direct_usd += amt
+
+    non_zero_buckets = [
+        name
+        for name, cnt in (
+            ("provider_reported", prov_n),
+            ("rate_card_estimate", est_n),
+            ("legacy_untagged", legacy_n),
+            ("zero_cost_local", local_n),
+        )
+        if cnt > 0
+    ]
+    if non_zero_buckets == ["zero_cost_local"]:
+        cost_basis = "zero_cost_local_python"
+    elif non_zero_buckets == ["provider_reported"]:
+        cost_basis = "provider_reported_openrouter_usage"
+    elif non_zero_buckets == ["rate_card_estimate"]:
+        cost_basis = "rate_card_estimate_from_tokens"
+    elif set(non_zero_buckets) == {"provider_reported", "legacy_untagged"}:
+        cost_basis = "mixed_provider_reported_and_legacy_untagged"
+    elif set(non_zero_buckets) == {"rate_card_estimate", "legacy_untagged"}:
+        cost_basis = "mixed_rate_card_and_legacy_untagged"
+    elif set(non_zero_buckets) == {"provider_reported", "rate_card_estimate"}:
+        cost_basis = "mixed_provider_reported_and_rate_card"
+    elif non_zero_buckets == ["legacy_untagged"]:
+        cost_basis = "legacy_untagged_api"
+    else:
+        cost_basis = "mixed_cost_sources"
+
+    return {
+        "cost_basis": cost_basis,
+        "provider_reported_usd": round(prov_usd, 6),
+        "provider_reported_rows": prov_n,
+        "rate_card_estimated_usd": round(est_usd, 6),
+        "rate_card_estimated_rows": est_n,
+        "legacy_untagged_usd": round(legacy_usd, 6),
+        "legacy_untagged_rows": legacy_n,
+        "legacy_untagged_openrouter_usd": round(legacy_or_usd, 6),
+        "legacy_untagged_direct_usd": round(legacy_direct_usd, 6),
+        "zero_cost_local_rows": local_n,
+        "total_usd": round(prov_usd + est_usd + legacy_usd, 6),
+    }
+
+
+def _summarize_replacement_quality(
+    trials_by_nct: dict[str, TrialRecord],
+    replaced_ncts: set[str],
+    all_preds_by_model: dict[str, list[ModelPredictionRecord]],
+    *,
+    legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Report input lineage, schema validity, and quote quality separately across replaced trials."""
+    if not replaced_ncts:
+        return {
+            "replaced_trials_n": 0,
+            "replaced_ncts": [],
+            "expected_prediction_rows_n": 0,
+            "input_lineage_verified_rows_n": 0,
+            "schema_valid_rows_n": 0,
+            "schema_invalid_rows_n": 0,
+            "schema_invalid_details": [],
+            "non_null_fields_on_valid_rows_n": 0,
+            "quote_exact_n": 0,
+            "quote_normalized_only_n": 0,
+            "quote_ungrounded_n": 0,
+            "quote_missing_n": 0,
+        }
+
+    ordered_ncts = sorted(replaced_ncts)
+    lineage_verified = 0
+    schema_valid = 0
+    schema_invalid = 0
+    invalid_details: list[dict[str, str]] = []
+    q_counts: Counter[str] = Counter()
+
+    for mid in sorted(all_preds_by_model.keys()):
+        by_nct = {p.nct_id: p for p in all_preds_by_model[mid]}
+        for nct in ordered_ncts:
+            trial = trials_by_nct.get(nct)
+            pred = by_nct.get(nct)
+            if trial is None or pred is None:
+                continue
+            if not prediction_matches_trial(
+                pred,
+                trial,
+                require_digest=True,
+                legacy_snapshot_digests=legacy_snapshot_digests,
+            ):
+                continue
+            lineage_verified += 1
+            if not pred.schema_valid or pred.extraction is None:
+                schema_invalid += 1
+                invalid_details.append(
+                    {
+                        "model_id": mid,
+                        "nct_id": nct,
+                        "pmid": trial.pmid,
+                        "schema_error": (pred.schema_error or "schema_invalid").splitlines()[0],
+                    }
+                )
+                continue
+            schema_valid += 1
+            for fname in EXTRACTION_FIELDS:
+                ef = pred.extraction.get_field(fname)
+                if ef.value is None:
+                    continue
+                res = verify_quote(trial.abstract_text, ef.value, ef.quote)
+                q_counts[res.status] += 1
+
+    return {
+        "replaced_trials_n": len(ordered_ncts),
+        "replaced_ncts": ordered_ncts,
+        "expected_prediction_rows_n": len(ordered_ncts) * len(all_preds_by_model),
+        "input_lineage_verified_rows_n": lineage_verified,
+        "schema_valid_rows_n": schema_valid,
+        "schema_invalid_rows_n": schema_invalid,
+        "schema_invalid_details": invalid_details,
+        "non_null_fields_on_valid_rows_n": sum(q_counts.values()),
+        "quote_exact_n": q_counts.get("exact", 0),
+        "quote_normalized_only_n": q_counts.get("normalized", 0),
+        "quote_ungrounded_n": q_counts.get("ungrounded", 0),
+        "quote_missing_n": q_counts.get("missing", 0),
+    }
 
 
 def build_benchmark_report(
@@ -384,6 +566,7 @@ def build_benchmark_report(
     require_digest_ncts = {
         nct for nct, adj in valid_adjs.items() if adj.replaced_from_pmid is not None
     }
+    legacy_snapshot_digests = build_legacy_snapshot_digests(valid_adjs)
 
     article_class_counts = Counter(
         valid_adjs[t.nct_id].article_class for t in eligible_trials if t.nct_id in valid_adjs
@@ -423,7 +606,10 @@ def build_benchmark_report(
         raise RuntimeError(f"No *_predictions.jsonl files found in {artifacts_dir}")
 
     preds_by_model: dict[str, list[ModelPredictionRecord]] = {}
+    all_preds_by_model: dict[str, list[ModelPredictionRecord]] = {}
     model_reports: list[dict[str, Any]] = []
+    raw_cost_breakdowns: list[dict[str, Any]] = []
+    elig_cost_breakdowns: list[dict[str, Any]] = []
 
     for pf in pred_files:
         all_preds: list[ModelPredictionRecord] = load_jsonl_models(pf, ModelPredictionRecord)
@@ -431,6 +617,7 @@ def build_benchmark_report(
             continue
         mid = all_preds[0].model_id
         provider = all_preds[0].provider
+        all_preds_by_model[mid] = all_preds
         eligible_preds = [
             p
             for p in all_preds
@@ -439,24 +626,38 @@ def build_benchmark_report(
                 p,
                 eligible_trial_by_nct[p.nct_id],
                 require_digest=(p.nct_id in require_digest_ncts),
+                legacy_snapshot_digests=legacy_snapshot_digests,
             )
         ]
         preds_by_model[mid] = eligible_preds
 
         silver_eval = evaluate_against_silver(
-            eligible_trials, eligible_preds, require_digest_ncts=require_digest_ncts
+            eligible_trials,
+            eligible_preds,
+            require_digest_ncts=require_digest_ncts,
+            legacy_snapshot_digests=legacy_snapshot_digests,
         )
-        silver_eval["tier"] = infer_tier(mid, provider)
+        tier = infer_tier(mid, provider)
+        silver_eval["tier"] = tier
         silver_eval["prediction_file"] = pf.name
         silver_eval["n_predicted_trials_raw"] = len({(p.nct_id, p.pmid) for p in all_preds})
         silver_eval["n_predicted_trials"] = len({(p.nct_id, p.pmid) for p in eligible_preds})
-        silver_eval["cost_basis"] = _infer_cost_basis(provider, silver_eval["tier"])
-        silver_eval["total_cost_raw_200_usd"] = round(sum(p.cost_usd or 0.0 for p in all_preds), 6)
+        raw_costs = _summarize_row_costs(all_preds, tier)
+        elig_costs = _summarize_row_costs(eligible_preds, tier)
+        raw_cost_breakdowns.append(raw_costs)
+        elig_cost_breakdowns.append(elig_costs)
+        silver_eval["cost_basis"] = elig_costs["cost_basis"]
+        silver_eval["cost_source_breakdown_raw"] = raw_costs
+        silver_eval["cost_source_breakdown_eligible"] = elig_costs
+        silver_eval["total_cost_raw_200_usd"] = raw_costs["total_usd"]
         silver_eval["cost_per_1k_trials_usd"] = round(
             (silver_eval["total_cost_usd"] / max(1, len(eligible_preds))) * 1000.0, 4
         )
         dispositions, quote_flags = compute_slot_dispositions_and_quote_flags(
-            eligible_trials, eligible_preds, require_digest_ncts=require_digest_ncts
+            eligible_trials,
+            eligible_preds,
+            require_digest_ncts=require_digest_ncts,
+            legacy_snapshot_digests=legacy_snapshot_digests,
         )
         silver_eval["slot_dispositions"] = dispositions
         silver_eval["quote_audit_flags"] = quote_flags
@@ -473,7 +674,10 @@ def build_benchmark_report(
             if not cls_trials:
                 continue
             cls_eval = evaluate_against_silver(
-                cls_trials, eligible_preds, require_digest_ncts=require_digest_ncts
+                cls_trials,
+                eligible_preds,
+                require_digest_ncts=require_digest_ncts,
+                legacy_snapshot_digests=legacy_snapshot_digests,
             )
             by_class[cls_name] = {
                 "n_trials": len(cls_trials),
@@ -490,18 +694,23 @@ def build_benchmark_report(
                 gold_audits,
                 all_preds,
                 require_digest_ncts=require_digest_ncts,
+                legacy_snapshot_digests=legacy_snapshot_digests,
             )
         model_reports.append(silver_eval)
 
     model_reports.sort(key=lambda r: (-r["overall_exact_accuracy"], r["total_cost_usd"]))
     pairwise = compute_pairwise_comparisons(
-        eligible_trials, preds_by_model, require_digest_ncts=require_digest_ncts
+        eligible_trials,
+        preds_by_model,
+        require_digest_ncts=require_digest_ncts,
+        legacy_snapshot_digests=legacy_snapshot_digests,
     )
     cases = sample_inspectable_cases(
         eligible_trials,
         preds_by_model,
         adjudications=valid_adjs,
         require_digest_ncts=require_digest_ncts,
+        legacy_snapshot_digests=legacy_snapshot_digests,
     )
 
     pending_replacements = [
@@ -516,37 +725,37 @@ def build_benchmark_report(
         if rec.pending_replacement_pmid is not None
     ]
 
-    prov_raw = round(
-        sum(
-            m["total_cost_raw_200_usd"]
-            for m in model_reports
-            if m["cost_basis"] == "provider_reported_openrouter_usage"
-        ),
-        6,
+    prov_raw = round(sum(c["provider_reported_usd"] for c in raw_cost_breakdowns), 6)
+    prov_elig = round(sum(c["provider_reported_usd"] for c in elig_cost_breakdowns), 6)
+    prov_rows_raw = sum(c["provider_reported_rows"] for c in raw_cost_breakdowns)
+    prov_rows_elig = sum(c["provider_reported_rows"] for c in elig_cost_breakdowns)
+
+    est_raw = round(sum(c["rate_card_estimated_usd"] for c in raw_cost_breakdowns), 6)
+    est_elig = round(sum(c["rate_card_estimated_usd"] for c in elig_cost_breakdowns), 6)
+    est_rows_raw = sum(c["rate_card_estimated_rows"] for c in raw_cost_breakdowns)
+    est_rows_elig = sum(c["rate_card_estimated_rows"] for c in elig_cost_breakdowns)
+
+    legacy_raw = round(sum(c["legacy_untagged_usd"] for c in raw_cost_breakdowns), 6)
+    legacy_elig = round(sum(c["legacy_untagged_usd"] for c in elig_cost_breakdowns), 6)
+    legacy_rows_raw = sum(c["legacy_untagged_rows"] for c in raw_cost_breakdowns)
+    legacy_rows_elig = sum(c["legacy_untagged_rows"] for c in elig_cost_breakdowns)
+    legacy_or_raw = round(sum(c["legacy_untagged_openrouter_usd"] for c in raw_cost_breakdowns), 6)
+    legacy_or_elig = round(
+        sum(c["legacy_untagged_openrouter_usd"] for c in elig_cost_breakdowns), 6
     )
-    prov_elig = round(
-        sum(
-            m["total_cost_usd"]
-            for m in model_reports
-            if m["cost_basis"] == "provider_reported_openrouter_usage"
-        ),
-        6,
+    legacy_direct_raw = round(sum(c["legacy_untagged_direct_usd"] for c in raw_cost_breakdowns), 6)
+    legacy_direct_elig = round(
+        sum(c["legacy_untagged_direct_usd"] for c in elig_cost_breakdowns), 6
     )
-    est_raw = round(
-        sum(
-            m["total_cost_raw_200_usd"]
-            for m in model_reports
-            if m["cost_basis"] == "rate_card_estimate_from_tokens"
-        ),
-        6,
-    )
-    est_elig = round(
-        sum(
-            m["total_cost_usd"]
-            for m in model_reports
-            if m["cost_basis"] == "rate_card_estimate_from_tokens"
-        ),
-        6,
+    local_rows_raw = sum(c["zero_cost_local_rows"] for c in raw_cost_breakdowns)
+    local_rows_elig = sum(c["zero_cost_local_rows"] for c in elig_cost_breakdowns)
+
+    raw_trial_by_nct = {t.nct_id: t for t in raw_trials}
+    replacement_quality = _summarize_replacement_quality(
+        raw_trial_by_nct,
+        require_digest_ncts,
+        all_preds_by_model,
+        legacy_snapshot_digests=legacy_snapshot_digests,
     )
 
     summary: dict[str, Any] = {
@@ -563,13 +772,28 @@ def build_benchmark_report(
         "models_evaluated": len(model_reports),
         "cohort_linkage_counts": dict(sorted(linkage_status_counts.items())),
         "eligible_article_class_counts": dict(sorted(article_class_counts.items())),
+        "replacement_lineage_and_quality": replacement_quality,
         "cost_summary": {
             "provider_reported_raw_usd": prov_raw,
             "provider_reported_eligible_usd": prov_elig,
+            "provider_reported_rows_raw": prov_rows_raw,
+            "provider_reported_rows_eligible": prov_rows_elig,
             "rate_card_estimated_raw_usd": est_raw,
             "rate_card_estimated_eligible_usd": est_elig,
-            "combined_raw_usd": round(prov_raw + est_raw, 6),
-            "combined_eligible_usd": round(prov_elig + est_elig, 6),
+            "rate_card_estimated_rows_raw": est_rows_raw,
+            "rate_card_estimated_rows_eligible": est_rows_elig,
+            "legacy_untagged_raw_usd": legacy_raw,
+            "legacy_untagged_eligible_usd": legacy_elig,
+            "legacy_untagged_rows_raw": legacy_rows_raw,
+            "legacy_untagged_rows_eligible": legacy_rows_elig,
+            "legacy_untagged_openrouter_raw_usd": legacy_or_raw,
+            "legacy_untagged_openrouter_eligible_usd": legacy_or_elig,
+            "legacy_untagged_direct_raw_usd": legacy_direct_raw,
+            "legacy_untagged_direct_eligible_usd": legacy_direct_elig,
+            "zero_cost_local_rows_raw": local_rows_raw,
+            "zero_cost_local_rows_eligible": local_rows_elig,
+            "combined_raw_usd": round(prov_raw + est_raw + legacy_raw, 6),
+            "combined_eligible_usd": round(prov_elig + est_elig + legacy_elig, 6),
         },
         "pending_replacement_candidates": pending_replacements,
         "excluded_trials": [
@@ -599,33 +823,48 @@ def build_benchmark_report(
                 "pairs are labeled 'No difference detected' (never 'statistically tied')."
             ),
             "quote_verification_scope": (
-                "quote_substring_match_rate verifies verbatim text presence (exact or punctuation-"
-                "normalized substring) in the source PubMed abstract only; it does not verify "
-                "semantic entailment or logical support."
+                "The extraction prompt requests a short verbatim quote for each non-null value, "
+                "while Pydantic allows quote=null on non-null predictions (clearing orphan quotes "
+                "only when value=null). quote_substring_match_rate and orthogonal quote_audit_flags "
+                "track verbatim text presence (exact or punctuation-normalized substring) and missing "
+                "quotes separately in the source PubMed abstract only; they do not verify semantic entailment."
             ),
             "schema_and_confidence_scope": (
                 "Outputs are validated with Pydantic v2 (standard primitive coercion enabled on "
-                "ints/booleans/floats, with strict enum, range, and non-null quote validators). "
-                "Per-field confidence values are model-reported self-assessed scores in [0, 1] "
-                "(not post-hoc calibrated probabilities); calibration error is evaluated via ECE and Brier score."
+                "ints/booleans/floats; strict enum and numeric range checks; quote may be null on "
+                "non-null predictions and is audited separately). Per-field confidence values are "
+                "model-reported self-assessed scores in [0, 1] (not calibrated probabilities); "
+                "calibration error is evaluated via ECE and Brier score. Masking 'clinical' metrics "
+                "measure agreement after coarsening DOUBLE_BLIND and TRIPLE_OR_QUADRUPLE_BLIND into DOUBLE_PLUS_BLIND."
             ),
             "audit_provenance_scope": (
-                "The 36-trial reference audit is an AI-assisted reference audit conducted under "
-                "codebook-v2 following a blind-to-model-outputs protocol with programmatic exact-"
-                "substring verification on every stated field; no automated runtime lock proving "
-                "model-output isolation is retained in provenance."
+                "The 36-trial reference audit is an AI-assisted reference audit under codebook-v2. "
+                "Model-output blindness applies only to the initial first pass (2026-12-02T17:52:48Z); "
+                "later codebook revisions occurred after model predictions existed in the repository "
+                "and are logged in revision_history (no independently sealed blindness transcript is retained)."
             ),
             "cost_basis": (
-                "OpenRouter models (gpt-4.1-mini, llama-3.3-70b, qwen-2.5-72b) record provider-"
-                "reported usage.cost per response (falling back to MODEL_PRESETS only if absent). "
-                "Direct API models (claude-sonnet-4-6, gemini-3.5-flash) are rate-card estimates "
-                "(recorded prompt/completion tokens x published per-1M-token pricing in MODEL_PRESETS, "
-                "not reconciled invoices). Regex baseline is $0.00 local Python."
+                "Spend is aggregated strictly by recorded row-level cost_source so an OpenRouter "
+                "rate-card fallback cannot count as provider-reported. Across the 1,000 raw LLM calls, "
+                "explicit row-level tags cover the 30 replacement calls (18 provider_reported, 12 "
+                "rate_card_estimate); the 970 legacy API rows lacking a recorded cost_source tag are "
+                "reported separately as legacy_untagged (inferred OpenRouter usage.cost-or-fallback vs. "
+                "direct token rate-card estimate) rather than verified provider-reported spend. "
+                "Regex baseline is $0.00 local Python."
             ),
             "latency_timing_boundary": (
-                "Client-side wall-clock HTTP round-trip time of the final timed successful API "
-                "attempt (includes network RTT, provider queueing/TTFT, and generation; excludes "
-                "prior failed-attempt retry backoff and local JSONL disk I/O)."
+                "Elapsed client-side wall-clock time for the final successful provider call, "
+                "including HTTP round-trip and JSON response decoding, and excluding prior failed-"
+                "attempt retry backoff and local disk writes."
+            ),
+            "input_lineage_policy": (
+                "Every evaluation and resume gate recomputes live SHA-256 digests from trial "
+                "abstract_text and article_title bytes. New runs stamp both abstract_sha256 and "
+                "input_sha256 (input-v1 fingerprint of title, abstract, system prompt, serialized "
+                "user prompt, and prompt_version). Legacy pre-input-v1 pinned predictions without "
+                f"input_sha256 are accepted only under explicit verified snapshot bindings (<= {LEGACY_SNAPSHOT_CUTOFF_UTC}, "
+                "matching live abstract_sha256 and article_title_sha256 from linkage_adjudication_200.jsonl, "
+                "and mandatory live abstract_sha256 on all replaced trials); historical outputs are never backfilled."
             ),
             "abstract_redistribution_rights": (
                 "Repository software code is MIT-licensed. ClinicalTrials.gov records are submitted "
@@ -655,7 +894,17 @@ def _cost_tag(cost_basis: str) -> str:
         return "prov."
     if cost_basis == "rate_card_estimate_from_tokens":
         return "est."
-    return "local"
+    if cost_basis == "mixed_provider_reported_and_legacy_untagged":
+        return "prov.+legacy"
+    if cost_basis == "mixed_rate_card_and_legacy_untagged":
+        return "est.+legacy"
+    if cost_basis == "mixed_provider_reported_and_rate_card":
+        return "prov.+est."
+    if cost_basis == "legacy_untagged_api":
+        return "legacy"
+    if cost_basis == "zero_cost_local_python":
+        return "local"
+    return "mixed"
 
 
 def render_markdown_report(summary: dict[str, Any]) -> str:
@@ -664,19 +913,21 @@ def render_markdown_report(summary: dict[str, Any]) -> str:
         f" ({summary['gold_audit_auditor']})" if summary.get("gold_audit_auditor") else ""
     )
     cs = summary.get("cost_summary") or {}
+    rq = summary.get("replacement_lineage_and_quality") or {}
     lines = [
         "# Benchmark Report — `trial-extract-bench`",
         "",
         f"- **Raw Snapshot Trials:** `{summary['n_raw_fetched_trials']}` → **Quarantined Joins:** `{summary['n_quarantined_trials']}` → **Eligible Linked Trials:** `{summary['n_silver_trials']}` (`{summary['n_primary_report_trials']}` primary single-trial reports, `{summary['n_pooled_report_trials']}` pooled multi-trial reports, `{summary['n_substudy_trials']}` substudies/extensions)",
         f"- **AI-Assisted Reference Audit Trials (Eligible):** `{summary['n_gold_audited_trials']}`{auditor_note}",
         f"- **Models Evaluated:** `{summary['models_evaluated']}`",
-        f"- **Cost Basis:** OpenRouter models (`prov.`) record provider-reported `usage.cost` (`${cs.get('provider_reported_raw_usd', 0.0):.2f}` raw / `${cs.get('provider_reported_eligible_usd', 0.0):.2f}` eligible); Anthropic/Gemini (`est.`) use `MODEL_PRESETS` token rate-card estimates (`${cs.get('rate_card_estimated_raw_usd', 0.0):.2f}` raw / `${cs.get('rate_card_estimated_eligible_usd', 0.0):.2f}` eligible); regex baseline is `$0.00` local Python.",
-        "- **Latency Boundary:** Client-side HTTP round-trip time of the final timed successful attempt (excludes prior retry backoff and local disk I/O).",
-        "- **Quote Check Scope:** Verbatim substring presence in abstract text only (does not verify semantic entailment).",
+        f"- **Cost Provenance (Row-Level `cost_source`):** Verified `provider_reported` `{cs.get('provider_reported_rows_raw', 0)}` rows (`${cs.get('provider_reported_raw_usd', 0.0):.2f}` raw / `${cs.get('provider_reported_eligible_usd', 0.0):.2f}` eligible); verified `rate_card_estimate` `{cs.get('rate_card_estimated_rows_raw', 0)}` rows (`${cs.get('rate_card_estimated_raw_usd', 0.0):.2f}` raw / `${cs.get('rate_card_estimated_eligible_usd', 0.0):.2f}` eligible); legacy untagged API `{cs.get('legacy_untagged_rows_raw', 0)}` rows (`${cs.get('legacy_untagged_raw_usd', 0.0):.2f}` raw / `${cs.get('legacy_untagged_eligible_usd', 0.0):.2f}` eligible); combined `${cs.get('combined_raw_usd', 0.0):.2f}` raw / `${cs.get('combined_eligible_usd', 0.0):.2f}` eligible; regex baseline `$0.00` local Python.",
+        f"- **Replacement Lineage vs. Output Quality ({rq.get('replaced_trials_n', 0)} replaced trials):** Input lineage `{rq.get('input_lineage_verified_rows_n', 0)}/{rq.get('expected_prediction_rows_n', 0)}` rows matched on live `(nct_id, pmid, abstract_sha256)`; schema validity `{rq.get('schema_valid_rows_n', 0)}/{rq.get('input_lineage_verified_rows_n', 0)}` (`{rq.get('schema_invalid_rows_n', 0)}` schema-invalid); quote quality across `{rq.get('non_null_fields_on_valid_rows_n', 0)}` non-null fields on valid rows = `{rq.get('quote_exact_n', 0)}` exact, `{rq.get('quote_normalized_only_n', 0)}` normalized-only, `{rq.get('quote_ungrounded_n', 0)}` ungrounded, `{rq.get('quote_missing_n', 0)}` missing.",
+        "- **Latency Boundary:** Elapsed client-side time for the final successful provider call, including response decoding and excluding prior retry backoff and disk writes.",
+        "- **Quote & Masking Scope:** Prompt requests quotes while Pydantic permits `quote: null` on non-null answers (audited separately for verbatim abstract text presence, not semantic entailment). Masking column reports agreement after coarsening `DOUBLE_BLIND` and `TRIPLE_OR_QUADRUPLE_BLIND` into `DOUBLE_PLUS_BLIND`.",
         "",
         f"## Eligible Silver Leaderboard (N = {summary['n_silver_trials']} Trials)",
         "",
-        "| Model | Tier | Schema Valid | Coverage | Silver Exact (Cluster 95% CI) | Primary-Only Exact | Clinical Masking | Quote Substring Match | ECE | p50 RTT | Cost / 1k (Basis) |",
+        "| Model | Tier | Schema Valid | Coverage | Silver Exact (Cluster 95% CI) | Primary-Only Exact | Masking (Coarsened) | Quote Substring Match | ECE | p50 Call Time | Cost / 1k (Basis) |",
         "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     for m in summary["leaderboard"]:

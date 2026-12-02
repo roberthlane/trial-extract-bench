@@ -14,6 +14,7 @@ from trial_extract_bench.schema import (
     RegistryLabels,
     TrialLinkageRecord,
     TrialRecord,
+    compute_title_sha256,
 )
 
 
@@ -69,6 +70,7 @@ def test_audit_cli_skips_quarantined_hides_registry_verifies_quotes_and_revises(
             nct_id=eligible_trial.nct_id,
             pmid=eligible_trial.pmid,
             abstract_sha256=eligible_trial.abstract_sha256,
+            article_title_sha256=compute_title_sha256(eligible_trial.article_title),
             linkage_status="verified_nct_primary",
             article_class="primary_report",
             eligible_for_silver=True,
@@ -79,6 +81,7 @@ def test_audit_cli_skips_quarantined_hides_registry_verifies_quotes_and_revises(
             nct_id=quarantined_trial.nct_id,
             pmid=quarantined_trial.pmid,
             abstract_sha256=quarantined_trial.abstract_sha256,
+            article_title_sha256=compute_title_sha256(quarantined_trial.article_title),
             linkage_status="quarantined_conflict",
             article_class="conflicting_trial",
             eligible_for_silver=False,
@@ -88,7 +91,8 @@ def test_audit_cli_skips_quarantined_hides_registry_verifies_quotes_and_revises(
     ]
     linkage_path.write_text("\n".join(a.model_dump_json() for a in adjs) + "\n", encoding="utf-8")
 
-    # First pass: include a non-exact quote attempt that must be rejected and retried
+    # First pass: include a non-exact quote attempt that must be rejected and retried,
+    # AND a title-only verbatim quote ("Phase 3 Study", present in article_title but not abstract_text)
     first_pass_inputs = iter(
         [
             # enrollment_n: bad quote first, then valid verbatim quote
@@ -96,9 +100,9 @@ def test_audit_cli_skips_quarantined_hides_registry_verifies_quotes_and_revises(
             "paraphrased not in abstract",
             "120",
             "enrolled 120 patients",
-            # study_phase
+            # study_phase: exact quote drawn from article_title (aligns with codebook title-or-abstract rule)
             "PHASE3",
-            "phase 3 trial",
+            "Phase 3 Study",
             # is_randomized
             "true",
             "randomized",
@@ -136,12 +140,26 @@ def test_audit_cli_skips_quarantined_hides_registry_verifies_quotes_and_revises(
     rec = records[0]
     assert rec.nct_id == "NCT00001001"
     assert rec.abstract_sha256 == eligible_trial.abstract_sha256
+    assert rec.article_title_sha256 == compute_title_sha256(eligible_trial.article_title)
+    assert rec.fields["study_phase"].evidence_quote == "Phase 3 Study"
     assert rec.auditor == "Dr. Jane Doe"
     assert rec.audit_kind == "human_verified"
     assert rec.fields["enrollment_n"].gold_value == 120
     assert rec.fields["enrollment_n"].registry_drift is True  # 120 vs hidden CT.gov 999
     assert len(rec.revision_history) == 1
     assert rec.revision_history[0].reviewer == "Dr. Jane Doe"
+
+    # Running again without --revise once all eligible trials are completed prints a --revise hint
+    noop_records = run_gold_audit_session(
+        queue_path=queue_path,
+        output_path=output_path,
+        linkage_path=linkage_path,
+        reviewer="Dr. Third Reviewer",
+        input_fn=lambda _: "",
+    )
+    noop_out = capsys.readouterr().out
+    assert len(noop_records) == 1
+    assert "--revise <NCTId> --reviewer" in noop_out
 
     # Revising a quarantined trial must fail closed
     with pytest.raises(ValueError, match="not eligible"):

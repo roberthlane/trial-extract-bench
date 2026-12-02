@@ -14,6 +14,8 @@ from .schema import (
     GoldFieldAudit,
     TrialLinkageRecord,
     TrialRecord,
+    compute_abstract_sha256,
+    compute_title_sha256,
     validate_typed_field_value,
 )
 
@@ -100,10 +102,10 @@ def run_gold_audit_session(
             for t, a in eligible_queue
             if t.nct_id not in completed_by_nct
             or completed_by_nct[t.nct_id].pmid != t.pmid
-            or (
-                completed_by_nct[t.nct_id].abstract_sha256 is not None
-                and completed_by_nct[t.nct_id].abstract_sha256 != t.abstract_sha256
-            )
+            or completed_by_nct[t.nct_id].abstract_sha256
+            != compute_abstract_sha256(t.abstract_text)
+            or completed_by_nct[t.nct_id].article_title_sha256
+            != compute_title_sha256(t.article_title)
         ]
 
     active_reviewer = (reviewer or "").strip()
@@ -116,6 +118,12 @@ def run_gold_audit_session(
         f"Gold audit progress: {len(completed_by_nct)}/{len(eligible_queue)} eligible trials "
         f"({len(targets)} selected; {skipped_count} quarantined/ineligible skipped)."
     )
+    if not targets and completed_by_nct and revise_nct is None:
+        print(
+            "All eligible queued trials already have digest-bound audit records. "
+            'To revise or human-verify an existing row, pass: --revise <NCTId> --reviewer "<Your Name>".'
+        )
+        return sorted(completed_by_nct.values(), key=lambda r: r.nct_id)
     print(
         "First-pass blind prompts (registry labels hidden until saved): "
         "enter value | 'null' or [Enter] = unreported | 'ambiguous' | 'q' = save & quit\n"
@@ -189,14 +197,15 @@ def run_gold_audit_session(
                         registry_drift=False,
                     )
                     break
-                quote = input_fn("    Exact verbatim quote from abstract -> ").strip()
+                quote = input_fn("    Exact verbatim quote from title or abstract -> ").strip()
                 if not quote:
                     print("    Exact verbatim evidence quote is required for stated fields.")
                     continue
-                gres = verify_quote(trial.abstract_text, val, quote)
+                haystack = f"{trial.article_title}\n{trial.abstract_text}"
+                gres = verify_quote(haystack, val, quote)
                 if gres.status != "exact":
                     print(
-                        f"    Quote not found verbatim in abstract (status={gres.status}); "
+                        f"    Quote not found verbatim in title or abstract (status={gres.status}); "
                         "copy an exact substring."
                     )
                     continue
@@ -234,7 +243,8 @@ def run_gold_audit_session(
         rec = GoldAuditRecord(
             nct_id=trial.nct_id,
             pmid=trial.pmid,
-            abstract_sha256=trial.abstract_sha256,
+            abstract_sha256=compute_abstract_sha256(trial.abstract_text),
+            article_title_sha256=compute_title_sha256(trial.article_title),
             auditor=active_reviewer,
             audit_kind="human_verified",
             codebook_version="codebook-v2",

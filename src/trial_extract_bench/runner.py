@@ -15,14 +15,16 @@ from typing import Any, Literal
 import httpx
 
 from .audit_cli import load_jsonl_models
+from .metrics import prediction_matches_trial
 from .prompts import (
     PROMPT_VERSION,
     SYSTEM_PROMPT,
     build_user_prompt,
+    compute_input_sha256,
     extraction_json_schema,
     parse_extraction_json,
 )
-from .schema import ModelPredictionRecord, TrialRecord
+from .schema import ModelPredictionRecord, TrialRecord, compute_abstract_sha256
 
 ProviderName = Literal["openai", "anthropic", "gemini", "openrouter"]
 ModelTier = Literal["frontier", "open_weight", "baseline"]
@@ -251,6 +253,12 @@ def invoke_model_once(
     max_retries: int = 3,
 ) -> ModelPredictionRecord:
     """Invoke one provider API with exponential backoff and return a strict ModelPredictionRecord."""
+    actual_abs_sha = compute_abstract_sha256(trial.abstract_text)
+    if trial.abstract_sha256 != actual_abs_sha:
+        raise ValueError(
+            f"TrialRecord {trial.nct_id} stored abstract_sha256 does not match live abstract_text bytes."
+        )
+    input_sha = compute_input_sha256(trial, PROMPT_VERSION)
     user_prompt = build_user_prompt(trial)
     last_err: Exception | None = None
 
@@ -299,7 +307,8 @@ def invoke_model_once(
             return ModelPredictionRecord(
                 nct_id=trial.nct_id,
                 pmid=trial.pmid,
-                abstract_sha256=trial.abstract_sha256,
+                abstract_sha256=actual_abs_sha,
+                input_sha256=input_sha,
                 model_id=spec.model_id,
                 provider=spec.provider,
                 prompt_version=PROMPT_VERSION,
@@ -344,31 +353,49 @@ def run_model_benchmark(
     limit: int | None = None,
     sleep_s: float = 0.15,
     workers: int = 1,
+    require_digest_ncts: set[str] | None = None,
+    legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
     client: httpx.Client | None = None,
 ) -> list[ModelPredictionRecord]:
-    """Run resumable inference over trials, appending each prediction safely to JSONL."""
+    """Run resumable inference over trials using the exact same lineage predicate as scoring.
+
+    Any cached record for a target trial that fails ``prediction_matches_trial(...)`` (including
+    modified abstract bytes, modified title/prompt under ``input_sha256``, stale PMID, missing
+    ``input_sha256`` outside an explicit verified legacy snapshot, or a missing digest on
+    ``require_digest_ncts``) is invalidated and re-run cleanly.
+    """
     target_trials = trials[:limit] if limit is not None else trials
+    req_digests = require_digest_ncts or set()
     out_path = prediction_file_for(artifacts_dir, spec.alias)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     existing: list[ModelPredictionRecord] = load_jsonl_models(out_path, ModelPredictionRecord)
-    target_by_nct = {t.nct_id: (t.pmid, t.abstract_sha256) for t in target_trials}
-    kept_existing = [
-        rec
-        for rec in existing
-        if rec.nct_id not in target_by_nct
-        or (
-            rec.pmid == target_by_nct[rec.nct_id][0]
-            and (rec.abstract_sha256 is None or rec.abstract_sha256 == target_by_nct[rec.nct_id][1])
-        )
-    ]
+    target_by_nct = {t.nct_id: t for t in target_trials}
+    kept_existing: list[ModelPredictionRecord] = []
+    seen_target_ncts: set[str] = set()
+    for rec in existing:
+        trial = target_by_nct.get(rec.nct_id)
+        if trial is None:
+            kept_existing.append(rec)
+            continue
+        if rec.nct_id in seen_target_ncts:
+            continue
+        if prediction_matches_trial(
+            rec,
+            trial,
+            require_digest=(trial.nct_id in req_digests),
+            legacy_snapshot_digests=legacy_snapshot_digests,
+            expected_prompt_version=PROMPT_VERSION,
+        ):
+            kept_existing.append(rec)
+            seen_target_ncts.add(rec.nct_id)
+
     if len(kept_existing) != len(existing):
         with out_path.open("w", encoding="utf-8") as fh:
             for rec in kept_existing:
                 fh.write(rec.model_dump_json() + "\n")
     existing = kept_existing
-    done_keys = {(rec.nct_id, rec.pmid) for rec in existing}
-    pending = [t for t in target_trials if (t.nct_id, t.pmid) not in done_keys]
+    pending = [t for t in target_trials if t.nct_id not in seen_target_ncts]
 
     if not pending:
         return existing
@@ -376,7 +403,7 @@ def run_model_benchmark(
     owns_client = client is None
     active_client = client or httpx.Client(timeout=90.0)
     write_lock = threading.Lock()
-    completed_count = len(done_keys)
+    completed_count = len(seen_target_ncts)
 
     def _process(trial: TrialRecord) -> ModelPredictionRecord:
         rec = invoke_model_once(active_client, spec, api_key, trial)

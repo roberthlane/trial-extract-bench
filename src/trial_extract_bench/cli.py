@@ -12,7 +12,7 @@ from .audit_cli import load_jsonl_models, run_gold_audit_session
 from .compare import build_benchmark_report
 from .fetch_data import build_pinned_dataset
 from .linkage import filter_eligible_trials, load_linkage_adjudications
-from .metrics import evaluate_against_silver
+from .metrics import build_legacy_snapshot_digests, evaluate_against_silver
 from .regex_baseline import run_regex_baseline
 from .runner import (
     MODEL_PRESETS,
@@ -123,11 +123,16 @@ def cmd_models(args: argparse.Namespace) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     load_dotenv_if_present(REPO_ROOT / ".env")
-    trials: list[TrialRecord] = load_jsonl_models(
-        Path(args.data_dir) / "silver_trials_200.jsonl", TrialRecord
-    )
+    data_dir = Path(args.data_dir)
+    trials: list[TrialRecord] = load_jsonl_models(data_dir / "silver_trials_200.jsonl", TrialRecord)
     if not trials:
         raise SystemExit("No silver trials found; run `trial-extract-bench fetch` first.")
+
+    adjudications = load_linkage_adjudications(data_dir / "linkage_adjudication_200.jsonl")
+    require_digest_ncts = {
+        adj.nct_id for adj in adjudications if adj.replaced_from_pmid is not None
+    }
+    legacy_snapshot_digests = build_legacy_snapshot_digests(adjudications)
 
     if args.all:
         aliases = list(MODEL_PRESETS.keys())
@@ -167,6 +172,8 @@ def cmd_run(args: argparse.Namespace) -> int:
             limit=args.limit,
             sleep_s=args.sleep,
             workers=args.workers,
+            require_digest_ncts=require_digest_ncts,
+            legacy_snapshot_digests=legacy_snapshot_digests,
         )
     return 0
 
@@ -250,7 +257,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp.set_defaults(func=cmd_compare)
 
     p_audit = sub.add_parser(
-        "audit", help="Run interactive human gold audit or revise an eligible trial"
+        "audit",
+        help="Run interactive human gold audit on un-audited eligible trials, or pass --revise <NCTId> --reviewer <name> to revise an existing AI-assisted or human record",
     )
     p_audit.add_argument("--data-dir", default=str(DATA_DIR))
     p_audit.add_argument(
@@ -259,7 +267,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_audit.add_argument(
         "--revise",
         default=None,
-        help="Optional eligible NCTId to re-audit and append revision history",
+        help="Eligible NCTId to re-audit/upgrade (required when revising already-audited pinned rows) and append to revision history",
     )
     p_audit.set_defaults(func=cmd_audit)
     return parser

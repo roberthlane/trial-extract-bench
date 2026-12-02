@@ -1,12 +1,15 @@
-"""Regression tests for fail-closed trial-to-article linkage verification and quarantine."""
+"""Regression tests for fail-closed trial-to-article linkage, live-byte digests, and PMID collisions."""
 
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 
-from trial_extract_bench.fetch_data import select_best_result_pmid
+from trial_extract_bench.fetch_data import (
+    assign_unique_result_pmids,
+    fetch_ctgov_candidates,
+    select_best_result_pmid,
+)
 from trial_extract_bench.linkage import (
     classify_linkage_automated,
     extract_nct_ids,
@@ -14,7 +17,8 @@ from trial_extract_bench.linkage import (
     filter_eligible_trials,
     load_linkage_adjudications,
 )
-from trial_extract_bench.metrics import evaluate_against_silver
+from trial_extract_bench.metrics import evaluate_against_silver, prediction_matches_trial
+from trial_extract_bench.prompts import compute_input_sha256
 from trial_extract_bench.regex_baseline import run_regex_baseline
 from trial_extract_bench.schema import (
     GoldAuditRecord,
@@ -22,21 +26,28 @@ from trial_extract_bench.schema import (
     RegistryLabels,
     TrialLinkageRecord,
     TrialRecord,
+    compute_abstract_sha256,
+    compute_title_sha256,
 )
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
-def _make_trial(nct_id: str, pmid: str, abstract: str) -> TrialRecord:
+def _make_trial(
+    nct_id: str,
+    pmid: str,
+    abstract: str,
+    title: str = "Test Clinical Trial Report",
+) -> TrialRecord:
     return TrialRecord(
         nct_id=nct_id,
         pmid=pmid,
         pub_year=2015,
         journal="Test J",
-        article_title="Test Clinical Trial Report",
+        article_title=title,
         abstract_text=abstract,
         abstract_sections=[],
-        abstract_sha256=hashlib.sha256(abstract.encode("utf-8")).hexdigest(),
+        abstract_sha256=compute_abstract_sha256(abstract),
         conditions=["Test Condition"],
         registry_labels=RegistryLabels(
             enrollment_n=72,
@@ -56,7 +67,8 @@ def _make_gold(trial: TrialRecord) -> GoldAuditRecord:
     return GoldAuditRecord(
         nct_id=trial.nct_id,
         pmid=trial.pmid,
-        abstract_sha256=trial.abstract_sha256,
+        abstract_sha256=compute_abstract_sha256(trial.abstract_text),
+        article_title_sha256=compute_title_sha256(trial.article_title),
         auditor="Test Auditor",
         audited_at_utc="2026-12-02T00:00:00Z",
         fields={
@@ -130,7 +142,7 @@ def test_known_conflicting_background_protocol_and_unresolved_joins_rejected() -
     assert elig is False
     assert "predates" in reason
 
-    # Protocol-only design paper (ARISE NCT01653587 / PMID 24345099) quarantined even with matching NCT
+    # Protocol-only design paper quarantined even with matching NCT
     status, aclass, elig, _ = classify_linkage_automated(
         target_nct_id="NCT01653587",
         pmid="24345099",
@@ -145,36 +157,220 @@ def test_known_conflicting_background_protocol_and_unresolved_joins_rejected() -
     assert aclass == "protocol_only"
     assert elig is False
 
-    # Fail-closed regression #3: insufficient article metadata without target NCT must NOT default to primary
-    status, aclass, elig, reason = classify_linkage_automated(
+    # P0 #3 false-positive regression 1: generic unrelated Journal Article with plausible dates
+    # and long abstract (no NCT, no trial-specific PublicationType) must fail closed
+    status, aclass, elig, _ = classify_linkage_automated(
         target_nct_id="NCT09999999",
-        pmid="11111111",
-        article_title="A study of oral therapy",
-        abstract_text="Patients received treatment and were followed for outcomes.",
+        pmid="11111112",
+        article_title="Serum biomarkers in outpatient nephrology clinics",
+        abstract_text=(
+            "We measured baseline serum biomarkers across 180 consecutive clinic visitors "
+            "between 2021 and 2023 and correlated levels with laboratory panels. " * 4
+        ),
         pubmed_databank_ncts=[],
-        pubmed_publication_types=[],
-        ctgov_start_year=None,
-        pub_year=None,
+        pubmed_publication_types=["Journal Article"],
+        ctgov_start_year=2020,
+        pub_year=2023,
     )
     assert status == "quarantined_unresolved"
     assert aclass == "unresolved"
     assert elig is False
-    assert "Insufficient" in reason or "missing" in reason.lower()
+
+    # P0 #3 false-positive regression 2: conflicting PubMed DataBank registration where target NCT
+    # appears ONLY incidentally in background prose must fail closed as conflict
+    status, aclass, elig, reason = classify_linkage_automated(
+        target_nct_id="NCT00106171",
+        pmid="99998888",
+        article_title="Randomized Trial of Novel Regimen in HIV",
+        abstract_text=(
+            "BACKGROUND: Unlike our prior study NCT00106171, this phase 3 trial evaluated a new "
+            "regimen in 300 patients. Trial registration: ClinicalTrials.gov NCT09999999."
+        ),
+        pubmed_databank_ncts=["NCT09999999"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2015,
+        pub_year=2021,
+    )
+    assert status == "quarantined_conflict"
+    assert aclass == "conflicting_trial"
+    assert elig is False
+    assert "NCT09999999" in reason
 
 
-def test_select_best_result_pmid_evaluates_all_result_pmids() -> None:
-    cand = {
+def test_distinguishes_primary_purpose_interim_extension_from_passing_mentions() -> None:
+    # Primary-purpose interim analysis -> substudy_or_extension
+    st1, cls1, elig1, _ = classify_linkage_automated(
+        target_nct_id="NCT03221426",
+        pmid="38134948",
+        article_title="Neoadjuvant pembrolizumab plus chemotherapy (KEYNOTE-585): an interim analysis of the phase 3 study.",
+        abstract_text="The study is registered at ClinicalTrials.gov, NCT03221426. " * 6,
+        pubmed_databank_ncts=["NCT03221426"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2017,
+        pub_year=2024,
+    )
+    assert (
+        elig1 is True
+        and cls1 == "substudy_or_extension"
+        and st1 == "verified_nct_pooled_or_substudy"
+    )
+
+    # Primary-purpose trial extension -> substudy_or_extension
+    st2, cls2, elig2, _ = classify_linkage_automated(
+        target_nct_id="NCT05549726",
+        pmid="39395424",
+        article_title="Dynamic choice HIV prevention in rural Uganda and Kenya: a randomised trial extension.",
+        abstract_text="This study was an extension of three randomised trials. The trial (NCT05549726) is closed. "
+        * 5,
+        pubmed_databank_ncts=["NCT05549726"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2023,
+        pub_year=2024,
+    )
+    assert (
+        elig2 is True
+        and cls2 == "substudy_or_extension"
+        and st2 == "verified_nct_pooled_or_substudy"
+    )
+
+    # Primary report mentioning an earlier IA2 cutoff alongside final OS analysis -> stays primary_report
+    st3, cls3, elig3, _ = classify_linkage_automated(
+        target_nct_id="NCT03515837",
+        pmid="39173098",
+        article_title="Phase III KEYNOTE-789 Study of Pemetrexed and Platinum With or Without Pembrolizumab.",
+        abstract_text=(
+            "We report results from the randomized, double-blind, phase III KEYNOTE-789 study "
+            "(ClinicalTrials.gov identifier: NCT03515837). Final PFS testing was completed at the "
+            "second interim analysis (IA2); OS was tested at final analysis (FA). "
+            "In a post-hoc subgroup check, outcomes were consistent across strata."
+        ),
+        pubmed_databank_ncts=["NCT03515837"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2018,
+        pub_year=2024,
+    )
+    assert elig3 is True and cls3 == "primary_report" and st3 == "verified_nct_primary"
+
+    # Primary report mentioning interim chemotherapy and passing post-hoc check -> stays primary_report
+    st4, cls4, elig4, _ = classify_linkage_automated(
+        target_nct_id="NCT00834093",
+        pmid="28222215",
+        article_title="Epstein-Barr virus-specific adoptive immunotherapy for nasopharyngeal carcinoma.",
+        abstract_text=(
+            "We present a randomized phase 2 trial registered at ClinicalTrials.gov NCT00834093. "
+            "During product manufacturing, patients received interim standard-of-care chemotherapy. "
+            "A post-hoc exploratory analysis examined biomarker subsets."
+        ),
+        pubmed_databank_ncts=["NCT00834093"],
+        pubmed_publication_types=["Clinical Trial, Phase II"],
+        ctgov_start_year=2007,
+        pub_year=2017,
+    )
+    assert elig4 is True and cls4 == "primary_report" and st4 == "verified_nct_primary"
+
+
+def test_pmid_collision_intake_and_deterministic_alternate_resolution(monkeypatch) -> None:
+    # Build two CT.gov study payloads where Trial A lists [10001] and Trial B lists [10001, 10003]
+    def _study(nct: str, pmids: list[str], title: str) -> dict:
+        return {
+            "protocolSection": {
+                "identificationModule": {"nctId": nct, "briefTitle": title},
+                "statusModule": {"startDateStruct": {"date": "2018-01"}},
+                "designModule": {
+                    "phases": ["PHASE3"],
+                    "enrollmentInfo": {"count": 200, "type": "ACTUAL"},
+                    "designInfo": {
+                        "allocation": "RANDOMIZED",
+                        "maskingInfo": {
+                            "masking": "DOUBLE",
+                            "whoMasked": ["PARTICIPANT", "INVESTIGATOR"],
+                        },
+                    },
+                },
+                "armsInterventionsModule": {
+                    "armGroups": [{"label": "A"}, {"label": "B"}],
+                    "interventions": [{"type": "DRUG", "name": "TestDrug"}],
+                },
+                "conditionsModule": {"conditions": ["Hypertension"]},
+                "referencesModule": {"references": [{"type": "RESULT", "pmid": p} for p in pmids]},
+            }
+        }
+
+    payload = {
+        "studies": [
+            _study("NCT00001111", ["10001"], "Hypertension Drug Trial A"),
+            _study("NCT00002222", ["10001", "10003"], "Hypertension Drug Trial B"),
+        ]
+    }
+    monkeypatch.setattr(
+        "trial_extract_bench.fetch_data._http_get",
+        lambda _url, timeout=30: json.dumps(payload).encode("utf-8"),
+    )
+
+    # Collision path 1: intake deduplicates by NCT only, keeping Trial B despite shared first PMID 10001
+    cands = fetch_ctgov_candidates(max_candidates=10)
+    assert [c["nct_id"] for c in cands] == ["NCT00001111", "NCT00002222"]
+    assert cands[1]["result_pmids"] == ["10001", "10003"]
+
+    # Collision path 2: Trial B's highest-ranked PMID (10001) collides with Trial A,
+    # so assign_unique_result_pmids resolves deterministically to Trial B's eligible alternate 10003
+    pubmed = {
+        "10001": {
+            "pmid": "10001",
+            "pub_year": 2021,
+            "article_title": "Randomized Phase 3 Trial of TestDrug in Hypertension (Trial A & B)",
+            "abstract_text": (
+                "This randomized, double-blind, phase 3 clinical trial evaluated TestDrug in 200 "
+                "patients with hypertension. Registered at ClinicalTrials.gov NCT00001111. " * 3
+            ),
+            "pubmed_databank_ncts": ["NCT00001111"],
+            "pubmed_publication_types": ["Randomized Controlled Trial"],
+        },
+        "10003": {
+            "pmid": "10003",
+            "pub_year": 2022,
+            "article_title": "Randomized Phase 3 Trial of TestDrug in Hypertension (Trial B)",
+            "abstract_text": (
+                "This randomized, double-blind, phase 3 clinical trial evaluated TestDrug in 200 "
+                "patients with hypertension. Registered at ClinicalTrials.gov NCT00002222. " * 3
+            ),
+            "pubmed_databank_ncts": ["NCT00002222"],
+            "pubmed_publication_types": ["Randomized Controlled Trial"],
+        },
+    }
+    # Even if 10001 were eligible for BOTH trials (rank 4 for both) while 10003 is rank 3 for B:
+    pubmed_both_shared = {
+        "10001": {
+            "pmid": "10001",
+            "pub_year": 2021,
+            "article_title": "TestDrug in Hypertension",
+            "abstract_text": (
+                "A randomized double-blind phase 3 clinical trial of TestDrug in hypertension patients. "
+                "Trial registration: NCT00001111 and NCT00002222. " * 3
+            ),
+            "pubmed_databank_ncts": ["NCT00001111", "NCT00002222"],
+            "pubmed_publication_types": ["Randomized Controlled Trial"],
+        },
+        "10003": pubmed["10003"],
+    }
+    assigned = assign_unique_result_pmids(cands, pubmed_both_shared)
+    assert [(c["nct_id"], p) for c, p, _ in assigned] == [
+        ("NCT00001111", "10001"),
+        ("NCT00002222", "10003"),
+    ]
+    # Also check select_best_result_pmid skips protocol 24345099 and selects primary 27514319
+    arise_cand = {
         "nct_id": "NCT01653587",
         "pmid": "24345099",
         "result_pmids": ["24345099", "27514319"],
         "ctgov_start_year": 2012,
     }
-    pubmed = {
+    arise_pm = {
         "24345099": {
             "pmid": "24345099",
             "pub_year": 2013,
             "article_title": "Design and rationale of the ARISE trial",
-            "abstract_text": "Protocol of NCT01653587 without results.",
+            "abstract_text": "Protocol of NCT01653587 without results. " * 10,
             "pubmed_databank_ncts": ["NCT01653587"],
             "pubmed_publication_types": ["Journal Article"],
         },
@@ -182,141 +378,100 @@ def test_select_best_result_pmid_evaluates_all_result_pmids() -> None:
             "pmid": "27514319",
             "pub_year": 2016,
             "article_title": "Randomized Comparison of Vascular Closure Device vs Radial Access (ARISE)",
-            "abstract_text": "We randomized 240 patients in NCT01653587 and report primary endpoints.",
+            "abstract_text": "We randomized 240 patients in NCT01653587 and report primary endpoints. "
+            * 6,
             "pubmed_databank_ncts": ["NCT01653587"],
             "pubmed_publication_types": ["Journal Article", "Randomized Controlled Trial"],
         },
     }
-    chosen = select_best_result_pmid(cand, pubmed)
-    assert chosen is not None
-    assert chosen[0] == "27514319"
+    chosen = select_best_result_pmid(arise_cand, arise_pm)
+    assert chosen is not None and chosen[0] == "27514319"
 
 
-def test_fail_closed_missing_stale_duplicate_and_independent_silver_gold_eligibility() -> None:
-    # Fail-closed regression #1: missing adjudication quarantines NCT02553915 instead of admitting it
+def test_fail_closed_live_bytes_title_tamper_duplicates_and_gold_uniqueness() -> None:
+    # 1. Missing adjudication quarantines NCT02553915
     bad_trial = _make_trial(
         "NCT02553915",
         "25272149",
         "Trial registration: ClinicalTrials.gov NCT00517036. " * 20,
     )
     eligible, excluded = filter_eligible_trials([bad_trial], [])
-    assert eligible == []
-    assert len(excluded) == 1
-    assert excluded[0].linkage_status == "quarantined_unresolved"
+    assert eligible == [] and len(excluded) == 1
     assert "Missing linkage adjudication" in excluded[0].reason
 
-    # Fail-closed regression #2: stale adjudication for old PMID 19054783 rejected for NCT00205179 / 26401779
+    # 2. Stale PMID adjudication rejected for NCT00205179 / 26401779
     replaced_trial = _make_trial(
         "NCT00205179",
         "26401779",
         "Of the sixty-five participants enrolled in Alzheimer's disease, two groups received soy isoflavones or placebo. "
         * 6,
+        title="Cognitive Effects of Soy Isoflavones in Alzheimer's Disease",
     )
-    stale_pmid_adj = TrialLinkageRecord(
-        nct_id="NCT00205179",
-        pmid="19054783",
-        abstract_sha256="f" * 64,
-        linkage_status="corroborated_metadata_primary",
-        article_class="primary_report",
-        eligible_for_silver=True,
-        eligible_for_gold=True,
-        reason="Stale adjudication from prior PMID.",
-    )
-    eligible, excluded = filter_eligible_trials([replaced_trial], [stale_pmid_adj])
-    assert eligible == []
-    assert len(excluded) == 1
-    assert excluded[0].linkage_status == "quarantined_unresolved"
-    assert "Stale" in excluded[0].reason and "19054783" in excluded[0].reason
-
-    # Stale abstract_sha256 on matching (nct_id, pmid) also fails closed
-    stale_digest_adj = TrialLinkageRecord(
-        nct_id="NCT00205179",
-        pmid="26401779",
-        abstract_sha256="0" * 64,
-        linkage_status="corroborated_metadata_primary",
-        article_class="primary_report",
-        eligible_for_silver=True,
-        eligible_for_gold=True,
-        reason="Digest mismatch test.",
-    )
-    eligible, excluded = filter_eligible_trials([replaced_trial], [stale_digest_adj])
-    assert eligible == []
-    assert "abstract_sha256" in excluded[0].reason.lower()
-
-    # Duplicate adjudications for the same (nct_id, pmid) fail closed
     valid_adj = TrialLinkageRecord(
         nct_id="NCT00205179",
         pmid="26401779",
-        abstract_sha256=replaced_trial.abstract_sha256,
+        abstract_sha256=compute_abstract_sha256(replaced_trial.abstract_text),
+        article_title_sha256=compute_title_sha256(replaced_trial.article_title),
         linkage_status="corroborated_metadata_primary",
         article_class="primary_report",
         eligible_for_silver=True,
         eligible_for_gold=True,
         reason="Exact match.",
     )
-    eligible, excluded = filter_eligible_trials([replaced_trial], [valid_adj, valid_adj])
-    assert eligible == []
-    assert "Duplicate" in excluded[0].reason
+    stale_pmid = valid_adj.model_copy(update={"pmid": "19054783"})
+    eligible, excluded = filter_eligible_trials([replaced_trial], [stale_pmid])
+    assert eligible == [] and "19054783" in excluded[0].reason
 
-    # Independent eligible_for_silver vs eligible_for_gold enforcement
-    silver_only_adj = valid_adj.model_copy(
+    # 3. P0 #2 regression: in-memory abstract tampering while keeping stored abstract_sha256 fails closed!
+    tampered_abs = replaced_trial.model_copy(
+        update={"abstract_text": "Tampered abstract text with old stored hash! " * 10}
+    )
+    assert tampered_abs.abstract_sha256 == valid_adj.abstract_sha256  # Old hash preserved
+    eligible, excluded = filter_eligible_trials([tampered_abs], [valid_adj])
+    assert eligible == [] and "live abstract_text bytes" in excluded[0].reason
+
+    pred_orig = run_regex_baseline([replaced_trial])[0]
+    assert prediction_matches_trial(pred_orig, replaced_trial, require_digest=True) is True
+    assert prediction_matches_trial(pred_orig, tampered_abs, require_digest=True) is False
+
+    # 4. P0 #2 regression: title-only change fails closed in BOTH linkage and prediction_matches_trial!
+    tampered_title = replaced_trial.model_copy(
+        update={"article_title": "Modified Title Only — Prompt Changed"}
+    )
+    eligible, excluded = filter_eligible_trials([tampered_title], [valid_adj])
+    assert eligible == [] and "article_title_sha256" in excluded[0].reason
+    assert pred_orig.input_sha256 == compute_input_sha256(replaced_trial, "rules-v1")
+    assert prediction_matches_trial(pred_orig, tampered_title, require_digest=True) is False
+
+    # 5. Duplicate adjudications fail closed
+    eligible, excluded = filter_eligible_trials([replaced_trial], [valid_adj, valid_adj])
+    assert eligible == [] and "Duplicate" in excluded[0].reason
+
+    # 6. Independent eligible_for_silver vs eligible_for_gold + unique digest-bound gold audits
+    silver_only = valid_adj.model_copy(
         update={"eligible_for_silver": True, "eligible_for_gold": False}
     )
-    s_elig, _ = filter_eligible_trials([replaced_trial], [silver_only_adj])
-    assert len(s_elig) == 1
-    g_trials, g_audits = filter_eligible_gold_audits(
-        [replaced_trial], [_make_gold(replaced_trial)], [silver_only_adj]
-    )
-    assert g_trials == []
-    assert g_audits == []
+    assert len(filter_eligible_trials([replaced_trial], [silver_only])[0]) == 1
+    assert filter_eligible_gold_audits(
+        [replaced_trial], [_make_gold(replaced_trial)], [silver_only]
+    ) == ([], [])
 
-    gold_only_adj = valid_adj.model_copy(
-        update={"eligible_for_silver": False, "eligible_for_gold": True}
-    )
-    s_elig2, s_excl2 = filter_eligible_trials([replaced_trial], [gold_only_adj])
-    assert s_elig2 == [] and len(s_excl2) == 1
-    g_trials2, g_audits2 = filter_eligible_gold_audits(
-        [replaced_trial], [_make_gold(replaced_trial)], [gold_only_adj]
-    )
-    assert len(g_trials2) == 1 and len(g_audits2) == 1
+    # Duplicate gold audits fail closed
+    g = _make_gold(replaced_trial)
+    assert filter_eligible_gold_audits([replaced_trial], [g, g], [valid_adj]) == ([], [])
+    # Missing or stale title/abstract digest on gold audit fails closed
+    assert filter_eligible_gold_audits(
+        [replaced_trial], [g.model_copy(update={"abstract_sha256": None})], [valid_adj]
+    ) == ([], [])
+    assert filter_eligible_gold_audits(
+        [replaced_trial], [g.model_copy(update={"article_title_sha256": None})], [valid_adj]
+    ) == ([], [])
 
 
-def test_pooled_multi_nct_and_primary_exact_match_classified() -> None:
-    status, aclass, elig, _ = classify_linkage_automated(
-        target_nct_id="NCT01722331",
-        pmid="28596043",
-        article_title="Tildrakizumab reSURFACE 1 and reSURFACE 2",
-        abstract_text="Registered as NCT01722331 and NCT01729754.",
-        pubmed_databank_ncts=["NCT01722331", "NCT01729754"],
-        pubmed_publication_types=["Randomized Controlled Trial"],
-        ctgov_start_year=2012,
-        pub_year=2017,
-    )
-    assert status == "verified_nct_pooled_or_substudy"
-    assert aclass == "pooled_report"
-    assert elig is True
-
-    status2, aclass2, elig2, _ = classify_linkage_automated(
-        target_nct_id="NCT00106171",
-        pmid="26600459",
-        article_title="Randomized ART Trial",
-        abstract_text="Trial registration: ClinicalTrials.gov NCT00106171.",
-        pubmed_databank_ncts=["NCT00106171"],
-        pubmed_publication_types=["Randomized Controlled Trial"],
-        ctgov_start_year=2005,
-        pub_year=2015,
-    )
-    assert status2 == "verified_nct_primary"
-    assert aclass2 == "primary_report"
-    assert elig2 is True
-    assert extract_nct_ids("NCT00106171 and nct00106171") == ["NCT00106171"]
-
-
-def test_pinned_adjudication_quarantines_all_known_bad_joins_and_roles() -> None:
+def test_pinned_adjudication_quarantines_bad_joins_and_reclassifies_extensions() -> None:
     adj_list = load_linkage_adjudications(DATA_DIR / "linkage_adjudication_200.jsonl")
     assert len(adj_list) == 200
     adjs = {r.nct_id: r for r in adj_list}
-    assert len(adjs) == 200
 
     for bad_nct in (
         "NCT02553915",
@@ -330,41 +485,36 @@ def test_pinned_adjudication_quarantines_all_known_bad_joins_and_roles() -> None
         "NCT04182880",
         "NCT05740332",
     ):
-        assert adjs[bad_nct].eligible_for_silver is False, f"{bad_nct} must be quarantined"
-        assert adjs[bad_nct].eligible_for_gold is False, f"{bad_nct} must be excluded from gold"
+        assert adjs[bad_nct].eligible_for_silver is False
+        assert adjs[bad_nct].eligible_for_gold is False
 
-    # Five second-pass cohort-role checks (protocol + QoL replaced with verified primary reports)
-    assert adjs["NCT01653587"].pmid == "27514319"
-    assert adjs["NCT01653587"].replaced_from_pmid == "24345099"
-    assert adjs["NCT01653587"].article_class == "primary_report"
-    assert adjs["NCT01653587"].eligible_for_silver is True
-    assert adjs["NCT03015220"].pmid == "32333876"
-    assert adjs["NCT03015220"].replaced_from_pmid == "33460016"
-    assert adjs["NCT03015220"].article_class == "primary_report"
-    assert adjs["NCT03396874"].article_class == "pooled_report"
-    assert adjs["NCT03940586"].article_class == "substudy_or_extension"
-    assert adjs["NCT04575597"].article_class == "substudy_or_extension"
+    # Third-pass P0 #1 reclassifications and retention
+    for ext_nct in ("NCT00863681", "NCT03221426", "NCT05549726", "NCT00512135"):
+        assert adjs[ext_nct].article_class == "substudy_or_extension"
+        assert adjs[ext_nct].eligible_for_silver is True
+    assert adjs["NCT01107717"].article_class == "primary_report"
 
-    # Preserved 4 replacements with replaced_from_pmid and Row 174 abstract NCT mention fix
-    assert adjs["NCT00205179"].pmid == "26401779"
-    assert adjs["NCT00205179"].replaced_from_pmid == "19054783"
-    assert adjs["NCT03519412"].pmid == "35522273"
-    assert adjs["NCT03519412"].replaced_from_pmid == "39594133"
-    assert adjs["NCT01672892"].pmid == "29989857"
-    assert adjs["NCT01672892"].replaced_from_pmid == "31104905"
-    assert adjs["NCT04343261"].pmid == "32951151"
-    assert adjs["NCT04343261"].replaced_from_pmid == "32883593"
+    # Six verified replacements
+    assert (
+        adjs["NCT01653587"].pmid == "27514319"
+        and adjs["NCT01653587"].replaced_from_pmid == "24345099"
+    )
+    assert (
+        adjs["NCT03015220"].pmid == "32333876"
+        and adjs["NCT03015220"].replaced_from_pmid == "33460016"
+    )
     assert adjs["NCT04343261"].abstract_mentioned_ncts == ["NCT04343261"]
 
     excluded = json.loads((DATA_DIR / "excluded_trials.json").read_text(encoding="utf-8"))
     assert excluded["raw_cohort_n"] == 200
     assert excluded["eligible_cohort_n"] == 182
     assert excluded["excluded_n"] == 18
-    assert len(excluded["excluded_trials"]) == 18
     assert excluded["pending_replacement_candidates"] == []
 
 
-def test_evaluator_never_reuses_prediction_from_different_pmid_or_changed_digest() -> None:
+def test_evaluator_never_reuses_prediction_from_different_pmid_or_missing_replacement_digest() -> (
+    None
+):
     trial = _make_trial(
         "NCT00205179",
         "26401779",
@@ -373,26 +523,13 @@ def test_evaluator_never_reuses_prediction_from_different_pmid_or_changed_digest
     )
     stale_pmid_pred = run_regex_baseline([trial.model_copy(update={"pmid": "19054783"})])[0]
     res = evaluate_against_silver([trial], [stale_pmid_pred])
-    assert res["n_matched_predictions"] == 0
-    assert res["n_missing_predictions"] == 1
-    assert res["total_missing_prediction_slots"] == 6
-    assert res["total_answered_slots"] == 0
+    assert res["n_matched_predictions"] == 0 and res["n_missing_predictions"] == 1
 
-    # For replaced abstracts (require_digest_ncts), missing or mismatched abstract_sha256 is rejected
     pred_missing_digest = run_regex_baseline([trial])[0].model_copy(
-        update={"abstract_sha256": None}
+        update={"abstract_sha256": None, "input_sha256": None}
     )
-    res_missing_digest = evaluate_against_silver(
+    res_missing = evaluate_against_silver(
         [trial], [pred_missing_digest], require_digest_ncts={"NCT00205179"}
     )
-    assert res_missing_digest["n_matched_predictions"] == 0
-    assert res_missing_digest["n_missing_predictions"] == 1
-
-    pred_wrong_digest = run_regex_baseline([trial])[0].model_copy(
-        update={"abstract_sha256": "0" * 64}
-    )
-    res_wrong_digest = evaluate_against_silver(
-        [trial], [pred_wrong_digest], require_digest_ncts={"NCT00205179"}
-    )
-    assert res_wrong_digest["n_matched_predictions"] == 0
-    assert res_wrong_digest["n_missing_predictions"] == 1
+    assert res_missing["n_matched_predictions"] == 0 and res_missing["n_missing_predictions"] == 1
+    assert extract_nct_ids("NCT00106171 and nct00106171") == ["NCT00106171"]

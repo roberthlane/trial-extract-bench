@@ -19,6 +19,7 @@ from trial_extract_bench.metrics import (
     trial_cluster_paired_permutation_p,
     wilson_ci,
 )
+from trial_extract_bench.prompts import compute_input_sha256
 from trial_extract_bench.schema import (
     AbstractSection,
     GoldAuditRecord,
@@ -27,6 +28,8 @@ from trial_extract_bench.schema import (
     RegistryLabels,
     TrialExtraction,
     TrialRecord,
+    compute_abstract_sha256,
+    compute_title_sha256,
 )
 
 
@@ -98,15 +101,18 @@ def test_field_matching_tolerances_and_gold_null_discipline_and_tradeoff() -> No
     )
 
     abstract = "A randomized phase 3 trial enrolled 200 patients to drug vs placebo. " * 6
+    title = "Test RCT"
+    abs_sha = compute_abstract_sha256(abstract)
+    title_sha = compute_title_sha256(title)
     trial = TrialRecord(
         nct_id="NCT00000001",
         pmid="12345678",
         pub_year=2024,
         journal="Test J",
-        article_title="Test RCT",
+        article_title=title,
         abstract_text=abstract,
         abstract_sections=[AbstractSection(label=None, text=abstract)],
-        abstract_sha256="a" * 64,
+        abstract_sha256=abs_sha,
         registry_labels=RegistryLabels(
             enrollment_n=205,  # Registry drift vs abstract 200
             enrollment_type="ACTUAL",
@@ -123,6 +129,8 @@ def test_field_matching_tolerances_and_gold_null_discipline_and_tradeoff() -> No
     gold = GoldAuditRecord(
         nct_id="NCT00000001",
         pmid="12345678",
+        abstract_sha256=abs_sha,
+        article_title_sha256=title_sha,
         auditor="Test Auditor",
         audited_at_utc="2026-12-01T00:00:00Z",
         fields={
@@ -173,9 +181,11 @@ def test_field_matching_tolerances_and_gold_null_discipline_and_tradeoff() -> No
     pred = ModelPredictionRecord(
         nct_id="NCT00000001",
         pmid="12345678",
+        abstract_sha256=abs_sha,
+        input_sha256=compute_input_sha256(trial, "extract-v1"),
         model_id="test-model",
         provider="test",
-        prompt_version="v1",
+        prompt_version="extract-v1",
         schema_valid=True,
         latency_ms=10.0,
         raw_response="{}",

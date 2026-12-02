@@ -2,32 +2,74 @@
   "n_raw_fetched_trials": 200,
   "n_quarantined_trials": 18,
   "n_silver_trials": 182,
-  "n_primary_report_trials": 149,
+  "n_primary_report_trials": 145,
   "n_pooled_report_trials": 14,
-  "n_substudy_trials": 19,
+  "n_substudy_trials": 23,
   "n_gold_audited_trials": 36,
   "gold_audit_kind": "ai_assisted_reference",
   "gold_audit_codebook_version": "codebook-v2",
-  "gold_audit_auditor": "Antigravity AI-Assisted Verbatim Reference Audit (codebook-v2; initial pass blind to model outputs, subsequent codebook revisions tracked in history)",
+  "gold_audit_auditor": "Antigravity AI-Assisted Verbatim Reference Audit (codebook-v2; initial pass blind to model outputs, later revisions after model runs tracked in history)",
   "models_evaluated": 6,
   "cohort_linkage_counts": {
-    "corroborated_metadata_pooled_or_substudy": 15,
-    "corroborated_metadata_primary": 65,
+    "corroborated_metadata_pooled_or_substudy": 16,
+    "corroborated_metadata_primary": 64,
     "quarantined_background": 13,
     "quarantined_conflict": 5,
-    "verified_nct_pooled_or_substudy": 18,
-    "verified_nct_primary": 84
+    "verified_nct_pooled_or_substudy": 21,
+    "verified_nct_primary": 81
   },
   "eligible_article_class_counts": {
     "pooled_report": 14,
-    "primary_report": 149,
-    "substudy_or_extension": 19
+    "primary_report": 145,
+    "substudy_or_extension": 23
+  },
+  "replacement_lineage_and_quality": {
+    "replaced_trials_n": 6,
+    "replaced_ncts": [
+      "NCT00205179",
+      "NCT01653587",
+      "NCT01672892",
+      "NCT03015220",
+      "NCT03519412",
+      "NCT04343261"
+    ],
+    "expected_prediction_rows_n": 36,
+    "input_lineage_verified_rows_n": 36,
+    "schema_valid_rows_n": 35,
+    "schema_invalid_rows_n": 1,
+    "schema_invalid_details": [
+      {
+        "model_id": "qwen/qwen-2.5-72b-instruct",
+        "nct_id": "NCT01672892",
+        "pmid": "29989857",
+        "schema_error": "schema_validation_error: 1 validation error for TrialExtraction"
+      }
+    ],
+    "non_null_fields_on_valid_rows_n": 145,
+    "quote_exact_n": 137,
+    "quote_normalized_only_n": 6,
+    "quote_ungrounded_n": 2,
+    "quote_missing_n": 0
   },
   "cost_summary": {
-    "provider_reported_raw_usd": 0.342495,
-    "provider_reported_eligible_usd": 0.314792,
-    "rate_card_estimated_raw_usd": 3.283775,
-    "rate_card_estimated_eligible_usd": 3.010966,
+    "provider_reported_raw_usd": 0.011083,
+    "provider_reported_eligible_usd": 0.011083,
+    "provider_reported_rows_raw": 18,
+    "provider_reported_rows_eligible": 18,
+    "rate_card_estimated_raw_usd": 0.097374,
+    "rate_card_estimated_eligible_usd": 0.097374,
+    "rate_card_estimated_rows_raw": 12,
+    "rate_card_estimated_rows_eligible": 12,
+    "legacy_untagged_raw_usd": 3.517813,
+    "legacy_untagged_eligible_usd": 3.217301,
+    "legacy_untagged_rows_raw": 970,
+    "legacy_untagged_rows_eligible": 880,
+    "legacy_untagged_openrouter_raw_usd": 0.331412,
+    "legacy_untagged_openrouter_eligible_usd": 0.303709,
+    "legacy_untagged_direct_raw_usd": 3.186401,
+    "legacy_untagged_direct_eligible_usd": 2.913592,
+    "zero_cost_local_rows_raw": 200,
+    "zero_cost_local_rows_eligible": 182,
     "combined_raw_usd": 3.62627,
     "combined_eligible_usd": 3.325758
   },
@@ -181,11 +223,12 @@
   "methodology": {
     "inference_policy": "Primary 95% CIs use deterministic trial-clustered percentile bootstrap (2,000 whole-trial resamples, seed=20261202) to preserve within-trial correlation. When all clusters have 0% or 100% events, intervals fall back to cluster-count Wilson bounds and are explicitly tagged via *_ci95_method ('wilson_zero_event_fallback' / 'wilson_all_event_fallback'). Slot-level Wilson CIs are retained alongside as descriptive secondary bounds.",
     "multiple_comparison_policy": "All 15 pairwise model comparisons use two-sided trial-clustered paired sign-flip permutation tests (exact for <=18 discordant trials, 20,000 Monte Carlo resamples otherwise) with Holm-Bonferroni FWER adjustment at alpha=0.05. Non-significant pairs are labeled 'No difference detected' (never 'statistically tied').",
-    "quote_verification_scope": "quote_substring_match_rate verifies verbatim text presence (exact or punctuation-normalized substring) in the source PubMed abstract only; it does not verify semantic entailment or logical support.",
-    "schema_and_confidence_scope": "Outputs are validated with Pydantic v2 (standard primitive coercion enabled on ints/booleans/floats, with strict enum, range, and non-null quote validators). Per-field confidence values are model-reported self-assessed scores in [0, 1] (not post-hoc calibrated probabilities); calibration error is evaluated via ECE and Brier score.",
-    "audit_provenance_scope": "The 36-trial reference audit is an AI-assisted reference audit conducted under codebook-v2 following a blind-to-model-outputs protocol with programmatic exact-substring verification on every stated field; no automated runtime lock proving model-output isolation is retained in provenance.",
-    "cost_basis": "OpenRouter models (gpt-4.1-mini, llama-3.3-70b, qwen-2.5-72b) record provider-reported usage.cost per response (falling back to MODEL_PRESETS only if absent). Direct API models (claude-sonnet-4-6, gemini-3.5-flash) are rate-card estimates (recorded prompt/completion tokens x published per-1M-token pricing in MODEL_PRESETS, not reconciled invoices). Regex baseline is $0.00 local Python.",
-    "latency_timing_boundary": "Client-side wall-clock HTTP round-trip time of the final timed successful API attempt (includes network RTT, provider queueing/TTFT, and generation; excludes prior failed-attempt retry backoff and local JSONL disk I/O).",
+    "quote_verification_scope": "The extraction prompt requests a short verbatim quote for each non-null value, while Pydantic allows quote=null on non-null predictions (clearing orphan quotes only when value=null). quote_substring_match_rate and orthogonal quote_audit_flags track verbatim text presence (exact or punctuation-normalized substring) and missing quotes separately in the source PubMed abstract only; they do not verify semantic entailment.",
+    "schema_and_confidence_scope": "Outputs are validated with Pydantic v2 (standard primitive coercion enabled on ints/booleans/floats; strict enum and numeric range checks; quote may be null on non-null predictions and is audited separately). Per-field confidence values are model-reported self-assessed scores in [0, 1] (not calibrated probabilities); calibration error is evaluated via ECE and Brier score. Masking 'clinical' metrics measure agreement after coarsening DOUBLE_BLIND and TRIPLE_OR_QUADRUPLE_BLIND into DOUBLE_PLUS_BLIND.",
+    "audit_provenance_scope": "The 36-trial reference audit is an AI-assisted reference audit under codebook-v2. Model-output blindness applies only to the initial first pass (2026-12-02T17:52:48Z); later codebook revisions occurred after model predictions existed in the repository and are logged in revision_history (no independently sealed blindness transcript is retained).",
+    "cost_basis": "Spend is aggregated strictly by recorded row-level cost_source so an OpenRouter rate-card fallback cannot count as provider-reported. Across the 1,000 raw LLM calls, explicit row-level tags cover the 30 replacement calls (18 provider_reported, 12 rate_card_estimate); the 970 legacy API rows lacking a recorded cost_source tag are reported separately as legacy_untagged (inferred OpenRouter usage.cost-or-fallback vs. direct token rate-card estimate) rather than verified provider-reported spend. Regex baseline is $0.00 local Python.",
+    "latency_timing_boundary": "Elapsed client-side wall-clock time for the final successful provider call, including HTTP round-trip and JSON response decoding, and excluding prior failed-attempt retry backoff and local disk writes.",
+    "input_lineage_policy": "Every evaluation and resume gate recomputes live SHA-256 digests from trial abstract_text and article_title bytes. New runs stamp both abstract_sha256 and input_sha256 (input-v1 fingerprint of title, abstract, system prompt, serialized user prompt, and prompt_version). Legacy pre-input-v1 pinned predictions without input_sha256 are accepted only under explicit verified snapshot bindings (<= 2026-12-02T22:20:00Z, matching live abstract_sha256 and article_title_sha256 from linkage_adjudication_200.jsonl, and mandatory live abstract_sha256 on all replaced trials); historical outputs are never backfilled.",
     "abstract_redistribution_rights": "Repository software code is MIT-licensed. ClinicalTrials.gov records are submitted by third-party study sponsors/investigators and made publicly available under NLM ClinicalTrials.gov Terms & Conditions without warranty (third-party rights may apply). PubMed bibliographic metadata is public via NCBI/NLM, while publisher-authored abstract prose remains subject to publisher copyright terms."
   },
   "leaderboard": [
@@ -475,7 +518,33 @@
       "prediction_file": "claude-sonnet_predictions.jsonl",
       "n_predicted_trials_raw": 200,
       "n_predicted_trials": 182,
-      "cost_basis": "rate_card_estimate_from_tokens",
+      "cost_basis": "mixed_rate_card_and_legacy_untagged",
+      "cost_source_breakdown_raw": {
+        "cost_basis": "mixed_rate_card_and_legacy_untagged",
+        "provider_reported_usd": 0.0,
+        "provider_reported_rows": 0,
+        "rate_card_estimated_usd": 0.091524,
+        "rate_card_estimated_rows": 6,
+        "legacy_untagged_usd": 2.986941,
+        "legacy_untagged_rows": 194,
+        "legacy_untagged_openrouter_usd": 0.0,
+        "legacy_untagged_direct_usd": 2.986941,
+        "zero_cost_local_rows": 0,
+        "total_usd": 3.078465
+      },
+      "cost_source_breakdown_eligible": {
+        "cost_basis": "mixed_rate_card_and_legacy_untagged",
+        "provider_reported_usd": 0.0,
+        "provider_reported_rows": 0,
+        "rate_card_estimated_usd": 0.091524,
+        "rate_card_estimated_rows": 6,
+        "legacy_untagged_usd": 2.730789,
+        "legacy_untagged_rows": 176,
+        "legacy_untagged_openrouter_usd": 0.0,
+        "legacy_untagged_direct_usd": 2.730789,
+        "zero_cost_local_rows": 0,
+        "total_usd": 2.822313
+      },
       "total_cost_raw_200_usd": 3.078465,
       "cost_per_1k_trials_usd": 15.5072,
       "slot_dispositions": {
@@ -503,11 +572,11 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 149,
-          "evaluatable_slots": 860,
-          "coverage": 0.868605,
-          "exact_accuracy": 0.716279,
-          "precision_when_answered": 0.824632
+          "n_trials": 145,
+          "evaluatable_slots": 838,
+          "coverage": 0.867542,
+          "exact_accuracy": 0.713604,
+          "precision_when_answered": 0.822558
         },
         "pooled_report": {
           "n_trials": 14,
@@ -517,11 +586,11 @@
           "precision_when_answered": 0.608696
         },
         "substudy_or_extension": {
-          "n_trials": 19,
-          "evaluatable_slots": 106,
-          "coverage": 0.754717,
-          "exact_accuracy": 0.40566,
-          "precision_when_answered": 0.5375
+          "n_trials": 23,
+          "evaluatable_slots": 128,
+          "coverage": 0.78125,
+          "exact_accuracy": 0.476562,
+          "precision_when_answered": 0.61
         }
       },
       "gold_audit": {
@@ -956,7 +1025,33 @@
       "prediction_file": "gpt-4.1-mini_predictions.jsonl",
       "n_predicted_trials_raw": 200,
       "n_predicted_trials": 182,
-      "cost_basis": "provider_reported_openrouter_usage",
+      "cost_basis": "mixed_provider_reported_and_legacy_untagged",
+      "cost_source_breakdown_raw": {
+        "cost_basis": "mixed_provider_reported_and_legacy_untagged",
+        "provider_reported_usd": 0.004675,
+        "provider_reported_rows": 6,
+        "rate_card_estimated_usd": 0.0,
+        "rate_card_estimated_rows": 0,
+        "legacy_untagged_usd": 0.156711,
+        "legacy_untagged_rows": 194,
+        "legacy_untagged_openrouter_usd": 0.156711,
+        "legacy_untagged_direct_usd": 0.0,
+        "zero_cost_local_rows": 0,
+        "total_usd": 0.161386
+      },
+      "cost_source_breakdown_eligible": {
+        "cost_basis": "mixed_provider_reported_and_legacy_untagged",
+        "provider_reported_usd": 0.004675,
+        "provider_reported_rows": 6,
+        "rate_card_estimated_usd": 0.0,
+        "rate_card_estimated_rows": 0,
+        "legacy_untagged_usd": 0.144377,
+        "legacy_untagged_rows": 176,
+        "legacy_untagged_openrouter_usd": 0.144377,
+        "legacy_untagged_direct_usd": 0.0,
+        "zero_cost_local_rows": 0,
+        "total_usd": 0.149052
+      },
       "total_cost_raw_200_usd": 0.161386,
       "cost_per_1k_trials_usd": 0.819,
       "slot_dispositions": {
@@ -985,11 +1080,11 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 149,
-          "evaluatable_slots": 860,
-          "coverage": 0.825581,
-          "exact_accuracy": 0.686047,
-          "precision_when_answered": 0.830986
+          "n_trials": 145,
+          "evaluatable_slots": 838,
+          "coverage": 0.824582,
+          "exact_accuracy": 0.687351,
+          "precision_when_answered": 0.833575
         },
         "pooled_report": {
           "n_trials": 14,
@@ -999,11 +1094,11 @@
           "precision_when_answered": 0.602941
         },
         "substudy_or_extension": {
-          "n_trials": 19,
-          "evaluatable_slots": 106,
-          "coverage": 0.660377,
-          "exact_accuracy": 0.339623,
-          "precision_when_answered": 0.514286
+          "n_trials": 23,
+          "evaluatable_slots": 128,
+          "coverage": 0.695312,
+          "exact_accuracy": 0.390625,
+          "precision_when_answered": 0.561798
         }
       },
       "gold_audit": {
@@ -1438,7 +1533,33 @@
       "prediction_file": "gemini-3.5-flash_predictions.jsonl",
       "n_predicted_trials_raw": 200,
       "n_predicted_trials": 182,
-      "cost_basis": "rate_card_estimate_from_tokens",
+      "cost_basis": "mixed_rate_card_and_legacy_untagged",
+      "cost_source_breakdown_raw": {
+        "cost_basis": "mixed_rate_card_and_legacy_untagged",
+        "provider_reported_usd": 0.0,
+        "provider_reported_rows": 0,
+        "rate_card_estimated_usd": 0.00585,
+        "rate_card_estimated_rows": 6,
+        "legacy_untagged_usd": 0.19946,
+        "legacy_untagged_rows": 194,
+        "legacy_untagged_openrouter_usd": 0.0,
+        "legacy_untagged_direct_usd": 0.19946,
+        "zero_cost_local_rows": 0,
+        "total_usd": 0.20531
+      },
+      "cost_source_breakdown_eligible": {
+        "cost_basis": "mixed_rate_card_and_legacy_untagged",
+        "provider_reported_usd": 0.0,
+        "provider_reported_rows": 0,
+        "rate_card_estimated_usd": 0.00585,
+        "rate_card_estimated_rows": 6,
+        "legacy_untagged_usd": 0.182803,
+        "legacy_untagged_rows": 176,
+        "legacy_untagged_openrouter_usd": 0.0,
+        "legacy_untagged_direct_usd": 0.182803,
+        "zero_cost_local_rows": 0,
+        "total_usd": 0.188653
+      },
       "total_cost_raw_200_usd": 0.20531,
       "cost_per_1k_trials_usd": 1.0366,
       "slot_dispositions": {
@@ -1466,11 +1587,11 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 149,
-          "evaluatable_slots": 860,
-          "coverage": 0.825581,
-          "exact_accuracy": 0.681395,
-          "precision_when_answered": 0.825352
+          "n_trials": 145,
+          "evaluatable_slots": 838,
+          "coverage": 0.823389,
+          "exact_accuracy": 0.680191,
+          "precision_when_answered": 0.826087
         },
         "pooled_report": {
           "n_trials": 14,
@@ -1480,11 +1601,11 @@
           "precision_when_answered": 0.609375
         },
         "substudy_or_extension": {
-          "n_trials": 19,
-          "evaluatable_slots": 106,
-          "coverage": 0.622642,
-          "exact_accuracy": 0.339623,
-          "precision_when_answered": 0.545455
+          "n_trials": 23,
+          "evaluatable_slots": 128,
+          "coverage": 0.671875,
+          "exact_accuracy": 0.40625,
+          "precision_when_answered": 0.604651
         }
       },
       "gold_audit": {
@@ -1919,7 +2040,33 @@
       "prediction_file": "llama-3.3-70b_predictions.jsonl",
       "n_predicted_trials_raw": 200,
       "n_predicted_trials": 182,
-      "cost_basis": "provider_reported_openrouter_usage",
+      "cost_basis": "mixed_provider_reported_and_legacy_untagged",
+      "cost_source_breakdown_raw": {
+        "cost_basis": "mixed_provider_reported_and_legacy_untagged",
+        "provider_reported_usd": 0.003494,
+        "provider_reported_rows": 6,
+        "rate_card_estimated_usd": 0.0,
+        "rate_card_estimated_rows": 0,
+        "legacy_untagged_usd": 0.075969,
+        "legacy_untagged_rows": 194,
+        "legacy_untagged_openrouter_usd": 0.075969,
+        "legacy_untagged_direct_usd": 0.0,
+        "zero_cost_local_rows": 0,
+        "total_usd": 0.079463
+      },
+      "cost_source_breakdown_eligible": {
+        "cost_basis": "mixed_provider_reported_and_legacy_untagged",
+        "provider_reported_usd": 0.003494,
+        "provider_reported_rows": 6,
+        "rate_card_estimated_usd": 0.0,
+        "rate_card_estimated_rows": 0,
+        "legacy_untagged_usd": 0.068268,
+        "legacy_untagged_rows": 176,
+        "legacy_untagged_openrouter_usd": 0.068268,
+        "legacy_untagged_direct_usd": 0.0,
+        "zero_cost_local_rows": 0,
+        "total_usd": 0.071762
+      },
       "total_cost_raw_200_usd": 0.079463,
       "cost_per_1k_trials_usd": 0.3943,
       "slot_dispositions": {
@@ -1948,11 +2095,11 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 149,
-          "evaluatable_slots": 860,
-          "coverage": 0.798837,
-          "exact_accuracy": 0.668605,
-          "precision_when_answered": 0.836972
+          "n_trials": 145,
+          "evaluatable_slots": 838,
+          "coverage": 0.798329,
+          "exact_accuracy": 0.668258,
+          "precision_when_answered": 0.83707
         },
         "pooled_report": {
           "n_trials": 14,
@@ -1962,11 +2109,11 @@
           "precision_when_answered": 0.567164
         },
         "substudy_or_extension": {
-          "n_trials": 19,
-          "evaluatable_slots": 106,
-          "coverage": 0.622642,
-          "exact_accuracy": 0.311321,
-          "precision_when_answered": 0.5
+          "n_trials": 23,
+          "evaluatable_slots": 128,
+          "coverage": 0.65625,
+          "exact_accuracy": 0.375,
+          "precision_when_answered": 0.571429
         }
       },
       "gold_audit": {
@@ -2401,7 +2548,33 @@
       "prediction_file": "qwen-2.5-72b_predictions.jsonl",
       "n_predicted_trials_raw": 200,
       "n_predicted_trials": 182,
-      "cost_basis": "provider_reported_openrouter_usage",
+      "cost_basis": "mixed_provider_reported_and_legacy_untagged",
+      "cost_source_breakdown_raw": {
+        "cost_basis": "mixed_provider_reported_and_legacy_untagged",
+        "provider_reported_usd": 0.002914,
+        "provider_reported_rows": 6,
+        "rate_card_estimated_usd": 0.0,
+        "rate_card_estimated_rows": 0,
+        "legacy_untagged_usd": 0.098732,
+        "legacy_untagged_rows": 194,
+        "legacy_untagged_openrouter_usd": 0.098732,
+        "legacy_untagged_direct_usd": 0.0,
+        "zero_cost_local_rows": 0,
+        "total_usd": 0.101646
+      },
+      "cost_source_breakdown_eligible": {
+        "cost_basis": "mixed_provider_reported_and_legacy_untagged",
+        "provider_reported_usd": 0.002914,
+        "provider_reported_rows": 6,
+        "rate_card_estimated_usd": 0.0,
+        "rate_card_estimated_rows": 0,
+        "legacy_untagged_usd": 0.091064,
+        "legacy_untagged_rows": 176,
+        "legacy_untagged_openrouter_usd": 0.091064,
+        "legacy_untagged_direct_usd": 0.0,
+        "zero_cost_local_rows": 0,
+        "total_usd": 0.093978
+      },
       "total_cost_raw_200_usd": 0.101646,
       "cost_per_1k_trials_usd": 0.5164,
       "slot_dispositions": {
@@ -2430,11 +2603,11 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 149,
-          "evaluatable_slots": 860,
-          "coverage": 0.782558,
-          "exact_accuracy": 0.655814,
-          "precision_when_answered": 0.838039
+          "n_trials": 145,
+          "evaluatable_slots": 838,
+          "coverage": 0.781623,
+          "exact_accuracy": 0.655131,
+          "precision_when_answered": 0.838168
         },
         "pooled_report": {
           "n_trials": 14,
@@ -2444,11 +2617,11 @@
           "precision_when_answered": 0.650794
         },
         "substudy_or_extension": {
-          "n_trials": 19,
-          "evaluatable_slots": 106,
-          "coverage": 0.622642,
-          "exact_accuracy": 0.330189,
-          "precision_when_answered": 0.530303
+          "n_trials": 23,
+          "evaluatable_slots": 128,
+          "coverage": 0.65625,
+          "exact_accuracy": 0.390625,
+          "precision_when_answered": 0.595238
         }
       },
       "gold_audit": {
@@ -2884,6 +3057,32 @@
       "n_predicted_trials_raw": 200,
       "n_predicted_trials": 182,
       "cost_basis": "zero_cost_local_python",
+      "cost_source_breakdown_raw": {
+        "cost_basis": "zero_cost_local_python",
+        "provider_reported_usd": 0.0,
+        "provider_reported_rows": 0,
+        "rate_card_estimated_usd": 0.0,
+        "rate_card_estimated_rows": 0,
+        "legacy_untagged_usd": 0.0,
+        "legacy_untagged_rows": 0,
+        "legacy_untagged_openrouter_usd": 0.0,
+        "legacy_untagged_direct_usd": 0.0,
+        "zero_cost_local_rows": 200,
+        "total_usd": 0.0
+      },
+      "cost_source_breakdown_eligible": {
+        "cost_basis": "zero_cost_local_python",
+        "provider_reported_usd": 0.0,
+        "provider_reported_rows": 0,
+        "rate_card_estimated_usd": 0.0,
+        "rate_card_estimated_rows": 0,
+        "legacy_untagged_usd": 0.0,
+        "legacy_untagged_rows": 0,
+        "legacy_untagged_openrouter_usd": 0.0,
+        "legacy_untagged_direct_usd": 0.0,
+        "zero_cost_local_rows": 182,
+        "total_usd": 0.0
+      },
       "total_cost_raw_200_usd": 0.0,
       "cost_per_1k_trials_usd": 0.0,
       "slot_dispositions": {
@@ -2911,11 +3110,11 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 149,
-          "evaluatable_slots": 860,
-          "coverage": 0.515116,
-          "exact_accuracy": 0.403488,
-          "precision_when_answered": 0.783296
+          "n_trials": 145,
+          "evaluatable_slots": 838,
+          "coverage": 0.516706,
+          "exact_accuracy": 0.404535,
+          "precision_when_answered": 0.78291
         },
         "pooled_report": {
           "n_trials": 14,
@@ -2925,11 +3124,11 @@
           "precision_when_answered": 0.727273
         },
         "substudy_or_extension": {
-          "n_trials": 19,
-          "evaluatable_slots": 106,
-          "coverage": 0.377358,
-          "exact_accuracy": 0.216981,
-          "precision_when_answered": 0.575
+          "n_trials": 23,
+          "evaluatable_slots": 128,
+          "coverage": 0.390625,
+          "exact_accuracy": 0.242188,
+          "precision_when_answered": 0.62
         }
       },
       "gold_audit": {

@@ -6,8 +6,10 @@ import json
 from pathlib import Path
 
 import httpx
+import pytest
 
-from trial_extract_bench.prompts import parse_extraction_json
+from trial_extract_bench.metrics import LEGACY_SNAPSHOT_CUTOFF_UTC, prediction_matches_trial
+from trial_extract_bench.prompts import PROMPT_VERSION, compute_input_sha256, parse_extraction_json
 from trial_extract_bench.runner import (
     MODEL_PRESETS,
     ModelSpec,
@@ -16,7 +18,12 @@ from trial_extract_bench.runner import (
     load_dotenv_if_present,
     run_model_benchmark,
 )
-from trial_extract_bench.schema import AbstractSection, RegistryLabels, TrialRecord
+from trial_extract_bench.schema import (
+    AbstractSection,
+    RegistryLabels,
+    TrialRecord,
+    compute_abstract_sha256,
+)
 
 SAMPLE_PAYLOAD = {
     "enrollment_n": {"value": 240, "quote": "240 patients", "confidence": 0.93},
@@ -41,7 +48,7 @@ def _sample_trial(nct_id: str = "NCT00000101", pmid: str = "99990001") -> TrialR
         article_title="Mock Phase 3 RCT",
         abstract_text=abstract,
         abstract_sections=[AbstractSection(label="METHODS", text=abstract)],
-        abstract_sha256="b" * 64,
+        abstract_sha256=compute_abstract_sha256(abstract),
         registry_labels=RegistryLabels(
             enrollment_n=240,
             enrollment_type="ACTUAL",
@@ -169,6 +176,118 @@ def test_resumable_runner_skips_already_pinned_trials(tmp_path: Path) -> None:
             spec, trials, tmp_path, api_key="k", limit=3, sleep_s=0, client=client
         )
         assert len(resumed) == 3 and calls == 3
+        assert all(r.input_sha256 is not None for r in resumed)
+
+
+def test_resume_and_scoring_agree_on_missing_replacement_digest_and_title_change(
+    tmp_path: Path,
+) -> None:
+    trial = _sample_trial("NCT00205179", "26401779")
+    spec = MODEL_PRESETS["llama-3.3-70b"]
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps(SAMPLE_PAYLOAD)}}],
+                "usage": {"prompt_tokens": 400, "completion_tokens": 180, "cost": 0.0002},
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        first = run_model_benchmark(
+            spec,
+            [trial],
+            tmp_path,
+            api_key="k",
+            sleep_s=0,
+            require_digest_ncts={"NCT00205179"},
+            client=client,
+        )
+        assert calls == 1
+        assert first[0].input_sha256 == compute_input_sha256(trial, PROMPT_VERSION)
+
+        # Strip digests from cached prediction: strict scoring AND resume must BOTH reject it!
+        out_path = tmp_path / "llama-3.3-70b_predictions.jsonl"
+        legacy_missing = first[0].model_copy(update={"abstract_sha256": None, "input_sha256": None})
+        out_path.write_text(legacy_missing.model_dump_json() + "\n", encoding="utf-8")
+        assert prediction_matches_trial(legacy_missing, trial, require_digest=True) is False
+
+        rerun = run_model_benchmark(
+            spec,
+            [trial],
+            tmp_path,
+            api_key="k",
+            sleep_s=0,
+            require_digest_ncts={"NCT00205179"},
+            client=client,
+        )
+        assert calls == 2
+        assert prediction_matches_trial(rerun[0], trial, require_digest=True) is True
+
+        # Title-only change invalidates cached input_sha256 in both scoring and resume!
+        renamed_trial = trial.model_copy(update={"article_title": "Changed Title Only"})
+        assert prediction_matches_trial(rerun[0], renamed_trial, require_digest=True) is False
+        rerun_title = run_model_benchmark(
+            spec,
+            [renamed_trial],
+            tmp_path,
+            api_key="k",
+            sleep_s=0,
+            require_digest_ncts={"NCT00205179"},
+            client=client,
+        )
+        assert calls == 3
+        assert rerun_title[0].input_sha256 == compute_input_sha256(renamed_trial, PROMPT_VERSION)
+
+        # Tampered abstract bytes with stale stored hash raises ValueError in invoke_model_once
+        tampered = trial.model_copy(update={"abstract_text": "Tampered text! " * 20})
+        with pytest.raises(ValueError, match="live abstract_text bytes"):
+            invoke_model_once(client, spec, "k", tampered)
+
+        # Explicit legacy snapshot compatibility boundary:
+        # - Fails closed without explicit legacy_snapshot_digests
+        legacy_pre_cutoff = first[0].model_copy(
+            update={"input_sha256": None, "timestamp_utc": "2026-12-02T22:15:00Z"}
+        )
+        assert prediction_matches_trial(legacy_pre_cutoff, trial, require_digest=True) is False
+        # - Accepted ONLY when bound to matching live (abstract_sha256, article_title_sha256) snapshot
+        snap = {
+            (trial.nct_id, trial.pmid): (
+                trial.actual_abstract_sha256(),
+                trial.actual_title_sha256(),
+            )
+        }
+        assert (
+            prediction_matches_trial(
+                legacy_pre_cutoff, trial, require_digest=True, legacy_snapshot_digests=snap
+            )
+            is True
+        )
+        # - Title-only tamper STILL fails closed even under legacy snapshot bindings!
+        assert (
+            prediction_matches_trial(
+                legacy_pre_cutoff,
+                renamed_trial,
+                require_digest=True,
+                legacy_snapshot_digests=snap,
+            )
+            is False
+        )
+        # - Post-cutoff predictions lacking input_sha256 fail closed even under snapshot bindings!
+        post_cutoff_missing = legacy_pre_cutoff.model_copy(
+            update={"timestamp_utc": "2026-12-02T22:25:00Z"}
+        )
+        assert post_cutoff_missing.timestamp_utc > LEGACY_SNAPSHOT_CUTOFF_UTC
+        assert (
+            prediction_matches_trial(
+                post_cutoff_missing, trial, require_digest=True, legacy_snapshot_digests=snap
+            )
+            is False
+        )
 
 
 def test_dry_run_estimator_and_dotenv_loader(tmp_path: Path, monkeypatch) -> None:

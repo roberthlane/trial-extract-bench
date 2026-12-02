@@ -14,12 +14,14 @@ from trial_extract_bench.linkage import (
     filter_eligible_trials,
     load_linkage_adjudications,
 )
-from trial_extract_bench.metrics import evaluate_against_silver
+from trial_extract_bench.metrics import build_legacy_snapshot_digests, evaluate_against_silver
 from trial_extract_bench.schema import (
     EXTRACTION_FIELDS,
     GoldAuditRecord,
     ModelPredictionRecord,
     TrialRecord,
+    compute_abstract_sha256,
+    compute_title_sha256,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -72,11 +74,12 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
     adjudications = load_linkage_adjudications(DATA_DIR / "linkage_adjudication_200.jsonl")
     assert len(adjudications) == 200
 
-    # Every adjudication row must bind exact (nct_id, pmid, abstract_sha256) and accurate abstract NCT mentions
+    # Every adjudication row must bind exact live (nct_id, pmid, abstract_sha256, article_title_sha256)
     for adj in adjudications:
         trial = silver_by_nct[adj.nct_id]
         assert adj.pmid == trial.pmid
-        assert adj.abstract_sha256 == trial.abstract_sha256
+        assert adj.abstract_sha256 == compute_abstract_sha256(trial.abstract_text)
+        assert adj.article_title_sha256 == compute_title_sha256(trial.article_title)
         expected_ncts = extract_nct_ids(f"{trial.article_title}\n{trial.abstract_text}")
         assert adj.abstract_mentioned_ncts == expected_ncts, (
             f"abstract_mentioned_ncts drift on {adj.nct_id}"
@@ -87,6 +90,7 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
     eligible_keys = {(r.nct_id, r.pmid) for r in eligible_trials}
     excluded_nct_set = {r.nct_id for r in excluded_records}
     replaced_ncts = {r.nct_id for r in adjudications if r.replaced_from_pmid is not None}
+    legacy_digests = build_legacy_snapshot_digests(adjudications)
 
     assert len(eligible_trials) == 182
     assert len(excluded_records) == 18
@@ -108,13 +112,56 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
     assert summary["n_raw_fetched_trials"] == 200
     assert summary["n_quarantined_trials"] == 18
     assert summary["n_silver_trials"] == 182
-    assert summary["n_primary_report_trials"] == 149
+    assert summary["n_primary_report_trials"] == 145
     assert summary["n_pooled_report_trials"] == 14
-    assert summary["n_substudy_trials"] == 19
+    assert summary["n_substudy_trials"] == 23
     assert summary["pending_replacement_candidates"] == []
     assert summary["models_evaluated"] == len(EXPECTED_PREDICTION_FILES)
     by_file = {row["prediction_file"]: row for row in summary["leaderboard"]}
     assert set(by_file.keys()) == set(EXPECTED_PREDICTION_FILES)
+
+    # Row-level cost provenance integrity
+    cs = summary["cost_summary"]
+    assert cs["provider_reported_rows_raw"] == 18
+    assert cs["provider_reported_rows_eligible"] == 18
+    assert cs["rate_card_estimated_rows_raw"] == 12
+    assert cs["rate_card_estimated_rows_eligible"] == 12
+    assert cs["legacy_untagged_rows_raw"] == 970
+    assert cs["legacy_untagged_rows_eligible"] == 880
+    assert cs["zero_cost_local_rows_raw"] == 200
+    assert cs["zero_cost_local_rows_eligible"] == 182
+    assert (
+        round(
+            cs["provider_reported_raw_usd"]
+            + cs["rate_card_estimated_raw_usd"]
+            + cs["legacy_untagged_raw_usd"],
+            6,
+        )
+        == cs["combined_raw_usd"]
+    )
+    assert (
+        round(
+            cs["provider_reported_eligible_usd"]
+            + cs["rate_card_estimated_eligible_usd"]
+            + cs["legacy_untagged_eligible_usd"],
+            6,
+        )
+        == cs["combined_eligible_usd"]
+    )
+
+    # Replacement lineage vs schema validity vs quote quality integrity
+    rq = summary["replacement_lineage_and_quality"]
+    assert rq["replaced_trials_n"] == 6
+    assert rq["expected_prediction_rows_n"] == 36
+    assert rq["input_lineage_verified_rows_n"] == 36
+    assert rq["schema_valid_rows_n"] == 35
+    assert rq["schema_invalid_rows_n"] == 1
+    assert rq["schema_invalid_details"][0]["nct_id"] == "NCT01672892"
+    assert rq["non_null_fields_on_valid_rows_n"] == 145
+    assert rq["quote_exact_n"] == 137
+    assert rq["quote_normalized_only_n"] == 6
+    assert rq["quote_ungrounded_n"] == 2
+    assert rq["quote_missing_n"] == 0
 
     # Zero quarantined trials may appear in inspectable cases
     case_ncts = {c["nct_id"] for c in summary["inspectable_cases"]}
@@ -128,7 +175,7 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
         assert {(p.nct_id, p.pmid) for p in preds} == raw_keys, (
             f"{fname} contains a prediction whose PMID does not match silver_trials_200.jsonl"
         )
-        # All 4 replaced trials must carry exact abstract_sha256 prediction lineage
+        # All 6 replaced trials must carry exact abstract_sha256 prediction lineage
         by_nct = {p.nct_id: p for p in preds}
         for rnct in replaced_ncts:
             assert by_nct[rnct].abstract_sha256 == silver_by_nct[rnct].abstract_sha256, (
@@ -137,7 +184,10 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
 
         eligible_preds = [p for p in preds if (p.nct_id, p.pmid) in eligible_keys]
         recomputed = evaluate_against_silver(
-            eligible_trials, eligible_preds, require_digest_ncts=replaced_ncts
+            eligible_trials,
+            eligible_preds,
+            require_digest_ncts=replaced_ncts,
+            legacy_snapshot_digests=legacy_digests,
         )
         committed = by_file[fname]
         assert committed["model_id"] == recomputed["model_id"]
@@ -180,11 +230,13 @@ def test_pinned_gold_audit_verbatim_grounding_and_codebook_integrity() -> None:
     for audit in audits:
         trial = by_nct[audit.nct_id]
         assert audit.pmid == trial.pmid
-        assert audit.abstract_sha256 == trial.abstract_sha256
+        assert audit.abstract_sha256 == compute_abstract_sha256(trial.abstract_text)
+        assert audit.article_title_sha256 == compute_title_sha256(trial.article_title)
         assert audit.codebook_version == "codebook-v2"
         assert audit.audit_kind == "ai_assisted_reference"
         assert len(audit.revision_history) >= 2
         assert set(audit.fields.keys()) == set(EXTRACTION_FIELDS)
+        source_text = f"{trial.article_title}\n{trial.abstract_text}"
         for fname in EXTRACTION_FIELDS:
             ga = audit.fields[fname]
             if ga.field_status == "stated":
@@ -192,9 +244,9 @@ def test_pinned_gold_audit_verbatim_grounding_and_codebook_integrity() -> None:
                 if ga.registry_drift:
                     strict_drift += 1
                 assert ga.gold_value is not None
-                gres = verify_quote(trial.abstract_text, ga.gold_value, ga.evidence_quote)
+                gres = verify_quote(source_text, ga.gold_value, ga.evidence_quote)
                 assert gres.status == "exact", (
-                    f"{audit.nct_id}.{fname} audit quote must be exact verbatim substring"
+                    f"{audit.nct_id}.{fname} audit quote must be exact verbatim substring in title or abstract"
                 )
             elif ga.field_status == "unreported":
                 unreported_n += 1

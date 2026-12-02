@@ -1,4 +1,4 @@
-"""Fail-closed trial-to-article linkage verification, digest binding, and quarantine helpers."""
+"""Fail-closed trial-to-article linkage verification, live-byte digest binding, and quarantine helpers."""
 
 from __future__ import annotations
 
@@ -13,9 +13,25 @@ from .schema import (
     LinkageStatus,
     TrialLinkageRecord,
     TrialRecord,
+    compute_abstract_sha256,
+    compute_title_sha256,
 )
 
 _NCT_RE = re.compile(r"\bNCT\d{8}\b", re.IGNORECASE)
+
+# Explicit registration/identifier context in abstract prose (distinguished from incidental background citations)
+_REGISTRATION_CLAUSE_RE = re.compile(
+    r"(?:clinicaltrials\.gov|trial\s+registration|registered(?:\s+at|\s+with|\s+as|\s+under)?|"
+    r"registration\s*(?:number|id|identifier)?|identifier|study\s+number|trial\s+number)"
+    r"[^.;\n]{0,80}",
+    re.IGNORECASE,
+)
+
+_BACKGROUND_NCT_RE = re.compile(
+    r"(?:prior|previous|earlier|unlike|compared\s+with|preceding|parent|original)\s+"
+    r"(?:study|studies|trial|trials|phase\s+\d+\s+trial)?[^.;\n]{0,40}\b(NCT\d{8})\b",
+    re.IGNORECASE,
+)
 
 NON_TRIAL_PUB_TYPES: frozenset[str] = frozenset(
     {
@@ -33,7 +49,8 @@ NON_TRIAL_PUB_TYPES: frozenset[str] = frozenset(
 
 PROTOCOL_PUB_TYPES: frozenset[str] = frozenset({"Clinical Trial Protocol"})
 
-CORROBORATING_PUB_TYPES: frozenset[str] = frozenset(
+# Strictly trial-specific PubMed PublicationTypes (excludes generic 'Journal Article' / 'Comparative Study')
+TRIAL_SPECIFIC_PUB_TYPES: frozenset[str] = frozenset(
     {
         "Clinical Trial",
         "Clinical Trial, Phase I",
@@ -44,10 +61,14 @@ CORROBORATING_PUB_TYPES: frozenset[str] = frozenset(
         "Randomized Controlled Trial",
         "Pragmatic Clinical Trial",
         "Equivalence Trial",
-        "Multicenter Study",
-        "Comparative Study",
-        "Journal Article",
     }
+)
+
+_TRIAL_DESIGN_CUE_RE = re.compile(
+    r"\b(randomi[sz]ed|randomly\s+(?:assigned|allocated)|phase\s*(?:ii|iii|iv|[234])|"
+    r"placebo[- ]controlled|double[- ]blind|open[- ]label|single[- ]arm|"
+    r"clinical\s+trial|treatment\s+arms?|randomly\s+divided)\b",
+    re.IGNORECASE,
 )
 
 _PROTOCOL_TITLE_RE = re.compile(
@@ -56,23 +77,125 @@ _PROTOCOL_TITLE_RE = re.compile(
     re.IGNORECASE,
 )
 
-_SUBSTUDY_ROLE_RE = re.compile(
-    r"\b(secondary analysis|post[- ]hoc|substudy|sub-study|ancillary study|"
-    r"phase 2 component|part a\b|five-year follow-up|quality of life in \w+ \d+|"
-    r"diabetes-related quality of life)\b",
+# Primary-purpose interim/extension/substudy titles (avoids flagging passing mentions in primary reports)
+_SUBSTUDY_TITLE_RE = re.compile(
+    r"\b(an?\s+interim\s+analysis|interim\s+(?:results|report|efficacy|analysis)|"
+    r"long-term\s+extension|trial\s+extension|open-label\s+extension|"
+    r"secondary\s+analysis|post[- ]hoc\s+analysis|substudy|sub-study|ancillary\s+study|"
+    r"predictors\s+of\s+long-term\s+outcomes|diabetes-related\s+quality\s+of\s+life|"
+    r"quality\s+of\s+life\s+in\s+\w+\s+\d+)\b",
+    re.IGNORECASE,
+)
+
+# Primary-purpose statements in abstract body (distinct from passing mentions of IA2/post-hoc/interim chemo)
+_SUBSTUDY_PURPOSE_RE = re.compile(
+    r"\b(this\s+(?:study|report|analysis)\s+(?:was|is)\s+(?:an?\s+)?"
+    r"(?:extension|interim\s+analysis|substudy|sub-study|secondary\s+analysis|post[- ]hoc\s+analysis)|"
+    r"entered\s+the\s+[\w-]+\s+open-label\s+extension|"
+    r"reconsented\s+to\s+the\s+extension|"
+    r"enrolled\s+from\s+previous\s+trials|"
+    r"we\s+(?:present|report)\s+(?:an?\s+)?(?:interim\s+analysis|secondary\s+analysis|post[- ]hoc\s+analysis|substudy)|"
+    r"phase\s+2\s+component|"
+    r"\(part\s+a\)|part\s+a\s+only|"
+    r"five-year\s+follow-up)\b",
     re.IGNORECASE,
 )
 
 _POOLED_ROLE_RE = re.compile(
-    r"\b(pooled analysis|integrated analysis of (?:two|three|multiple)|"
-    r"across (?:two|three|multiple) (?:phase|trials|studies))\b",
+    r"\b(pooled\s+analysis|integrated\s+analysis\s+of\s+(?:two|three|multiple)|"
+    r"across\s+(?:two|three|multiple)\s+(?:phase|trials|studies)|"
+    r"results\s+from\s+(?:two|three)\s+(?:phase|randomi[sz]ed|multicentre|multicenter))\b",
     re.IGNORECASE,
+)
+
+_DOMAIN_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "study",
+        "trial",
+        "phase",
+        "patients",
+        "patient",
+        "subjects",
+        "adults",
+        "children",
+        "treatment",
+        "therapy",
+        "efficacy",
+        "safety",
+        "tolerability",
+        "placebo",
+        "double",
+        "blind",
+        "randomized",
+        "randomised",
+        "controlled",
+        "multicenter",
+        "multicentre",
+        "open",
+        "label",
+        "clinical",
+        "evaluate",
+        "compare",
+        "comparing",
+        "versus",
+        "with",
+        "from",
+        "that",
+        "this",
+        "results",
+        "effect",
+        "effects",
+        "disease",
+        "syndrome",
+        "disorder",
+        "acute",
+        "chronic",
+        "severe",
+        "moderate",
+        "primary",
+        "secondary",
+        "analysis",
+        "oral",
+        "daily",
+        "dose",
+        "doses",
+    }
 )
 
 
 def extract_nct_ids(text: str) -> list[str]:
     """Return sorted unique NCT identifiers found in free text."""
     return sorted({match.group(0).upper() for match in _NCT_RE.finditer(text)})
+
+
+def extract_registration_nct_ids(text: str) -> list[str]:
+    """Return sorted unique NCT identifiers appearing in explicit trial-registration clauses."""
+    found: set[str] = set()
+    for clause in _REGISTRATION_CLAUSE_RE.finditer(text):
+        for m in _NCT_RE.finditer(clause.group(0)):
+            found.add(m.group(0).upper())
+    return sorted(found)
+
+
+def _domain_tokens(texts: list[str]) -> set[str]:
+    tokens: set[str] = set()
+    for txt in texts:
+        for tok in re.findall(r"[a-z0-9]{4,}", txt.lower()):
+            if tok not in _DOMAIN_STOPWORDS and not tok.isdigit():
+                tokens.add(tok)
+    return tokens
+
+
+def _has_substudy_or_extension_role(article_title: str, abstract_text: str) -> bool:
+    """Return True iff the article's primary purpose is an interim, extension, or substudy report.
+
+    Distinguishes primary-purpose interim/extension framing from primary trial reports that mention
+    a passing post-hoc check, interim standard-of-care therapy, or an earlier interim cutoff (IA2)
+    alongside final primary analysis (FA).
+    """
+    return bool(
+        _SUBSTUDY_TITLE_RE.search(article_title) or _SUBSTUDY_PURPOSE_RE.search(abstract_text)
+    )
 
 
 def classify_linkage_automated(
@@ -85,23 +208,52 @@ def classify_linkage_automated(
     pubmed_publication_types: list[str] | None = None,
     ctgov_start_year: int | None = None,
     pub_year: int | None = None,
+    ctgov_conditions: list[str] | None = None,
+    ctgov_interventions: list[str] | None = None,
+    ctgov_title: str | None = None,
 ) -> tuple[LinkageStatus, ArticleClass, bool, str]:
     """Deterministically screen a CT.gov-to-PubMed join, separating study identity from publication role.
 
-    Fails closed (``quarantined_unresolved``) whenever an article lacks explicit target-NCT linkage
-    and does not have sufficient corroborating PubMed/CT.gov metadata.
+    - Distinguishes authoritative PubMed ``<DataBankList>`` registration accessions and explicit
+      registration clauses from incidental background NCT mentions.
+    - Requires trial-specific PubMed ``PublicationType`` and trial-specific textual/metadata
+      corroboration when no target-NCT registration is present; fails closed to
+      ``quarantined_unresolved`` for manual adjudication otherwise.
 
     Returns ``(linkage_status, article_class, eligible_for_silver, reason)``.
     """
     target = target_nct_id.upper()
     databank = sorted({x.upper() for x in (pubmed_databank_ncts or []) if _NCT_RE.fullmatch(x)})
-    text_ncts = extract_nct_ids(f"{article_title}\n{abstract_text}")
-    all_ncts = sorted(set(databank) | set(text_ncts))
+    blob = f"{article_title}\n{abstract_text}"
+    text_ncts = extract_nct_ids(blob)
+    reg_ncts = extract_registration_nct_ids(blob)
+    background_ncts = {m.group(1).upper() for m in _BACKGROUND_NCT_RE.finditer(blob)}
     pub_types = list(pubmed_publication_types or [])
     bad_pub_types = sorted(set(pub_types) & NON_TRIAL_PUB_TYPES)
     protocol_pub_types = sorted(set(pub_types) & PROTOCOL_PUB_TYPES)
 
-    # 1. Explicit NCT conflict: PubMed DataBank or abstract identifies other trial(s), never target.
+    # 1a. Authoritative PubMed DataBank registration conflict:
+    # If PubMed DataBank explicitly registers different NCT(s) and omits target, never let an
+    # incidental text mention of target in background prose override the conflicting registration.
+    if databank and target not in databank:
+        return (
+            "quarantined_conflict",
+            "conflicting_trial",
+            False,
+            f"PMID {pmid} PubMed DataBank registers {', '.join(databank)} rather than target {target}.",
+        )
+
+    # 1b. Abstract explicit registration conflict (when DataBank is empty):
+    if not databank and reg_ncts and target not in reg_ncts:
+        return (
+            "quarantined_conflict",
+            "conflicting_trial",
+            False,
+            f"PMID {pmid} explicit registration cites {', '.join(reg_ncts)} rather than target {target}.",
+        )
+
+    # 1c. Any NCT printed in text without target at all:
+    all_ncts = sorted(set(databank) | set(text_ncts))
     if all_ncts and target not in all_ncts:
         return (
             "quarantined_conflict",
@@ -137,46 +289,70 @@ def classify_linkage_automated(
             f"PMID {pmid} has non-trial PubMed PublicationType: {', '.join(bad_pub_types)}.",
         )
 
-    blob = f"{article_title}\n{abstract_text}"
+    # Determine authoritative verified registration sets
+    verified_reg_ncts = sorted(set(databank) | set(reg_ncts))
 
-    # 5. Multi-NCT pooled report including target.
-    if len(all_ncts) > 1 and target in all_ncts:
+    # 4b. If target ONLY appears in background-comparison text (not in DataBank or registration clause),
+    # send to manual adjudication rather than admitting on an incidental mention.
+    if target in text_ncts and target not in verified_reg_ncts and target in background_ncts:
+        return (
+            "quarantined_unresolved",
+            "unresolved",
+            False,
+            f"PMID {pmid} mentions {target} only in background/comparison context without registration backing.",
+        )
+
+    # 5. Multi-NCT pooled report verified via DataBank or explicit registration
+    if len(verified_reg_ncts) > 1 and target in verified_reg_ncts:
         return (
             "verified_nct_pooled_or_substudy",
             "pooled_report",
             True,
-            f"PMID {pmid} links to multiple trials including target {target}: {', '.join(all_ncts)}.",
+            f"PMID {pmid} registers multiple trials including target {target}: {', '.join(verified_reg_ncts)}.",
         )
 
-    # 6. Exact single-NCT verification (study identity verified; check publication role separately).
-    if all_ncts == [target]:
-        if _POOLED_ROLE_RE.search(blob):
+    # If multiple NCTs appear in free text (without DataBank/registration disambiguating all of them),
+    # fail closed unless target itself is verified in DataBank/registration (in which case check role).
+    if len(all_ncts) > 1 and target not in verified_reg_ncts:
+        return (
+            "quarantined_unresolved",
+            "unresolved",
+            False,
+            f"PMID {pmid} mentions multiple NCTs ({', '.join(all_ncts)}) without authoritative registration for {target}.",
+        )
+
+    # 6. Single target-NCT verification (study identity verified; check publication role separately).
+    if target in verified_reg_ncts or all_ncts == [target]:
+        if _POOLED_ROLE_RE.search(blob) or (len(all_ncts) > 1 and target in verified_reg_ncts):
             return (
                 "verified_nct_pooled_or_substudy",
                 "pooled_report",
                 True,
                 f"PMID {pmid} matches {target} but text indicates a pooled/multi-trial analysis.",
             )
-        if _SUBSTUDY_ROLE_RE.search(blob):
+        if _has_substudy_or_extension_role(article_title, abstract_text):
             return (
                 "verified_nct_pooled_or_substudy",
                 "substudy_or_extension",
                 True,
-                f"PMID {pmid} matches {target} but title/abstract indicates a substudy, secondary analysis, or partial component.",
+                f"PMID {pmid} matches {target} but framing indicates an interim, extension, or substudy report.",
             )
         return (
             "verified_nct_primary",
             "primary_report",
             True,
-            f"PMID {pmid} explicitly matches target {target} via PubMed DataBank or abstract text.",
+            f"PMID {pmid} explicitly matches target {target} via PubMed DataBank or abstract registration.",
         )
 
-    # 7. No explicit NCT printed: require sufficient corroborating metadata (fail closed if missing!).
-    has_corroborating_pub_type = bool(set(pub_types) & CORROBORATING_PUB_TYPES)
+    # 7. No explicit target NCT printed: require STRICT trial-specific PubMed PublicationType,
+    # trial-design textual evidence, post-start chronology, and CT.gov metadata overlap when supplied.
+    has_trial_pub_type = bool(set(pub_types) & TRIAL_SPECIFIC_PUB_TYPES)
+    has_design_cue = bool(_TRIAL_DESIGN_CUE_RE.search(blob))
     if (
         ctgov_start_year is None
         or pub_year is None
-        or not has_corroborating_pub_type
+        or not has_trial_pub_type
+        or not has_design_cue
         or not article_title.strip()
         or len(abstract_text.strip()) < 200
     ):
@@ -184,29 +360,47 @@ def classify_linkage_automated(
             "quarantined_unresolved",
             "unresolved",
             False,
-            f"Insufficient metadata to corroborate PMID {pmid} for {target} without an explicit NCT match.",
+            f"Insufficient trial-specific corroboration for PMID {pmid} / {target} without explicit NCT registration.",
         )
+
+    ctgov_meta_texts: list[str] = []
+    if ctgov_conditions:
+        ctgov_meta_texts.extend(ctgov_conditions)
+    if ctgov_interventions:
+        ctgov_meta_texts.extend(ctgov_interventions)
+    if ctgov_title:
+        ctgov_meta_texts.append(ctgov_title)
+    if ctgov_meta_texts:
+        expected_tokens = _domain_tokens(ctgov_meta_texts)
+        article_tokens = _domain_tokens([article_title, abstract_text])
+        if expected_tokens and not (expected_tokens & article_tokens):
+            return (
+                "quarantined_unresolved",
+                "unresolved",
+                False,
+                f"PMID {pmid} lacks condition/intervention/title token overlap with {target}; routing to adjudication.",
+            )
 
     if _POOLED_ROLE_RE.search(blob):
         return (
             "corroborated_metadata_pooled_or_substudy",
             "pooled_report",
             True,
-            f"PMID {pmid} corroborated via metadata for {target} as a pooled report.",
+            f"PMID {pmid} corroborated via trial-specific metadata for {target} as a pooled report.",
         )
-    if _SUBSTUDY_ROLE_RE.search(blob):
+    if _has_substudy_or_extension_role(article_title, abstract_text):
         return (
             "corroborated_metadata_pooled_or_substudy",
             "substudy_or_extension",
             True,
-            f"PMID {pmid} corroborated via metadata for {target} as a substudy or secondary report.",
+            f"PMID {pmid} corroborated via trial-specific metadata for {target} as an interim, extension, or substudy report.",
         )
 
     return (
         "corroborated_metadata_primary",
         "primary_report",
         True,
-        f"PMID {pmid} linked via CT.gov RESULT reference with post-start year ({pub_year} >= {ctgov_start_year}), trial-compatible PublicationType, and no conflicting NCT.",
+        f"PMID {pmid} linked via CT.gov RESULT reference with post-start year ({pub_year} >= {ctgov_start_year}), trial-specific PublicationType, and corroborating trial design.",
     )
 
 
@@ -221,7 +415,8 @@ def _synthetic_quarantine(trial: TrialRecord, reason: str) -> TrialLinkageRecord
     return TrialLinkageRecord(
         nct_id=trial.nct_id,
         pmid=trial.pmid,
-        abstract_sha256=trial.abstract_sha256,
+        abstract_sha256=compute_abstract_sha256(trial.abstract_text),
+        article_title_sha256=compute_title_sha256(trial.article_title),
         pub_year=trial.pub_year,
         abstract_mentioned_ncts=extract_nct_ids(f"{trial.article_title}\n{trial.abstract_text}"),
         linkage_status="quarantined_unresolved",
@@ -236,11 +431,20 @@ def resolve_trial_adjudication(
     trial: TrialRecord,
     adjudications: list[TrialLinkageRecord] | dict[str, TrialLinkageRecord],
 ) -> tuple[TrialLinkageRecord | None, TrialLinkageRecord | None]:
-    """Resolve exactly one valid linkage adjudication bound to ``(nct_id, pmid, abstract_sha256)``.
+    """Resolve exactly one valid linkage adjudication bound to live title & abstract bytes.
 
-    Returns ``(valid_record, quarantine_record)``. Fails closed on missing, duplicate, stale-PMID,
-    or stale-abstract-digest adjudications.
+    Recomputes SHA-256 digests directly from ``trial.abstract_text`` and ``trial.article_title``
+    and fails closed on tampered trial bytes, missing/duplicate rows, stale PMID, stale abstract
+    digest, or missing/stale title digest.
     """
+    actual_abs_sha = compute_abstract_sha256(trial.abstract_text)
+    if trial.abstract_sha256 != actual_abs_sha:
+        return None, _synthetic_quarantine(
+            trial,
+            f"Tampered TrialRecord for {trial.nct_id} / PMID {trial.pmid}: stored abstract_sha256 disagrees with live abstract_text bytes.",
+        )
+    actual_title_sha = compute_title_sha256(trial.article_title)
+
     records = list(adjudications.values()) if isinstance(adjudications, dict) else adjudications
     matches = [rec for rec in records if rec.nct_id == trial.nct_id]
 
@@ -261,10 +465,15 @@ def resolve_trial_adjudication(
             trial,
             f"Stale linkage adjudication for {trial.nct_id}: ledger PMID {adj.pmid} != current PMID {trial.pmid}.",
         )
-    if adj.abstract_sha256 != trial.abstract_sha256:
+    if adj.abstract_sha256 != actual_abs_sha:
         return None, _synthetic_quarantine(
             trial,
-            f"Stale linkage adjudication for {trial.nct_id} / PMID {trial.pmid}: abstract_sha256 mismatch.",
+            f"Stale linkage adjudication for {trial.nct_id} / PMID {trial.pmid}: abstract_sha256 mismatch against live bytes.",
+        )
+    if adj.article_title_sha256 is None or adj.article_title_sha256 != actual_title_sha:
+        return None, _synthetic_quarantine(
+            trial,
+            f"Stale or missing title digest for {trial.nct_id} / PMID {trial.pmid}: article_title_sha256 mismatch against live bytes.",
         )
     return adj, None
 
@@ -273,7 +482,7 @@ def index_valid_adjudications(
     trials: list[TrialRecord],
     adjudications: list[TrialLinkageRecord] | dict[str, TrialLinkageRecord],
 ) -> tuple[dict[str, TrialLinkageRecord], list[TrialLinkageRecord]]:
-    """Map each trial with a single exact ``(nct_id, pmid, abstract_sha256)`` ledger row, else quarantine."""
+    """Map each trial with a single exact live-byte ``(nct_id, pmid, abstract_sha256, article_title_sha256)`` ledger row, else quarantine."""
     records = list(adjudications.values()) if isinstance(adjudications, dict) else adjudications
     by_nct: dict[str, list[TrialLinkageRecord]] = defaultdict(list)
     for rec in records:
@@ -282,33 +491,11 @@ def index_valid_adjudications(
     valid: dict[str, TrialLinkageRecord] = {}
     invalid: list[TrialLinkageRecord] = []
     for trial in trials:
-        matches = by_nct.get(trial.nct_id, [])
-        if len(matches) != 1:
-            reason = (
-                f"Missing linkage adjudication for {trial.nct_id} / PMID {trial.pmid}; failing closed."
-                if not matches
-                else f"Duplicate linkage adjudications ({len(matches)} rows) for {trial.nct_id}; failing closed."
-            )
-            invalid.append(_synthetic_quarantine(trial, reason))
-            continue
-        adj = matches[0]
-        if adj.pmid != trial.pmid:
-            invalid.append(
-                _synthetic_quarantine(
-                    trial,
-                    f"Stale linkage adjudication for {trial.nct_id}: ledger PMID {adj.pmid} != current PMID {trial.pmid}.",
-                )
-            )
-            continue
-        if adj.abstract_sha256 != trial.abstract_sha256:
-            invalid.append(
-                _synthetic_quarantine(
-                    trial,
-                    f"Stale linkage adjudication for {trial.nct_id} / PMID {trial.pmid}: abstract_sha256 mismatch.",
-                )
-            )
-            continue
-        valid[trial.nct_id] = adj
+        adj, quarantine = resolve_trial_adjudication(trial, by_nct.get(trial.nct_id, []))
+        if adj is not None:
+            valid[trial.nct_id] = adj
+        elif quarantine is not None:
+            invalid.append(quarantine)
     return valid, invalid
 
 
@@ -316,7 +503,7 @@ def filter_eligible_trials(
     trials: list[TrialRecord],
     adjudications: list[TrialLinkageRecord] | dict[str, TrialLinkageRecord],
 ) -> tuple[list[TrialRecord], list[TrialLinkageRecord]]:
-    """Fail-closed silver eligibility filter enforcing exact ``(nct_id, pmid, abstract_sha256)`` binding."""
+    """Fail-closed silver eligibility filter enforcing exact live-byte title & abstract binding."""
     valid_map, invalid_quarantines = index_valid_adjudications(trials, adjudications)
     eligible: list[TrialRecord] = []
     excluded: list[TrialLinkageRecord] = list(invalid_quarantines)
@@ -339,28 +526,43 @@ def filter_eligible_gold_audits(
     gold_audits: list[GoldAuditRecord],
     adjudications: list[TrialLinkageRecord] | dict[str, TrialLinkageRecord],
 ) -> tuple[list[TrialRecord], list[GoldAuditRecord]]:
-    """Independently enforce ``eligible_for_gold`` and exact ``(nct_id, pmid, abstract_sha256)`` binding."""
+    """Independently enforce ``eligible_for_gold``, unique per-trial gold rows, and live-byte digest binding.
+
+    Fails closed (rejects) if a trial has duplicate gold audit rows, a missing or stale
+    ``abstract_sha256`` / ``article_title_sha256``, or tampered live ``TrialRecord`` bytes.
+    """
     valid_map, _ = index_valid_adjudications(trials, adjudications)
     trial_by_nct = {t.nct_id: t for t in trials}
 
+    audits_by_nct: dict[str, list[GoldAuditRecord]] = defaultdict(list)
+    for audit in gold_audits:
+        audits_by_nct[audit.nct_id].append(audit)
+
     eligible_gold_trials: list[TrialRecord] = []
     eligible_gold_audits: list[GoldAuditRecord] = []
-    seen_gold_ncts: set[str] = set()
 
-    for audit in gold_audits:
-        if audit.nct_id in seen_gold_ncts:
+    for nct_id in sorted(audits_by_nct.keys()):
+        rows = audits_by_nct[nct_id]
+        if len(rows) != 1:
+            # Fail closed on duplicate gold audits for the same trial
             continue
-        trial = trial_by_nct.get(audit.nct_id)
-        adj = valid_map.get(audit.nct_id)
+        audit = rows[0]
+        trial = trial_by_nct.get(nct_id)
+        adj = valid_map.get(nct_id)
         if trial is None or adj is None:
             continue
         if not adj.eligible_for_gold:
             continue
+        actual_abs_sha = compute_abstract_sha256(trial.abstract_text)
+        actual_title_sha = compute_title_sha256(trial.article_title)
+        if trial.abstract_sha256 != actual_abs_sha:
+            continue
         if audit.pmid != trial.pmid:
             continue
-        if audit.abstract_sha256 is not None and audit.abstract_sha256 != trial.abstract_sha256:
+        if audit.abstract_sha256 is None or audit.abstract_sha256 != actual_abs_sha:
             continue
-        seen_gold_ncts.add(audit.nct_id)
+        if audit.article_title_sha256 is None or audit.article_title_sha256 != actual_title_sha:
+            continue
         eligible_gold_trials.append(trial)
         eligible_gold_audits.append(audit)
 
