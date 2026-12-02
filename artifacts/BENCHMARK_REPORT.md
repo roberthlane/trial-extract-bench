@@ -1,22 +1,22 @@
 # Benchmark Report — `trial-extract-bench`
 
-- **Raw Snapshot Trials:** `200` → **Quarantined Joins:** `19` → **Eligible Linked Trials:** `181` (`147` primary single-trial reports, `14` pooled multi-trial reports, `20` substudies/extensions)
+- **Raw Snapshot Trials:** `200` → **Quarantined Joins:** `18` → **Eligible Linked Trials:** `182` (`149` primary single-trial reports, `14` pooled multi-trial reports, `19` substudies/extensions)
 - **AI-Assisted Reference Audit Trials (Eligible):** `36` (Antigravity AI-Assisted Verbatim Reference Audit (codebook-v2; initial pass blind to model outputs, subsequent codebook revisions tracked in history))
 - **Models Evaluated:** `6`
-- **Cost Basis:** OpenRouter models (`prov.`) record provider-reported `usage.cost` (`$0.34` raw / `$0.31` eligible); Anthropic/Gemini (`est.`) use `MODEL_PRESETS` token rate-card estimates (`$3.28` raw / `$2.99` eligible); regex baseline is `$0.00` local Python.
+- **Cost Basis:** OpenRouter models (`prov.`) record provider-reported `usage.cost` (`$0.34` raw / `$0.31` eligible); Anthropic/Gemini (`est.`) use `MODEL_PRESETS` token rate-card estimates (`$3.28` raw / `$3.01` eligible); regex baseline is `$0.00` local Python.
 - **Latency Boundary:** Client-side HTTP round-trip time of the final timed successful attempt (excludes prior retry backoff and local disk I/O).
 - **Quote Check Scope:** Verbatim substring presence in abstract text only (does not verify semantic entailment).
 
-## Eligible Silver Leaderboard (N = 181 Trials)
+## Eligible Silver Leaderboard (N = 182 Trials)
 
 | Model | Tier | Schema Valid | Coverage | Silver Exact (Cluster 95% CI) | Primary-Only Exact | Clinical Masking | Quote Substring Match | ECE | p50 RTT | Cost / 1k (Basis) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `claude-sonnet-4-6` | frontier | 100.0% | 85.4% | **66.6%** (63.5%–69.7%) | 71.3% | 91.5% | 91.8% | 0.168 | 3995.1 ms | $15.50 (est.) |
-| `openai/gpt-4.1-mini` | frontier | 98.9% | 80.8% | **63.3%** (59.7%–66.7%) | 68.4% | 91.3% | 86.2% | 0.186 | 4015.6 ms | $0.82 (prov.) |
-| `gemini-3.5-flash` | frontier | 100.0% | 80.0% | **62.7%** (59.4%–66.1%) | 67.9% | 93.6% | 95.2% | 0.173 | 6551.6 ms | $1.04 (est.) |
-| `meta-llama/llama-3.3-70b-instruct` | open_weight | 96.1% | 78.1% | **61.3%** (57.7%–65.1%) | 66.6% | 91.7% | 89.8% | 0.177 | 2991.3 ms | $0.39 (prov.) |
-| `qwen/qwen-2.5-72b-instruct` | open_weight | 95.6% | 76.4% | **60.7%** (57.1%–64.3%) | 65.3% | 93.7% | 92.8% | 0.151 | 48434.0 ms | $0.52 (prov.) |
-| `regex-baseline-v1` | baseline | 100.0% | 50.1% | **38.2%** (35.3%–41.3%) | 40.2% | 93.3% | 100.0% | 0.107 | 0.3 ms | $0.00 (local) |
+| `claude-sonnet-4-6` | frontier | 100.0% | 85.6% | **67.0%** (63.6%–69.9%) | 71.6% | 91.5% | 91.9% | 0.165 | 3997.3 ms | $15.51 (est.) |
+| `openai/gpt-4.1-mini` | frontier | 98.9% | 81.0% | **63.7%** (60.2%–67.0%) | 68.6% | 91.4% | 86.4% | 0.184 | 4047.9 ms | $0.82 (prov.) |
+| `gemini-3.5-flash` | frontier | 100.0% | 80.2% | **63.1%** (59.6%–66.4%) | 68.1% | 93.7% | 95.2% | 0.170 | 6552.7 ms | $1.04 (est.) |
+| `meta-llama/llama-3.3-70b-instruct` | open_weight | 96.2% | 78.3% | **61.7%** (57.8%–65.3%) | 66.9% | 91.7% | 89.9% | 0.176 | 2914.7 ms | $0.39 (prov.) |
+| `qwen/qwen-2.5-72b-instruct` | open_weight | 95.6% | 76.6% | **61.1%** (57.2%–64.8%) | 65.6% | 93.8% | 92.9% | 0.148 | 48329.9 ms | $0.52 (prov.) |
+| `regex-baseline-v1` | baseline | 100.0% | 50.3% | **38.4%** (35.3%–41.4%) | 40.3% | 93.3% | 100.0% | 0.108 | 0.3 ms | $0.00 (local) |
 
 ## 36-Trial AI-Assisted Reference Audit (`codebook-v2`)
 
@@ -39,18 +39,18 @@
 
 | Model A | Model B | Paired Trials / Slots | A-Only / B-Only | Cluster p (raw) | Cluster p (Holm) | Slot McNemar p (raw) | Verdict |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| `claude-sonnet-4-6` | `gemini-3.5-flash` | 181 / 1041 | 54 / 14 | `5.00e-05` | `0.0007` | `1.11e-06` | Significant (Holm p < 0.05) |
-| `claude-sonnet-4-6` | `meta-llama/llama-3.3-70b-instruct` | 181 / 1041 | 68 / 13 | `5.00e-05` | `0.0007` | `3.81e-10` | Significant (Holm p < 0.05) |
-| `claude-sonnet-4-6` | `openai/gpt-4.1-mini` | 181 / 1041 | 49 / 15 | `1.00e-04` | `0.0007` | `2.44e-05` | Significant (Holm p < 0.05) |
-| `claude-sonnet-4-6` | `qwen/qwen-2.5-72b-instruct` | 181 / 1041 | 74 / 13 | `5.00e-05` | `0.0007` | `1.59e-11` | Significant (Holm p < 0.05) |
-| `claude-sonnet-4-6` | `regex-baseline-v1` | 181 / 1041 | 307 / 12 | `5.00e-05` | `0.0007` | `3.66e-75` | Significant (Holm p < 0.05) |
-| `gemini-3.5-flash` | `meta-llama/llama-3.3-70b-instruct` | 181 / 1041 | 41 / 26 | `0.1657` | `0.4972` | `0.0864` | No difference detected |
-| `gemini-3.5-flash` | `openai/gpt-4.1-mini` | 181 / 1041 | 29 / 35 | `0.5441` | `1.0000` | `0.5323` | No difference detected |
-| `gemini-3.5-flash` | `qwen/qwen-2.5-72b-instruct` | 181 / 1041 | 53 / 32 | `0.0975` | `0.3900` | `0.0295` | No difference detected |
-| `gemini-3.5-flash` | `regex-baseline-v1` | 181 / 1041 | 276 / 21 | `5.00e-05` | `0.0007` | `6.83e-58` | Significant (Holm p < 0.05) |
-| `meta-llama/llama-3.3-70b-instruct` | `openai/gpt-4.1-mini` | 181 / 1041 | 13 / 34 | `0.0267` | `0.1337` | `0.0031` | No difference detected |
-| `meta-llama/llama-3.3-70b-instruct` | `qwen/qwen-2.5-72b-instruct` | 181 / 1041 | 35 / 29 | `0.6704` | `1.0000` | `0.5323` | No difference detected |
-| `meta-llama/llama-3.3-70b-instruct` | `regex-baseline-v1` | 181 / 1041 | 268 / 28 | `5.00e-05` | `0.0007` | `2.42e-50` | Significant (Holm p < 0.05) |
-| `openai/gpt-4.1-mini` | `qwen/qwen-2.5-72b-instruct` | 181 / 1041 | 48 / 21 | `0.0208` | `0.1251` | `0.0016` | No difference detected |
-| `openai/gpt-4.1-mini` | `regex-baseline-v1` | 181 / 1041 | 277 / 16 | `5.00e-05` | `0.0007` | `1.24e-62` | Significant (Holm p < 0.05) |
-| `qwen/qwen-2.5-72b-instruct` | `regex-baseline-v1` | 181 / 1041 | 259 / 25 | `5.00e-05` | `0.0007` | `3.33e-50` | Significant (Holm p < 0.05) |
+| `claude-sonnet-4-6` | `gemini-3.5-flash` | 182 / 1047 | 54 / 14 | `5.00e-05` | `0.0007` | `1.11e-06` | Significant (Holm p < 0.05) |
+| `claude-sonnet-4-6` | `meta-llama/llama-3.3-70b-instruct` | 182 / 1047 | 68 / 13 | `5.00e-05` | `0.0007` | `3.81e-10` | Significant (Holm p < 0.05) |
+| `claude-sonnet-4-6` | `openai/gpt-4.1-mini` | 182 / 1047 | 49 / 15 | `5.00e-05` | `0.0007` | `2.44e-05` | Significant (Holm p < 0.05) |
+| `claude-sonnet-4-6` | `qwen/qwen-2.5-72b-instruct` | 182 / 1047 | 74 / 13 | `5.00e-05` | `0.0007` | `1.59e-11` | Significant (Holm p < 0.05) |
+| `claude-sonnet-4-6` | `regex-baseline-v1` | 182 / 1047 | 311 / 12 | `5.00e-05` | `0.0007` | `2.66e-76` | Significant (Holm p < 0.05) |
+| `gemini-3.5-flash` | `meta-llama/llama-3.3-70b-instruct` | 182 / 1047 | 41 / 26 | `0.1657` | `0.4972` | `0.0864` | No difference detected |
+| `gemini-3.5-flash` | `openai/gpt-4.1-mini` | 182 / 1047 | 29 / 35 | `0.5441` | `1.0000` | `0.5323` | No difference detected |
+| `gemini-3.5-flash` | `qwen/qwen-2.5-72b-instruct` | 182 / 1047 | 53 / 32 | `0.0975` | `0.3900` | `0.0295` | No difference detected |
+| `gemini-3.5-flash` | `regex-baseline-v1` | 182 / 1047 | 280 / 21 | `5.00e-05` | `0.0007` | `5.70e-59` | Significant (Holm p < 0.05) |
+| `meta-llama/llama-3.3-70b-instruct` | `openai/gpt-4.1-mini` | 182 / 1047 | 13 / 34 | `0.0267` | `0.1337` | `0.0031` | No difference detected |
+| `meta-llama/llama-3.3-70b-instruct` | `qwen/qwen-2.5-72b-instruct` | 182 / 1047 | 35 / 29 | `0.6704` | `1.0000` | `0.5323` | No difference detected |
+| `meta-llama/llama-3.3-70b-instruct` | `regex-baseline-v1` | 182 / 1047 | 272 / 28 | `5.00e-05` | `0.0007` | `2.24e-51` | Significant (Holm p < 0.05) |
+| `openai/gpt-4.1-mini` | `qwen/qwen-2.5-72b-instruct` | 182 / 1047 | 48 / 21 | `0.0208` | `0.1251` | `0.0016` | No difference detected |
+| `openai/gpt-4.1-mini` | `regex-baseline-v1` | 182 / 1047 | 281 / 16 | `5.00e-05` | `0.0007` | `9.67e-64` | Significant (Holm p < 0.05) |
+| `qwen/qwen-2.5-72b-instruct` | `regex-baseline-v1` | 182 / 1047 | 263 / 25 | `5.00e-05` | `0.0007` | `2.99e-51` | Significant (Holm p < 0.05) |

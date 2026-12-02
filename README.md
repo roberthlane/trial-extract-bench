@@ -6,27 +6,27 @@ Real-data benchmark evaluating **structured clinical trial extraction**, **verba
 
 Every `(NCTId, PMID, abstract_sha256)` join in the 200-trial snapshot (`data/silver_trials_200.jsonl`) is adjudicated separately for **study identity** and **publication role** against PubMed XML `<DataBankList>` accessions, `<PublicationTypeList>`, abstract NCT mentions, ClinicalTrials.gov start/primary-completion dates, and full abstracts (`data/linkage_adjudication_200.jsonl`). Scoring fails closed on missing, duplicate, stale-PMID, or stale-digest adjudications, and enforces `eligible_for_silver` and `eligible_for_gold` independently:
 
-- **Raw fetched snapshot:** `200` trials (`1,200` pinned predictions across 6 models; 4 replaced trials enforce `(nct_id, pmid, abstract_sha256)` lineage on freshly run predictions without reusing old outputs)
-- **Quarantined & excluded bad joins:** `19` trials (`5` conflicting-trial joins, `13` background/review/guideline/pre-start citations, `1` protocol-only design paper `NCT01653587` — logged in [data/excluded_trials.json](data/excluded_trials.json))
-- **Eligible linked benchmark cohort:** **`181` trials** (`1,041` evaluatable silver slots): **`147` primary single-trial reports** (`83` NCT-verified + `64` metadata-corroborated; `848` slots), **`14` pooled multi-trial reports** (`81` slots), and **`20` substudies/extensions** (`112` slots)
-- **Pending replacement candidates:** `3` trials (`NCT01653587 → PMID 27514319` quarantined protocol, `NCT03015220 → PMID 32333876` PIONEER 10 QoL substudy, `NCT01525901 → PMID 35395866` pilot cohort) tracked in `data/excluded_trials.json` without unverified predictions
+- **Raw fetched snapshot:** `200` trials (`1,200` pinned predictions across 6 models; 6 replaced trials enforce `(nct_id, pmid, abstract_sha256)` lineage on freshly run predictions without reusing old outputs)
+- **Quarantined & excluded bad joins:** `18` trials (`5` conflicting-trial joins, `13` background/review/guideline/pre-start citations — logged in [data/excluded_trials.json](data/excluded_trials.json); ARISE protocol `NCT01653587` was replaced with verified CT.gov `RESULT` primary RCT report `PMID 27514319` and PIONEER 10 QoL substudy `NCT03015220` with primary Phase 3a report `PMID 32333876`)
+- **Eligible linked benchmark cohort:** **`182` trials** (`1,047` evaluatable silver slots): **`149` primary single-trial reports** (`84` NCT-verified + `65` metadata-corroborated; `860` slots), **`14` pooled multi-trial reports** (`81` slots), and **`19` substudies/extensions** (`106` slots)
+- **Pending replacement candidates:** `0`
 - **Eligible AI-assisted reference audit:** **`36` trials** (`216` slots: `156` stated [100% exact-substring verified], `40` unreported, `20` ambiguous excluded from strict scoring; governed by [docs/AUDIT_CODEBOOK.md](docs/AUDIT_CODEBOOK.md))
 
-## Eligible Silver Leaderboard (N = 181 Trials, 1,041 Slots)
+## Eligible Silver Leaderboard (N = 182 Trials, 1,047 Slots)
 
 - **Confidence intervals:** Trial-clustered percentile bootstrap (`2,000` whole-trial resamples, `seed=20261202`), falling back to cluster-count Wilson intervals (`†`) when an observed rate is exactly `0%` or `100%`.
-- **Cost basis (separated):** OpenRouter models (`prov.`) record provider-reported `usage.cost` (`$0.34` raw / `$0.31` eligible across 3 models); Anthropic and Gemini (`est.`) use `MODEL_PRESETS` token rate-card estimates (`$3.28` raw / `$2.99` eligible across 2 models); regex baseline is `$0.00` local Python (combined `$3.62` raw / `$3.31` eligible).
+- **Cost basis (separated):** OpenRouter models (`prov.`) record provider-reported `usage.cost` (`$0.34` raw / `$0.31` eligible across 3 models); Anthropic and Gemini (`est.`) use `MODEL_PRESETS` token rate-card estimates (`$3.28` raw / `$3.01` eligible across 2 models); regex baseline is `$0.00` local Python (combined `$3.63` raw / `$3.33` eligible).
 - **Latency boundary:** Client-side HTTP round-trip time of the **final timed successful attempt** (excludes prior retry backoff and local disk I/O).
 - **Schema & confidence scope:** Pydantic validation permits standard coercion (e.g., numeric strings like `"120"` to `int`) rather than strict non-coercing JSON types; confidence values are **self-reported by the model** (not logprob-calibrated probabilities).
 
-| Model | Tier | Schema Valid | Coverage | Silver Exact (Cluster 95% CI) | Primary-Only Exact (147) | Clinical Masking | Quote Substring Match\* | ECE | p50 RTT | Cost / 1k (Basis) |
+| Model | Tier | Schema Valid | Coverage | Silver Exact (Cluster 95% CI) | Primary-Only Exact (149) | Clinical Masking | Quote Substring Match\* | ECE | p50 RTT | Cost / 1k (Basis) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `claude-sonnet-4-6` | frontier | 100.0% | 85.4% | **66.6%** (63.5–69.7%) | **71.3%** | 91.5% | 91.8% | 0.168 | 3,995 ms | $15.50 (est.) |
-| `openai/gpt-4.1-mini` | frontier | 98.9% | 80.8% | **63.3%** (59.7–66.7%) | 68.4% | 91.3% | 86.2% | 0.186 | 4,016 ms | $0.82 (prov.) |
-| `gemini-3.5-flash` | frontier | 100.0% | 80.0% | **62.7%** (59.4–66.1%) | 67.9% | **93.6%** | **95.2%** | 0.173 | 6,552 ms | $1.04 (est.) |
-| `meta-llama/llama-3.3-70b-instruct` | open_weight | 96.1% | 78.1% | **61.3%** (57.7–65.1%) | 66.6% | 91.7% | 89.8% | 0.177 | **2,991 ms** | **$0.39 (prov.)** |
-| `qwen/qwen-2.5-72b-instruct` | open_weight | 95.6% | 76.4% | **60.7%** (57.1–64.3%) | 65.3% | **93.7%** | 92.8% | **0.151** | 48,434 ms | $0.52 (prov.) |
-| `regex-baseline-v1` | baseline | 100.0% | 50.1% | **38.2%** (35.3–41.3%) | 40.2% | 93.3% | 100.0% | 0.107 | 0.3 ms | $0.00 (local) |
+| `claude-sonnet-4-6` | frontier | 100.0% | 85.6% | **67.0%** (63.6–69.9%) | **71.6%** | 91.5% | 91.9% | 0.165 | 3,997 ms | $15.51 (est.) |
+| `openai/gpt-4.1-mini` | frontier | 98.9% | 81.0% | **63.7%** (60.2–67.0%) | 68.6% | 91.4% | 86.4% | 0.184 | 4,048 ms | $0.82 (prov.) |
+| `gemini-3.5-flash` | frontier | 100.0% | 80.2% | **63.1%** (59.6–66.4%) | 68.1% | **93.7%** | **95.2%** | 0.170 | 6,553 ms | $1.04 (est.) |
+| `meta-llama/llama-3.3-70b-instruct` | open_weight | 96.2% | 78.3% | **61.7%** (57.8–65.3%) | 66.9% | 91.7% | 89.9% | 0.176 | **2,915 ms** | **$0.39 (prov.)** |
+| `qwen/qwen-2.5-72b-instruct` | open_weight | 95.6% | 76.6% | **61.1%** (57.2–64.8%) | 65.6% | **93.8%** | 92.9% | **0.148** | 48,330 ms | $0.52 (prov.) |
+| `regex-baseline-v1` | baseline | 100.0% | 50.3% | **38.4%** (35.3–41.4%) | 40.3% | 93.3% | 100.0% | 0.108 | 0.3 ms | $0.00 (local) |
 
 *\*Quote Substring Match checks verbatim text presence (exact or punctuation-normalized substring) in the source abstract only; it does not verify semantic entailment.*
 
@@ -54,14 +54,14 @@ Full trial-clustered paired permutation + Holm-Bonferroni tables (`15` pairs), m
 ## Key Empirical Findings
 
 1. **Publication-role stratification & paired registry-drift lift (`+17.2` to `+17.9` pp on identical slots):**
-   - Separating publication roles across the `181` eligible trials reveals a sharp accuracy gradient against registry labels: LLM exact accuracy averages **`65.3%–71.3%`** on `147` primary single-trial reports (`848` slots), drops to **`46.9%–51.9%`** on `14` pooled multi-trial reports (`81` slots), and falls to **`31.2%–41.1%`** on `20` substudies/extensions (`112` slots).
+   - Separating publication roles across the `182` eligible trials reveals a sharp accuracy gradient against registry labels: LLM exact accuracy averages **`65.6%–71.6%`** on `149` primary single-trial reports (`860` slots), drops to **`46.9%–51.9%`** on `14` pooled multi-trial reports (`81` slots), and falls to **`31.1%–40.6%`** on `19` substudies/extensions (`106` slots).
    - Comparing strictly on the **`151` common stated slots** of the 36-trial reference audit, LLM accuracy rises from `77.5%–79.5%` (against CT.gov silver labels) to `94.7%–97.4%` (against verbatim abstract truth)—a paired lift of **`+17.2` to `+17.9` pp** (`26/151` to `27/151` slots), driven mainly by blinding granularity (`TRIPLE`/`QUADRUPLE` in CT.gov vs. `"double-blind"` in abstracts) and cohort-vs.-total enrollment differences.
 2. **Trial-clustered Holm-Bonferroni inference prevents false-positive significance:**
-   - Across `181` paired trials (`1,041` slots) with Holm-Bonferroni FWER adjustment across all `15` pairwise tests (`α = 0.05`), `claude-sonnet-4-6` significantly outperforms every other model (`p_holm = 0.0007`), and all five LLMs decisively outperform `regex-baseline-v1` (`p_holm = 0.0007`).
-   - Among `openai/gpt-4.1-mini` (`63.3%`), `gemini-3.5-flash` (`62.7%`), `meta-llama/llama-3.3-70b-instruct` (`61.3%`), and `qwen/qwen-2.5-72b-instruct` (`60.7%`), **no statistically significant difference in silver accuracy is detected** (`p_holm = 0.1251–1.0000`), shifting selection to quote-substring match (`95.2%` Gemini vs. `86.2%` GPT-4.1 mini), schema validity (`100.0%` Gemini vs. `95.6%–96.1%` open-weight), latency (`2.99 s` Llama vs. `48.43 s` Qwen), calibration (`ECE 0.151` Qwen), and cost (`$0.39/1k` prov. Llama).
+   - Across `182` paired trials (`1,047` slots) with Holm-Bonferroni FWER adjustment across all `15` pairwise tests (`α = 0.05`), `claude-sonnet-4-6` significantly outperforms every other model (`p_holm = 0.0007`), and all five LLMs decisively outperform `regex-baseline-v1` (`p_holm = 0.0007`).
+   - Among `openai/gpt-4.1-mini` (`63.7%`), `gemini-3.5-flash` (`63.1%`), `meta-llama/llama-3.3-70b-instruct` (`61.7%`), and `qwen/qwen-2.5-72b-instruct` (`61.1%`), **no statistically significant difference in silver accuracy is detected** (`p_holm = 0.1251–1.0000`), shifting selection to quote-substring match (`95.2%` Gemini vs. `86.4%` GPT-4.1 mini), schema validity (`100.0%` Gemini vs. `95.6%–96.2%` open-weight), latency (`2.91 s` Llama vs. `48.33 s` Qwen), calibration (`ECE 0.148` Qwen), and cost (`$0.39/1k` prov. Llama).
 3. **Selective abstention trades unsupported extractions against valid recall:**
    - On the 36-trial reference audit, `claude-sonnet-4-6` commits `8/40` (`20.0%`) unsupported extractions on unreported fields (vs. `0/40` for Gemini 3.5 Flash, Qwen 2.5 72B, and regex; `1/40` for Llama 3.3 70B; `3/40` for GPT-4.1 mini). Raising the model-reported confidence threshold to `τ = 0.85` removes **`8/8` (`100%`)** of Claude Sonnet's unsupported extractions **while also filtering out `7` correct stated answers (`152 → 145`)** into human review.
-   - On the 181-trial silver cohort, thresholding `claude-sonnet-4-6` at `τ = 0.95` lowers automated error rate from `22.0%` (at `85.4%` coverage) to `16.3%` (at `65.9%` coverage, routing `34.1%` of slots to human review: `152` explicit abstentions + `203` threshold-routed).
+   - On the 182-trial silver cohort, thresholding `claude-sonnet-4-6` at `τ = 0.95` lowers automated error rate from `21.8%` (at `85.6%` coverage) to `16.2%` (at `66.2%` coverage, routing `33.8%` of slots to human review: `151` explicit abstentions + `203` threshold-routed).
 
 ## Reproduce Offline (No API Keys Required)
 

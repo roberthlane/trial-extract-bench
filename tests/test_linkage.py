@@ -324,7 +324,6 @@ def test_pinned_adjudication_quarantines_all_known_bad_joins_and_roles() -> None
         "NCT02739542",
         "NCT00746811",
         "NCT00777491",
-        "NCT01653587",
         "NCT02589977",
         "NCT00865969",
         "NCT01158820",
@@ -334,12 +333,14 @@ def test_pinned_adjudication_quarantines_all_known_bad_joins_and_roles() -> None
         assert adjs[bad_nct].eligible_for_silver is False, f"{bad_nct} must be quarantined"
         assert adjs[bad_nct].eligible_for_gold is False, f"{bad_nct} must be excluded from gold"
 
-    # Five confirmed second-pass reclassifications
-    assert adjs["NCT01653587"].linkage_status == "quarantined_protocol"
-    assert adjs["NCT01653587"].article_class == "protocol_only"
-    assert adjs["NCT01653587"].pending_replacement_pmid == "27514319"
-    assert adjs["NCT03015220"].article_class == "substudy_or_extension"
-    assert adjs["NCT03015220"].pending_replacement_pmid == "32333876"
+    # Five second-pass cohort-role checks (protocol + QoL replaced with verified primary reports)
+    assert adjs["NCT01653587"].pmid == "27514319"
+    assert adjs["NCT01653587"].replaced_from_pmid == "24345099"
+    assert adjs["NCT01653587"].article_class == "primary_report"
+    assert adjs["NCT01653587"].eligible_for_silver is True
+    assert adjs["NCT03015220"].pmid == "32333876"
+    assert adjs["NCT03015220"].replaced_from_pmid == "33460016"
+    assert adjs["NCT03015220"].article_class == "primary_report"
     assert adjs["NCT03396874"].article_class == "pooled_report"
     assert adjs["NCT03940586"].article_class == "substudy_or_extension"
     assert adjs["NCT04575597"].article_class == "substudy_or_extension"
@@ -357,14 +358,10 @@ def test_pinned_adjudication_quarantines_all_known_bad_joins_and_roles() -> None
 
     excluded = json.loads((DATA_DIR / "excluded_trials.json").read_text(encoding="utf-8"))
     assert excluded["raw_cohort_n"] == 200
-    assert excluded["eligible_cohort_n"] == 181
-    assert excluded["excluded_n"] == 19
-    assert len(excluded["excluded_trials"]) == 19
-    assert {c["nct_id"] for c in excluded["pending_replacement_candidates"]} == {
-        "NCT01525901",
-        "NCT01653587",
-        "NCT03015220",
-    }
+    assert excluded["eligible_cohort_n"] == 182
+    assert excluded["excluded_n"] == 18
+    assert len(excluded["excluded_trials"]) == 18
+    assert excluded["pending_replacement_candidates"] == []
 
 
 def test_evaluator_never_reuses_prediction_from_different_pmid_or_changed_digest() -> None:

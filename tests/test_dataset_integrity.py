@@ -88,9 +88,16 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
     excluded_nct_set = {r.nct_id for r in excluded_records}
     replaced_ncts = {r.nct_id for r in adjudications if r.replaced_from_pmid is not None}
 
-    assert len(eligible_trials) == 181
-    assert len(excluded_records) == 19
-    assert replaced_ncts == {"NCT00205179", "NCT01672892", "NCT03519412", "NCT04343261"}
+    assert len(eligible_trials) == 182
+    assert len(excluded_records) == 18
+    assert replaced_ncts == {
+        "NCT00205179",
+        "NCT01653587",
+        "NCT01672892",
+        "NCT03015220",
+        "NCT03519412",
+        "NCT04343261",
+    }
 
     summary_path = ARTIFACTS_DIR / "benchmark_summary.json"
     report_path = ARTIFACTS_DIR / "BENCHMARK_REPORT.md"
@@ -99,16 +106,12 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
 
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     assert summary["n_raw_fetched_trials"] == 200
-    assert summary["n_quarantined_trials"] == 19
-    assert summary["n_silver_trials"] == 181
-    assert summary["n_primary_report_trials"] == 147
+    assert summary["n_quarantined_trials"] == 18
+    assert summary["n_silver_trials"] == 182
+    assert summary["n_primary_report_trials"] == 149
     assert summary["n_pooled_report_trials"] == 14
-    assert summary["n_substudy_trials"] == 20
-    assert {c["nct_id"] for c in summary["pending_replacement_candidates"]} == {
-        "NCT01525901",
-        "NCT01653587",
-        "NCT03015220",
-    }
+    assert summary["n_substudy_trials"] == 19
+    assert summary["pending_replacement_candidates"] == []
     assert summary["models_evaluated"] == len(EXPECTED_PREDICTION_FILES)
     by_file = {row["prediction_file"]: row for row in summary["leaderboard"]}
     assert set(by_file.keys()) == set(EXPECTED_PREDICTION_FILES)
@@ -138,7 +141,7 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
         )
         committed = by_file[fname]
         assert committed["model_id"] == recomputed["model_id"]
-        assert committed["n_trials"] == 181
+        assert committed["n_trials"] == 182
         assert committed["overall_exact_accuracy"] == recomputed["overall_exact_accuracy"]
         assert committed["overall_coverage"] == recomputed["overall_coverage"]
         assert committed["schema_valid_rate"] == recomputed["schema_valid_rate"]

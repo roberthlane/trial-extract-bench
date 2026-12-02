@@ -1,7 +1,7 @@
 {
   "raw_cohort_n": 200,
-  "eligible_cohort_n": 181,
-  "excluded_n": 19,
+  "eligible_cohort_n": 182,
+  "excluded_n": 18,
   "excluded_trials": [
     {
       "nct_id": "NCT00746811",
@@ -34,14 +34,6 @@
       "article_class": "background_citation",
       "pending_replacement_pmid": null,
       "reason": "PMID 23607840 is a retrospective observational cohort (n=309) rather than the registered randomized Phase 4 trial (n=50)."
-    },
-    {
-      "nct_id": "NCT01653587",
-      "pmid": "24345099",
-      "linkage_status": "quarantined_protocol",
-      "article_class": "protocol_only",
-      "pending_replacement_pmid": "27514319",
-      "reason": "ARISE trial design and rationale protocol (PMID 24345099) published in 2013 before 2015 primary completion without study results; quarantined from results scoring. CT.gov RESULT PMID 27514319 is the candidate primary results report pending its own verified predictions."
     },
     {
       "nct_id": "NCT02070757",
@@ -156,33 +148,5 @@
       "reason": "PMID 36919944 is a 2023 observational endoscopy study published prior to NCT06533527 start (2024)."
     }
   ],
-  "pending_replacement_candidates": [
-    {
-      "nct_id": "NCT01525901",
-      "current_pmid": "25685306",
-      "linkage_status": "corroborated_metadata_pooled_or_substudy",
-      "article_class": "substudy_or_extension",
-      "eligible_for_silver": true,
-      "pending_replacement_pmid": "35395866",
-      "reason": "2014 initial pilot cohort (N=9) published prior to 2016 primary completion (total registry enrollment N=19); CT.gov DERIVED reference PMID 35395866 is a candidate later trial report pending its own verified predictions."
-    },
-    {
-      "nct_id": "NCT01653587",
-      "current_pmid": "24345099",
-      "linkage_status": "quarantined_protocol",
-      "article_class": "protocol_only",
-      "eligible_for_silver": false,
-      "pending_replacement_pmid": "27514319",
-      "reason": "ARISE trial design and rationale protocol (PMID 24345099) published in 2013 before 2015 primary completion without study results; quarantined from results scoring. CT.gov RESULT PMID 27514319 is the candidate primary results report pending its own verified predictions."
-    },
-    {
-      "nct_id": "NCT03015220",
-      "current_pmid": "33460016",
-      "linkage_status": "verified_nct_pooled_or_substudy",
-      "article_class": "substudy_or_extension",
-      "eligible_for_silver": true,
-      "pending_replacement_pmid": "32333876",
-      "reason": "PIONEER 10 secondary quality-of-life analysis (PMID 33460016) rather than the primary Phase 3a efficacy/safety report; CT.gov RESULT PMID 32333876 (Yabe et al., Lancet Diabetes Endocrinol 2020) is a candidate primary replacement pending its own verified predictions."
-    }
-  ]
+  "pending_replacement_candidates": []
 }
