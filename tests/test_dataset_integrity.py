@@ -128,9 +128,14 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
     assert summary["n_raw_fetched_trials"] == 200
     assert summary["n_quarantined_trials"] == 18
     assert summary["n_silver_trials"] == 182
-    assert summary["n_primary_report_trials"] == 144
+    assert summary["n_primary_report_trials"] == 143
     assert summary["n_pooled_report_trials"] == 15
-    assert summary["n_substudy_trials"] == 23
+    assert summary["n_substudy_trials"] == 24
+    adj_by_nct = {a.nct_id: a for a in adjudications}
+    assert adj_by_nct["NCT01927861"].article_class == "substudy_or_extension"
+    assert adj_by_nct["NCT00834093"].article_class == "pooled_report"
+    assert adj_by_nct["NCT02978326"].article_class == "primary_report"
+    assert adj_by_nct["NCT01107717"].article_class == "primary_report"
     assert summary["pending_replacement_candidates"] == []
     assert summary["models_evaluated"] == len(EXPECTED_PREDICTION_FILES)
     by_file = {row["prediction_file"]: row for row in summary["leaderboard"]}

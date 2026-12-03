@@ -224,3 +224,56 @@ def test_audit_cli_skips_quarantined_hides_registry_verifies_quotes_and_revises(
             reviewer="Dr. Fourth Reviewer",
             input_fn=lambda _: "",
         )
+
+    # P1 #4 regression: digestless row selected for re-audit must NOT count as completed or be
+    # returned when reviewer immediately enters 'q', while preserving prior record & revision history!
+    digestless = rev.model_copy(update={"abstract_sha256": None, "article_title_sha256": None})
+    output_path.write_text(digestless.model_dump_json() + "\n", encoding="utf-8")
+    quit_records = run_gold_audit_session(
+        queue_path=queue_path,
+        output_path=output_path,
+        linkage_path=linkage_path,
+        reviewer="Dr. Fifth Reviewer",
+        input_fn=lambda _: "q",
+    )
+    quit_out = capsys.readouterr().out
+    assert "Gold audit progress: 0/1 eligible trials" in quit_out
+    assert quit_records == []
+    # Disk file still preserves prior digestless record and its 2-entry revision history untouched
+    disk_after_quit: list[GoldAuditRecord] = load_jsonl_models(output_path, GoldAuditRecord)
+    assert len(disk_after_quit) == 1
+    assert len(disk_after_quit[0].revision_history) == 2
+
+    # Completing the re-audit afterwards upgrades digests and preserves all 2 prior revisions (+1 new = 3)
+    reaudit_inputs = iter(
+        [
+            "120",
+            "enrolled 120 patients",
+            "PHASE3",
+            "Phase 3 Study",
+            "true",
+            "randomized",
+            "DOUBLE_BLIND",
+            "double-blind",
+            "2",
+            "2 arms",
+            "DRUG",
+            "oral drug",
+            "Re-audited digestless row.",
+            "Third-pass digest refresh.",
+        ]
+    )
+    refreshed = run_gold_audit_session(
+        queue_path=queue_path,
+        output_path=output_path,
+        linkage_path=linkage_path,
+        reviewer="Dr. Fifth Reviewer",
+        input_fn=lambda _: next(reaudit_inputs),
+    )
+    assert len(refreshed) == 1
+    assert refreshed[0].abstract_sha256 == eligible_trial.abstract_sha256
+    assert refreshed[0].article_title_sha256 == compute_title_sha256(eligible_trial.article_title)
+    assert len(refreshed[0].revision_history) == 3
+    assert refreshed[0].revision_history[0].reviewer == "Dr. Jane Doe"
+    assert refreshed[0].revision_history[1].reviewer == "Dr. Second Reviewer"
+    assert refreshed[0].revision_history[2].reviewer == "Dr. Fifth Reviewer"

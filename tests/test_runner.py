@@ -9,8 +9,10 @@ from pathlib import Path
 import httpx
 import pytest
 
+from trial_extract_bench.compare import build_benchmark_report
 from trial_extract_bench.metrics import (
     LEGACY_SNAPSHOT_CUTOFF_UTC,
+    evaluate_against_gold,
     evaluate_against_silver,
     prediction_matches_trial,
 )
@@ -25,10 +27,13 @@ from trial_extract_bench.runner import (
     estimate_dry_run_cost,
     invoke_model_once,
     load_dotenv_if_present,
+    prediction_file_for,
     run_model_benchmark,
 )
 from trial_extract_bench.schema import (
     AbstractSection,
+    GoldAuditRecord,
+    GoldFieldAudit,
     RegistryLabels,
     TrialLinkageRecord,
     TrialRecord,
@@ -319,15 +324,34 @@ def test_resume_and_scoring_agree_on_missing_replacement_digest_and_title_change
             )
             is False
         )
-        # 17:00-05:00 == 22:00Z (<= 22:20Z cutoff) succeeds under verified legacy snapshot!
+        # 17:00-05:00 == 22:00Z (<= 22:20Z cutoff) and exact cutoff 22:20:00Z succeed;
+        # P2 #2: offset conversion overflow (0001-01-01T00:00:00+01:00) cleanly fails closed!
         offset_before_cutoff = legacy_pre_cutoff.model_copy(
             update={"timestamp_utc": "2026-12-02T17:00:00-05:00"}
+        )
+        at_cutoff = legacy_pre_cutoff.model_copy(
+            update={"timestamp_utc": LEGACY_SNAPSHOT_CUTOFF_UTC}
+        )
+        overflow_ts = legacy_pre_cutoff.model_copy(
+            update={"timestamp_utc": "0001-01-01T00:00:00+01:00"}
         )
         assert (
             prediction_matches_trial(
                 offset_before_cutoff, trial, require_digest=True, legacy_snapshot_digests=snap
             )
             is True
+        )
+        assert (
+            prediction_matches_trial(
+                at_cutoff, trial, require_digest=True, legacy_snapshot_digests=snap
+            )
+            is True
+        )
+        assert (
+            prediction_matches_trial(
+                overflow_ts, trial, require_digest=True, legacy_snapshot_digests=snap
+            )
+            is False
         )
 
         # Alternate prompt_version with valid fingerprint fails default scoring & resume unless explicitly expected
@@ -354,9 +378,30 @@ def test_resume_and_scoring_agree_on_missing_replacement_digest_and_title_change
             is True
         )
 
-        # Model override writing to the same alias file must NOT reuse previous model's cached output!
-        override_spec = replace(spec, model_id="meta-llama/llama-3.3-70b-instruct-override")
-        out_path.write_text(first[0].model_dump_json() + "\n", encoding="utf-8")
+        # P0 #3 end-to-end partial model override:
+        # Original model caches [trial, trial2] in the canonical alias file; a partial override (limit=1)
+        # MUST isolate its cache file, leave the original file untouched, and report BOTH models in compare!
+        trial2 = trial.model_copy(
+            update={
+                "nct_id": "NCT00205180",
+                "pmid": "26401780",
+                "article_title": "Second Randomized Trial of Oral Drug",
+            }
+        )
+        out_path.unlink(missing_ok=True)
+        orig_two = run_model_benchmark(
+            spec,
+            [trial, trial2],
+            tmp_path,
+            api_key="k",
+            sleep_s=0,
+            require_digest_ncts={"NCT00205179"},
+            client=client,
+        )
+        assert len(orig_two) == 2
+        orig_bytes_before_override = out_path.read_bytes()
+
+        override_spec = replace(spec, model_id="vendor/regex-override-70b")
         assert (
             prediction_matches_trial(
                 first[0],
@@ -370,17 +415,69 @@ def test_resume_and_scoring_agree_on_missing_replacement_digest_and_title_change
         calls_before_override = calls
         override_res = run_model_benchmark(
             override_spec,
-            [trial],
+            [trial, trial2],
             tmp_path,
             api_key="k",
+            limit=1,
             sleep_s=0,
             require_digest_ncts={"NCT00205179"},
             client=client,
         )
         assert calls == calls_before_override + 1
+        assert len(override_res) == 1
         assert override_res[0].model_id == override_spec.model_id
+        assert override_res[0].prompt_version == PROMPT_VERSION
+        assert out_path.read_bytes() == orig_bytes_before_override
+        iso_path = prediction_file_for(tmp_path, override_spec.alias, spec=override_spec)
+        assert iso_path != out_path and iso_path.exists()
 
-        # P1 #1 regressions: rejected inputs must leave cached file byte-identical and send 0 requests!
+        # Run build_benchmark_report end-to-end on the directory containing BOTH original & partial override!
+        report_data_dir = tmp_path / "e2e_data"
+        report_data_dir.mkdir()
+        (report_data_dir / "silver_trials_200.jsonl").write_text(
+            trial.model_dump_json() + "\n" + trial2.model_dump_json() + "\n", encoding="utf-8"
+        )
+        (report_data_dir / "silver_manifest_200.jsonl").write_text(
+            trial.to_manifest().model_dump_json()
+            + "\n"
+            + trial2.to_manifest().model_dump_json()
+            + "\n",
+            encoding="utf-8",
+        )
+        adj1 = TrialLinkageRecord(
+            nct_id=trial.nct_id,
+            pmid=trial.pmid,
+            abstract_sha256=compute_abstract_sha256(trial.abstract_text),
+            article_title_sha256=compute_title_sha256(trial.article_title),
+            linkage_status="verified_nct_primary",
+            article_class="primary_report",
+            eligible_for_silver=True,
+            eligible_for_gold=True,
+            reason="Verified primary report 1.",
+        )
+        adj2 = TrialLinkageRecord(
+            nct_id=trial2.nct_id,
+            pmid=trial2.pmid,
+            abstract_sha256=compute_abstract_sha256(trial2.abstract_text),
+            article_title_sha256=compute_title_sha256(trial2.article_title),
+            linkage_status="verified_nct_primary",
+            article_class="primary_report",
+            eligible_for_silver=True,
+            eligible_for_gold=False,
+            reason="Verified primary report 2.",
+        )
+        (report_data_dir / "linkage_adjudication_200.jsonl").write_text(
+            adj1.model_dump_json() + "\n" + adj2.model_dump_json() + "\n", encoding="utf-8"
+        )
+        e2e_summary = build_benchmark_report(report_data_dir, tmp_path)
+        reported_by_mid = {row["model_id"]: row for row in e2e_summary["leaderboard"]}
+        assert set(reported_by_mid.keys()) == {spec.model_id, override_spec.model_id}
+        assert reported_by_mid[spec.model_id]["n_matched_predictions"] == 2
+        assert reported_by_mid[override_spec.model_id]["n_matched_predictions"] == 1
+        assert reported_by_mid[override_spec.model_id]["tier"] == "open_weight"
+
+        # P1 #1 regressions: rejected inputs (tampered abstract, modified registry label vs manifest,
+        # title-only adjudication failure, or duplicate valid cache rows) leave cache intact & send 0 requests!
         out_path.write_text(first[0].model_dump_json() + "\n", encoding="utf-8")
         cached_bytes_before = out_path.read_bytes()
         calls_before_preflight = calls
@@ -397,17 +494,27 @@ def test_resume_and_scoring_agree_on_missing_replacement_digest_and_title_change
         assert calls == calls_before_preflight
         assert out_path.read_bytes() == cached_bytes_before
 
-        valid_adj = TrialLinkageRecord(
-            nct_id=trial.nct_id,
-            pmid=trial.pmid,
-            abstract_sha256=compute_abstract_sha256(trial.abstract_text),
-            article_title_sha256=compute_title_sha256(trial.article_title),
-            linkage_status="verified_nct_primary",
-            article_class="primary_report",
-            eligible_for_silver=True,
-            eligible_for_gold=True,
-            reason="Verified primary report.",
+        tampered_label = trial.model_copy(
+            update={
+                "registry_labels": trial.registry_labels.model_copy(
+                    update={"enrollment_n": (trial.registry_labels.enrollment_n or 0) + 3000}
+                )
+            }
         )
+        with pytest.raises(ValueError, match="disagrees with committed silver manifest"):
+            run_model_benchmark(
+                spec,
+                [tampered_label],
+                tmp_path,
+                api_key="k",
+                sleep_s=0,
+                require_digest_ncts={"NCT00205179"},
+                silver_manifest=[trial.to_manifest()],
+                client=client,
+            )
+        assert calls == calls_before_preflight
+        assert out_path.read_bytes() == cached_bytes_before
+
         with pytest.raises(ValueError, match="failed linkage adjudication"):
             run_model_benchmark(
                 spec,
@@ -416,11 +523,93 @@ def test_resume_and_scoring_agree_on_missing_replacement_digest_and_title_change
                 api_key="k",
                 sleep_s=0,
                 require_digest_ncts={"NCT00205179"},
-                adjudications=[valid_adj],
+                adjudications=[adj1],
                 client=client,
             )
         assert calls == calls_before_preflight
         assert out_path.read_bytes() == cached_bytes_before
+
+        # P1 #2 regression: duplicate lineage-valid rows in BOTH orders fail closed identically across
+        # resume, silver scoring, and gold scoring without mutating cache or sending requests!
+        dup_b = first[0].model_copy(
+            update={
+                "extraction": first[0].extraction.model_copy(
+                    update={
+                        "enrollment_n": first[0].extraction.enrollment_n.model_copy(
+                            update={"value": 999}
+                        )
+                    }
+                )
+            }
+        )
+        gold_rec = GoldAuditRecord(
+            nct_id=trial.nct_id,
+            pmid=trial.pmid,
+            abstract_sha256=compute_abstract_sha256(trial.abstract_text),
+            article_title_sha256=compute_title_sha256(trial.article_title),
+            auditor="tester",
+            audited_at_utc="2026-12-02T00:00:00Z",
+            fields={
+                "enrollment_n": GoldFieldAudit(
+                    field_status="stated",
+                    gold_value=120,
+                    stated_in_abstract=True,
+                    registry_drift=False,
+                    evidence_quote="120 patients",
+                ),
+                "study_phase": GoldFieldAudit(
+                    field_status="unreported",
+                    gold_value=None,
+                    stated_in_abstract=False,
+                    registry_drift=False,
+                ),
+                "is_randomized": GoldFieldAudit(
+                    field_status="unreported",
+                    gold_value=None,
+                    stated_in_abstract=False,
+                    registry_drift=False,
+                ),
+                "masking_level": GoldFieldAudit(
+                    field_status="unreported",
+                    gold_value=None,
+                    stated_in_abstract=False,
+                    registry_drift=False,
+                ),
+                "arm_count": GoldFieldAudit(
+                    field_status="unreported",
+                    gold_value=None,
+                    stated_in_abstract=False,
+                    registry_drift=False,
+                ),
+                "intervention_type": GoldFieldAudit(
+                    field_status="unreported",
+                    gold_value=None,
+                    stated_in_abstract=False,
+                    registry_drift=False,
+                ),
+            },
+        )
+        for pair_order in ([first[0], dup_b], [dup_b, first[0]]):
+            dup_text = "\n".join(r.model_dump_json() for r in pair_order) + "\n"
+            out_path.write_text(dup_text, encoding="utf-8")
+            with pytest.raises(ValueError, match="Duplicate lineage-valid prediction"):
+                run_model_benchmark(
+                    spec,
+                    [trial],
+                    tmp_path,
+                    api_key="k",
+                    sleep_s=0,
+                    require_digest_ncts={"NCT00205179"},
+                    client=client,
+                )
+            assert calls == calls_before_preflight
+            assert out_path.read_text(encoding="utf-8") == dup_text
+            with pytest.raises(ValueError, match="Duplicate lineage-valid prediction"):
+                evaluate_against_silver([trial], pair_order, require_digest_ncts={"NCT00205179"})
+            with pytest.raises(ValueError, match="Duplicate lineage-valid prediction"):
+                evaluate_against_gold(
+                    [trial], [gold_rec], pair_order, require_digest_ncts={"NCT00205179"}
+                )
 
 
 def test_dry_run_estimator_and_dotenv_loader(tmp_path: Path, monkeypatch) -> None:

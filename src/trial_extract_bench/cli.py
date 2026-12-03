@@ -10,7 +10,11 @@ from pathlib import Path
 
 from .audit_cli import load_jsonl_models, run_gold_audit_session
 from .compare import build_benchmark_report
-from .fetch_data import build_pinned_dataset, hydrate_from_manifests
+from .fetch_data import (
+    build_pinned_dataset,
+    hydrate_from_manifests,
+    validate_hydrated_trials_against_manifests,
+)
 from .linkage import filter_eligible_trials, load_linkage_adjudications
 from .metrics import build_legacy_snapshot_digests, evaluate_against_silver
 from .regex_baseline import run_regex_baseline
@@ -20,7 +24,7 @@ from .runner import (
     load_dotenv_if_present,
     run_model_benchmark,
 )
-from .schema import TrialRecord
+from .schema import TrialManifestRecord, TrialRecord
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data"
@@ -60,6 +64,7 @@ def cmd_baseline(args: argparse.Namespace) -> int:
             "Run `uv run trial-extract-bench hydrate` to fetch abstracts locally from NCBI "
             "E-utilities and verify SHA-256 parity."
         )
+    validate_hydrated_trials_against_manifests(data_dir, raw_trials, require_manifests=True)
 
     adjudications = load_linkage_adjudications(data_dir / "linkage_adjudication_200.jsonl")
     eligible_trials, _ = filter_eligible_trials(raw_trials, adjudications)
@@ -142,6 +147,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             "Run `uv run trial-extract-bench hydrate` to fetch abstracts locally from NCBI "
             "E-utilities and verify SHA-256 parity."
         )
+    validate_hydrated_trials_against_manifests(data_dir, trials, require_manifests=True)
+    silver_manifest: list[TrialManifestRecord] = load_jsonl_models(
+        data_dir / "silver_manifest_200.jsonl", TrialManifestRecord
+    )
 
     adjudications = load_linkage_adjudications(data_dir / "linkage_adjudication_200.jsonl")
     require_digest_ncts = {
@@ -190,6 +199,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             require_digest_ncts=require_digest_ncts,
             legacy_snapshot_digests=legacy_snapshot_digests,
             adjudications=adjudications,
+            silver_manifest=silver_manifest,
         )
     return 0
 

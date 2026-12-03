@@ -19,24 +19,48 @@ from .schema import (
 
 _NCT_RE = re.compile(r"\bNCT\d{8}\b", re.IGNORECASE)
 
-# Explicit registration/identifier context in abstract prose (distinguished from prior/comparison citations)
+# Explicit registration/identifier context in abstract prose (distinguished from prior/historical/comparison citations)
 # Allow dots inside tokens (e.g. "ClinicalTrials.gov") without terminating the clause prematurely.
 _CLAUSE_CHAR = r"(?:[^.;\n]|\.(?=\S))"
+_CLAUSE_CHAR_NO_NCT = r"(?:(?!NCT\d{8})(?:[^.;\n]|\.(?=\S)))"
 _REGISTRATION_CLAUSE_RE = re.compile(
     r"(?:clinicaltrials\.gov|trial\s+registration|registered(?:\s+at|\s+with|\s+as|\s+under|\s+on)?|"
     r"registration\s*(?:number|id|identifier)?|identifier|study\s+number|trial\s+number)"
     + _CLAUSE_CHAR
-    + r"{0,80}",
+    + r"{0,90}",
     re.IGNORECASE,
 )
 
-# Preceding context cues indicating an NCT registration refers to a prior/other/comparator study,
-# deliberately excluding arm-level words like "versus" (which routinely appear in "Drug A versus placebo").
+# Study/cohort referent nouns tying prior/historical/comparator cues to ANOTHER study
+# (deliberately excluding patient clinical history like "previously untreated" or arm-level "compared with placebo").
+_OTHER_STUDY_NOUN_RE = (
+    r"(?:phase\s+[1234iv]+\s+)?"
+    r"(?:(?:randomi[sz]ed|clinical|observational|open[- ]label|double[- ]blind|"
+    r"pilot|feasibility|prospective|retrospective|published|pivotal|parent|"
+    r"external|historical|comparator|reference|benchmark)\s+){0,3}"
+    r"(?:trial|study|studies|cohort|controls?|control\s+(?:arm|arms|group|groups|cohort|data|trial|study)|"
+    r"arm|arms|report|publication|analysis|data|dataset)"
+)
+
+_PRIOR_STUDY_PHRASE_PATTERN = (
+    r"(?:\b(?:prior|previous|earlier|preceding|parent|original|separate|external|"
+    r"other|another|companion|comparator|reference|historical)\s+" + _OTHER_STUDY_NOUN_RE + r"\b"
+    r"|\b(?:historical|external)\s+controls?\b"
+    r"|\bpreviously\s+(?:published|reported|completed|conducted|described|registered)\b"
+    r"|\b(?:unlike|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|"
+    r"building\s+on|companion\s+to)\s+"
+    r"(?:(?:our|the|a|an|those\s+(?:in|from)\s+(?:the\s+)?)\s+)?"
+    r"(?:(?:prior|previous|earlier|preceding|parent|original|historical|external|"
+    r"other|another|separate|published|benchmark|reference)\s+){0,2}"
+    + _OTHER_STUDY_NOUN_RE
+    + r"\b)"
+)
+
 _PRIOR_STUDY_CONTEXT_RE = re.compile(
-    r"\b(?:prior|previous|previously|earlier|preceding|parent|original|unlike|"
-    r"compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|"
-    r"building\s+on|companion\s+to|other\s+(?:trial|study)|another\s+(?:trial|study)|"
-    r"separate\s+(?:trial|study)|external\s+(?:trial|study))\b",
+    r"(?:"
+    + _PRIOR_STUDY_PHRASE_PATTERN
+    + r"|\b(?:unlike|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|"
+    r"building\s+on|companion\s+to)\s+(?:the\s+)?NCT\d{8}\b)",
     re.IGNORECASE,
 )
 
@@ -50,10 +74,9 @@ _CURRENT_STUDY_SHIFT_RE = re.compile(
 _SENTENCE_SPLIT_RE = re.compile(r"\n+|;\s*|(?<!\bvs)(?<!\bno)(?<!\bfig)(?<!\bdr)\.\s+")
 
 _BACKGROUND_NCT_RE = re.compile(
-    r"(?:\b(?:prior|previous|previously|earlier|preceding|parent|original|unlike|"
-    r"compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|"
-    r"building\s+on|companion\s+to|other|another)\b" + _CLAUSE_CHAR + r"{0,90}\b(NCT\d{8})\b"
-    r"|\b(?:versus|vs\.?)\s+(?:the\s+)?(?:[\w-]+\s+){0,2}(?:trial|study|cohort)?\s*\(?(NCT\d{8})\b)",
+    r"(?:" + _PRIOR_STUDY_PHRASE_PATTERN + _CLAUSE_CHAR_NO_NCT + r"{0,80}\b(NCT\d{8})\b"
+    r"|\b(?:unlike|compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|building\s+on|companion\s+to|"
+    r"(?:versus|vs\.?)\s+(?:the\s+)?(?:[\w-]+\s+){0,2}(?:trial|study|cohort|controls?)?)\s*(?:the\s+)?\(?(NCT\d{8})\b)",
     re.IGNORECASE,
 )
 
@@ -101,31 +124,47 @@ _PROTOCOL_TITLE_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Modifiers commonly preceding "extension" in extension-study titles/purpose statements
+_EXTENSION_MODIFIER_RE = (
+    r"(?:(?:\d+[- ]?(?:week|month|year)|long[- ]term|open[- ]label|double[- ]blind|"
+    r"randomi[sz]ed|placebo[- ]controlled|active[- ]treatment|safety|trial)\s+){1,3}"
+)
+
 # Primary-purpose interim/extension/substudy titles (avoids flagging passing mentions in primary reports)
 _SUBSTUDY_TITLE_RE = re.compile(
     r"\b((?:an?\s+|pre[- ]?specified\s+|planned\s+)?interim\s+(?:analysis|results|report|efficacy)|"
-    r"long-term\s+extension|trial\s+extension|open-label\s+extension|extension\s+(?:study|trial)|"
+    + _EXTENSION_MODIFIER_RE
+    + r"extension(?:\s+(?:study|trial|phase|period))?|"
+    r"extension\s+(?:study|trial)|"
     r"secondary\s+analysis|post[- ]hoc\s+analysis|substudy|sub-study|ancillary\s+study|"
     r"predictors\s+of\s+long-term\s+outcomes|diabetes-related\s+quality\s+of\s+life|"
-    r"quality\s+of\s+life\s+in\s+\w+\s+\d+)\b",
+    r"quality\s+of\s+life\s+in\s+\w+\s+\d+|"
+    r"(?:five[- ]year|5[- ]year)\s+follow[- ]up)\b",
     re.IGNORECASE,
 )
 
-# Primary-purpose statements in abstract body (distinct from passing mentions of IA2/post-hoc/follow-up)
+# Primary-purpose statements in abstract body (distinct from passing mentions of IA2/post-hoc/optional follow-up)
 _SUBSTUDY_PURPOSE_RE = re.compile(
-    r"\b(this\s+(?:study|report|analysis)\s+(?:was|is)\s+(?:an?\s+)?"
-    r"(?:(?:open-label|long-term)\s+)?(?:extension(?:\s+(?:study|trial))?|"
-    r"(?:pre[- ]?specified\s+|planned\s+)?interim\s+analysis|"
-    r"substudy|sub-study|secondary\s+analysis|post[- ]hoc\s+analysis)|"
+    r"\b(this\s+(?:study|report|analysis)\s+(?:was|is)\s+(?:the\s+|an?\s+)?"
+    r"(?:" + _EXTENSION_MODIFIER_RE + r"extension(?:\s+(?:study|trial|phase|period))?|"
+    r"extension\s+(?:study|trial)|"
+    r"(?:pre[- ]?specified\s+|planned\s+)?interim\s+(?:analysis|report)|"
+    r"substudy|sub-study|secondary\s+analysis|post[- ]hoc\s+analysis|"
+    r"(?:five[- ]year|5[- ]year|long[- ]term)\s+follow[- ]up)|"
+    r"in\s+this\s+" + _EXTENSION_MODIFIER_RE + r"extension(?:\s+(?:study|trial|phase|period))?|"
     r"entered\s+the\s+[\w-]+\s+open-label\s+extension|"
     r"reconsented\s+to\s+the\s+extension|"
     r"enrolled\s+from\s+previous\s+trials|"
-    r"we\s+(?:present|report)\s+(?:the\s+|an?\s+)?(?:(?:pre[- ]?specified|planned)\s+)?"
-    r"(?:interim\s+analysis|extension(?:\s+(?:study|trial))?|secondary\s+analysis|post[- ]hoc\s+analysis|substudy)|"
-    r"results\s+of\s+(?:the\s+|an?\s+)?(?:(?:pre[- ]?specified|planned)\s+)?interim\s+analysis|"
+    r"(?:we\s+(?:present|report)\s+(?:(?:the\s+)?results\s+(?:of|from)\s+)?|(?:the\s+)?results\s+(?:of|from)\s+)"
+    r"(?:the\s+|an?\s+)?(?:"
+    r"(?:(?:pre[- ]?specified|planned|first|second)\s+)?interim\s+(?:analysis|results|report)|"
+    + _EXTENSION_MODIFIER_RE
+    + r"extension(?:\s+(?:study|trial|phase|period))?|"
+    r"extension\s+(?:study|trial)|"
+    r"secondary\s+analysis|post[- ]hoc\s+analysis|substudy|"
+    r"(?:five[- ]year|5[- ]year|long[- ]term)\s+follow[- ]up)|"
     r"phase\s+2\s+component|"
-    r"\(part\s+a\)|part\s+a\s+only|"
-    r"five-year\s+follow-up)\b",
+    r"\(part\s+a\)|part\s+a\s+only)\b",
     re.IGNORECASE,
 )
 
@@ -390,6 +429,111 @@ _DOMAIN_STOPWORDS: frozenset[str] = frozenset(
         "biological",
         "surgical",
         "surgery",
+        "carcinoma",
+        "adenocarcinoma",
+        "sarcoma",
+        "cancer",
+        "tumor",
+        "tumour",
+        "tumors",
+        "tumours",
+        "neoplasm",
+        "neoplasms",
+        "malignancy",
+        "malignancies",
+        "malignant",
+        "metastatic",
+        "locally",
+        "unresectable",
+        "solid",
+        "lesion",
+        "lesions",
+        "cell",
+        "cells",
+        "tissue",
+        "infection",
+        "infections",
+        "infectious",
+        "inflammatory",
+        "inflammation",
+        "injury",
+        "injuries",
+        "pain",
+        "failure",
+        "insufficiency",
+        "deficiency",
+        "dysfunction",
+        "complication",
+        "complications",
+        "symptom",
+        "symptoms",
+        "chemotherapy",
+        "radiotherapy",
+        "radiation",
+        "immunotherapy",
+        "biologic",
+        "biologics",
+        "vaccine",
+        "vaccination",
+        "tablet",
+        "tablets",
+        "capsule",
+        "capsules",
+        "injection",
+        "infusion",
+        "solution",
+        "suspension",
+        "cream",
+        "ointment",
+        "patch",
+        "spray",
+        "inhaler",
+        "delivery",
+        "monitoring",
+        "support",
+        "training",
+        "education",
+        "counseling",
+        "counselling",
+        "exercise",
+        "rehabilitation",
+        "screening",
+        "testing",
+        "diagnostic",
+        "imaging",
+        "biomarker",
+        "biomarkers",
+        "first",
+        "second",
+        "third",
+        "line",
+        "grade",
+        "normal",
+        "general",
+        "total",
+        "mean",
+        "median",
+        "benefit",
+        "benefits",
+        "response",
+        "responses",
+        "survival",
+        "progression",
+        "remission",
+        "recurrence",
+        "relapse",
+        "mortality",
+        "morbidity",
+        "toxicity",
+        "adverse",
+        "event",
+        "events",
+        "quality",
+        "life",
+        "function",
+        "functional",
+        "activity",
+        "capacity",
     }
 )
 
@@ -400,7 +544,8 @@ def extract_nct_ids(text: str) -> list[str]:
 
 
 _AFTER_NCT_PRIOR_RE = re.compile(
-    r"^\s*\)?\s*(?:for|of)\s+(?:the\s+|our\s+|a\s+)?(?:prior|previous|earlier|preceding|parent|original)\b",
+    r"^\s*\)?\s*(?:for|of|as)\s+(?:the\s+|our\s+|a\s+|an\s+)?"
+    r"(?:prior|previous|earlier|preceding|parent|original|historical|external|comparator|reference)\b",
     re.IGNORECASE,
 )
 
@@ -665,17 +810,27 @@ def classify_linkage_automated(
             f"Insufficient trial-specific corroboration for PMID {pmid} / {target} without explicit NCT registration.",
         )
 
-    ctgov_meta_texts: list[str] = []
-    if ctgov_conditions:
-        ctgov_meta_texts.extend(ctgov_conditions)
-    if ctgov_interventions:
-        ctgov_meta_texts.extend(ctgov_interventions)
-    if ctgov_title:
-        ctgov_meta_texts.append(ctgov_title)
-
-    expected_tokens = _domain_tokens(ctgov_meta_texts)
+    cond_tokens = _domain_tokens(ctgov_conditions or [])
+    int_tokens = _domain_tokens(ctgov_interventions or [])
+    title_tokens = _domain_tokens([ctgov_title] if ctgov_title else [])
+    expected_tokens = cond_tokens | int_tokens | title_tokens
     article_tokens = _domain_tokens([article_title, abstract_text])
-    if not expected_tokens or not (expected_tokens & article_tokens):
+
+    cond_hits = cond_tokens & article_tokens
+    int_hits = int_tokens & article_tokens
+    all_hits = expected_tokens & article_tokens
+
+    # Require sufficiently specific study corroboration when registration is absent:
+    # - When both condition and intervention metadata carry specific tokens, require BOTH to match.
+    # - Otherwise require at least 2 distinct specific tokens matched so a single broad disease/class
+    #   word (e.g., "carcinoma", "breast", "diabetes") cannot auto-join unrelated trials.
+    has_specific_corroboration = False
+    if cond_tokens and int_tokens:
+        has_specific_corroboration = bool(cond_hits) and bool(int_hits)
+    elif len(all_hits) >= 2:
+        has_specific_corroboration = True
+
+    if not expected_tokens or not has_specific_corroboration:
         return (
             "quarantined_unresolved",
             "unresolved",

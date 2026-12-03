@@ -33,8 +33,13 @@ LEGACY_SNAPSHOT_PROMPT_VERSIONS: frozenset[str] = frozenset({"extract-v1", "rule
 
 
 def default_expected_prompt_version(provider: str, model_id: str) -> str:
-    """Return the canonical active prompt/rule version for a given model/provider context."""
-    if provider == "deterministic-python" or "regex" in model_id:
+    """Return the canonical active prompt/rule version for the configured execution context.
+
+    Selects ``rules-v1`` strictly for the local deterministic Python provider so hosted models
+    whose IDs happen to contain ``regex`` still enforce the hosted LLM prompt version.
+    """
+    _ = model_id
+    if provider == "deterministic-python":
         return "rules-v1"
     return PROMPT_VERSION
 
@@ -52,7 +57,10 @@ def _parse_utc_timestamp(raw: str) -> datetime | None:
         return None
     if dt.tzinfo is None or dt.utcoffset() is None:
         return None
-    return dt.astimezone(UTC)
+    try:
+        return dt.astimezone(UTC)
+    except OverflowError:
+        return None
 
 
 def build_legacy_snapshot_digests(
@@ -215,6 +223,66 @@ def prediction_matches_trial(
     if pred.abstract_sha256 is not None:
         return pred.abstract_sha256 == actual_abs_sha
     return not require_digest
+
+
+def validate_single_prediction_identity(
+    predictions: list[ModelPredictionRecord],
+    source_label: str = "predictions",
+) -> tuple[str, str, str]:
+    """Ensure every row in a prediction collection shares one ``(model_id, provider, prompt_version)``."""
+    if not predictions:
+        raise ValueError(f"{source_label} must be non-empty")
+    identities = sorted({(p.model_id, p.provider, p.prompt_version) for p in predictions})
+    if len(identities) > 1:
+        formatted = ", ".join(f"{mid} ({prov}, {pv})" for mid, prov, pv in identities)
+        raise ValueError(
+            f"Mixed model/provider/prompt_version identities in {source_label}: {formatted}"
+        )
+    return identities[0]
+
+
+def index_matched_predictions(
+    trials: list[TrialRecord],
+    predictions: list[ModelPredictionRecord],
+    *,
+    require_digest_ncts: set[str] | None = None,
+    legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
+    expected_model_id: str | None = None,
+    expected_provider: str | None = None,
+    expected_prompt_version: str | None = None,
+) -> dict[str, ModelPredictionRecord]:
+    """Index lineage-valid predictions by ``nct_id`` with one fail-closed duplicate policy.
+
+    Shared across resume, silver scoring, gold scoring, and comparison: rejects any trial with
+    two or more lineage-valid prediction rows regardless of row order.
+    """
+    req_digests = require_digest_ncts or set()
+    trial_by_nct = {t.nct_id: t for t in trials}
+    matched: dict[str, ModelPredictionRecord] = {}
+    duplicates: set[str] = set()
+    for pred in predictions:
+        trial = trial_by_nct.get(pred.nct_id)
+        if trial is None:
+            continue
+        if prediction_matches_trial(
+            pred,
+            trial,
+            require_digest=(trial.nct_id in req_digests),
+            legacy_snapshot_digests=legacy_snapshot_digests,
+            expected_model_id=expected_model_id,
+            expected_provider=expected_provider,
+            expected_prompt_version=expected_prompt_version,
+        ):
+            if pred.nct_id in matched:
+                duplicates.add(pred.nct_id)
+            else:
+                matched[pred.nct_id] = pred
+    if duplicates:
+        raise ValueError(
+            "Duplicate lineage-valid prediction records found for trial(s): "
+            + ", ".join(sorted(duplicates))
+        )
+    return matched
 
 
 def trial_cluster_bootstrap_diff_ci(
@@ -471,7 +539,7 @@ def evaluate_against_silver(
     expected_prompt_version: str | None = None,
 ) -> dict[str, Any]:
     """Evaluate one model's pinned predictions against eligible ClinicalTrials.gov silver labels."""
-    if not predictions:
+    if not predictions and (expected_model_id is None or expected_provider is None):
         raise ValueError("predictions must be non-empty")
 
     model_id = expected_model_id or predictions[0].model_id
@@ -480,21 +548,15 @@ def evaluate_against_silver(
         provider, model_id
     )
 
-    req_digests = require_digest_ncts or set()
-    by_key = {(p.nct_id, p.pmid): p for p in predictions}
-    matched_by_nct: dict[str, ModelPredictionRecord] = {}
-    for trial in trials:
-        cand = by_key.get((trial.nct_id, trial.pmid))
-        if cand is not None and prediction_matches_trial(
-            cand,
-            trial,
-            require_digest=(trial.nct_id in req_digests),
-            legacy_snapshot_digests=legacy_snapshot_digests,
-            expected_model_id=model_id,
-            expected_provider=provider,
-            expected_prompt_version=eff_prompt_version,
-        ):
-            matched_by_nct[trial.nct_id] = cand
+    matched_by_nct = index_matched_predictions(
+        trials,
+        predictions,
+        require_digest_ncts=require_digest_ncts,
+        legacy_snapshot_digests=legacy_snapshot_digests,
+        expected_model_id=model_id,
+        expected_provider=provider,
+        expected_prompt_version=eff_prompt_version,
+    )
 
     matched_preds = [matched_by_nct[t.nct_id] for t in trials if t.nct_id in matched_by_nct]
     latencies = sorted(p.latency_ms for p in matched_preds)
@@ -708,7 +770,6 @@ def evaluate_against_gold(
     expected_prompt_version: str | None = None,
 ) -> dict[str, Any]:
     """Evaluate predictions on the codebook-governed reference audit with paired silver delta & τ curve."""
-    req_digests = require_digest_ncts or set()
     eff_model_id = expected_model_id or (predictions[0].model_id if predictions else None)
     eff_provider = expected_provider or (predictions[0].provider if predictions else None)
     eff_prompt_version = expected_prompt_version or (
@@ -717,7 +778,15 @@ def evaluate_against_gold(
         else None
     )
     trial_by_nct = {t.nct_id: t for t in trials}
-    pred_by_key = {(p.nct_id, p.pmid): p for p in predictions}
+    matched_by_nct = index_matched_predictions(
+        trials,
+        predictions,
+        require_digest_ncts=require_digest_ncts,
+        legacy_snapshot_digests=legacy_snapshot_digests,
+        expected_model_id=eff_model_id,
+        expected_provider=eff_provider,
+        expected_prompt_version=eff_prompt_version,
+    )
 
     stated_total = 0
     stated_correct = 0
@@ -773,21 +842,7 @@ def evaluate_against_gold(
                 f"Gold audit missing or mismatched article_title_sha256 for {audit.nct_id} / PMID {audit.pmid}"
             )
         used_audits += 1
-        cand_pred = pred_by_key.get((trial.nct_id, trial.pmid))
-        pred_rec = (
-            cand_pred
-            if cand_pred is not None
-            and prediction_matches_trial(
-                cand_pred,
-                trial,
-                require_digest=(trial.nct_id in req_digests),
-                legacy_snapshot_digests=legacy_snapshot_digests,
-                expected_model_id=eff_model_id,
-                expected_provider=eff_provider,
-                expected_prompt_version=eff_prompt_version,
-            )
-            else None
-        )
+        pred_rec = matched_by_nct.get(trial.nct_id)
 
         t_stated_ok = 0
         t_stated_n = 0

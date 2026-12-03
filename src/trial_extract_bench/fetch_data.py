@@ -456,43 +456,103 @@ def assign_unique_result_pmids(
     candidates: list[dict[str, Any]],
     pubmed: dict[str, dict[str, Any]],
 ) -> list[tuple[dict[str, Any], str, dict[str, Any]]]:
-    """Deterministically assign unique eligible RESULT PMIDs using maximum-cardinality matching.
+    """Deterministically assign unique eligible RESULT PMIDs by maximum cardinality, then evidence rank.
 
-    Uses deterministic Kuhn augmenting-path bipartite matching so earlier greedy choices can be
-    reassigned to eligible alternates whenever doing so increases total assigned trials (e.g.,
-    ``A:[1], B:[2,3], C:[1,2]`` resolves to ``A->1, B->3, C->2`` instead of dropping ``C``).
-    Candidates are ordered deterministically by ``(-top_rank, len(ranked), nct_id)`` and each
-    candidate's PMIDs are explored in best-rank-first order.
+    Objectives (strict lexicographic priority):
+      1. **Primary (maximum cardinality):** maximize the total number of trials assigned a unique
+         eligible RESULT PMID (e.g., ``A:[1], B:[2,3], C:[1,2]`` assigns all three:
+         ``A->1, B->3, C->2``).
+      2. **Secondary (maximum total evidence rank):** among all maximum-cardinality assignments,
+         maximize the sum of per-edge evidence ranks from ``rank_eligible_result_pmids``
+         (reconsidering earlier choices when doing so increases total evidence quality at equal
+         cardinality).
+
+    Implemented via deterministic Successive Shortest Augmenting Paths (Bellman-Ford min-cost
+    max-flow) over canonically sorted ``(nct_id, pmid)`` vertices, so the assignment is strictly
+    independent of input candidate ordering.
     """
-    scored: list[tuple[dict[str, Any], list[tuple[int, str, dict[str, Any]]]]] = []
-    for cand in candidates:
+    scored_by_nct: list[tuple[dict[str, Any], list[tuple[int, str, dict[str, Any]]]]] = []
+    for cand in sorted(candidates, key=lambda c: c["nct_id"]):
         ranked = rank_eligible_result_pmids(cand, pubmed)
         if ranked:
-            scored.append((cand, ranked))
+            scored_by_nct.append((cand, ranked))
 
-    scored.sort(key=lambda item: (-item[1][0][0], len(item[1]), item[0]["nct_id"]))
+    if not scored_by_nct:
+        return []
 
-    pmid_owner: dict[str, int] = {}
-    cand_choice: dict[int, tuple[str, dict[str, Any]]] = {}
+    pmids = sorted({pmid for _, ranked in scored_by_nct for _, pmid, _ in ranked})
+    n_cands = len(scored_by_nct)
+    n_pmids = len(pmids)
+    pmid_to_idx = {pmid: idx for idx, pmid in enumerate(pmids)}
+    art_by_cand_pmid: dict[tuple[int, str], dict[str, Any]] = {}
 
-    def _augment(idx: int, visited_pmids: set[str]) -> bool:
-        for _, pmid, art in scored[idx][1]:
-            if pmid in visited_pmids:
-                continue
-            visited_pmids.add(pmid)
-            prev_owner = pmid_owner.get(pmid)
-            if prev_owner is None or _augment(prev_owner, visited_pmids):
-                pmid_owner[pmid] = idx
-                cand_choice[idx] = (pmid, art)
-                return True
-        return False
+    # Graph node indices: source=0, candidates=1..n_cands, pmids=n_cands+1..n_cands+n_pmids, sink=last
+    src = 0
+    cand_offset = 1
+    pmid_offset = 1 + n_cands
+    sink = 1 + n_cands + n_pmids
+    n_nodes = sink + 1
 
-    for idx in range(len(scored)):
-        _augment(idx, set())
+    # Each edge entry: [to, rev_idx, cap, cost]
+    adj: list[list[list[int]]] = [[] for _ in range(n_nodes)]
 
-    assigned: list[tuple[dict[str, Any], str, dict[str, Any]]] = [
-        (scored[idx][0], pmid, art) for idx, (pmid, art) in cand_choice.items()
-    ]
+    def _add_edge(u: int, v: int, cap: int, cost: int) -> None:
+        fwd = [v, len(adj[v]), cap, cost]
+        rev = [u, len(adj[u]), 0, -cost]
+        adj[u].append(fwd)
+        adj[v].append(rev)
+
+    for c_idx, (_, ranked) in enumerate(scored_by_nct):
+        u = cand_offset + c_idx
+        _add_edge(src, u, 1, 0)
+        for rank_score, pmid, art in sorted(ranked, key=lambda r: (-r[0], r[1])):
+            art_by_cand_pmid[(c_idx, pmid)] = art
+            v = pmid_offset + pmid_to_idx[pmid]
+            _add_edge(u, v, 1, -rank_score)
+
+    for p_idx in range(n_pmids):
+        _add_edge(pmid_offset + p_idx, sink, 1, 0)
+
+    # Successive shortest augmenting paths via Bellman-Ford (each step adds +1 cardinality at min cost)
+    inf = 10**18
+    while True:
+        dist = [inf] * n_nodes
+        parent_node = [-1] * n_nodes
+        parent_edge = [-1] * n_nodes
+        dist[src] = 0
+        for _ in range(n_nodes - 1):
+            updated = False
+            for u in range(n_nodes):
+                du = dist[u]
+                if du == inf:
+                    continue
+                for e_idx, (v, _, cap, cost) in enumerate(adj[u]):
+                    if cap > 0 and du + cost < dist[v]:
+                        dist[v] = du + cost
+                        parent_node[v] = u
+                        parent_edge[v] = e_idx
+                        updated = True
+            if not updated:
+                break
+        if dist[sink] == inf:
+            break
+        cur = sink
+        while cur != src:
+            prev = parent_node[cur]
+            e_idx = parent_edge[cur]
+            edge = adj[prev][e_idx]
+            edge[2] -= 1
+            adj[cur][edge[1]][2] += 1
+            cur = prev
+
+    assigned: list[tuple[dict[str, Any], str, dict[str, Any]]] = []
+    for c_idx, (cand, _) in enumerate(scored_by_nct):
+        u = cand_offset + c_idx
+        for v, _, cap, _ in adj[u]:
+            if pmid_offset <= v < sink and cap == 0:
+                pmid = pmids[v - pmid_offset]
+                assigned.append((cand, pmid, art_by_cand_pmid[(c_idx, pmid)]))
+                break
     assigned.sort(key=lambda item: item[0]["nct_id"])
     return assigned
 
@@ -583,6 +643,123 @@ def write_manifest_files(
     return silver_manifest_path, gold_manifest_path
 
 
+def validate_trials_against_manifest(
+    trials: list[TrialRecord],
+    manifest: list[TrialManifestRecord],
+    *,
+    allow_subset: bool = False,
+    label: str = "silver",
+) -> None:
+    """Validate live hydrated ``TrialRecord`` rows against complete committed ``TrialManifestRecord`` rows.
+
+    Verifies unique ``nct_id`` entries, live ``abstract_sha256`` / ``article_title_sha256`` digests,
+    and full manifest projection equality (including all ``registry_labels`` fields, PMID, journal,
+    year, and metadata). Raises ``ValueError`` on any discrepancy.
+    """
+    manifest_by_nct: dict[str, TrialManifestRecord] = {}
+    for man in manifest:
+        if man.nct_id in manifest_by_nct:
+            raise ValueError(f"Duplicate {label} manifest entry for {man.nct_id}")
+        if not man.has_valid_title_digest():
+            raise ValueError(
+                f"{label.capitalize()} manifest {man.nct_id}/{man.pmid} "
+                "article_title_sha256 disagrees with manifest title"
+            )
+        manifest_by_nct[man.nct_id] = man
+
+    seen_trial_ncts: set[str] = set()
+    for rec in trials:
+        if rec.nct_id in seen_trial_ncts:
+            raise ValueError(f"Duplicate hydrated {label} trial entry for {rec.nct_id}")
+        seen_trial_ncts.add(rec.nct_id)
+        if not rec.has_valid_abstract_digest():
+            raise ValueError(
+                f"Hydrated {label} trial {rec.nct_id} abstract_sha256 disagrees with live abstract bytes"
+            )
+        expected = manifest_by_nct.get(rec.nct_id)
+        if expected is None:
+            raise ValueError(
+                f"Hydrated {label} trial {rec.nct_id} is absent from committed {label} manifest"
+            )
+        if rec.to_manifest() != expected:
+            raise ValueError(
+                f"Hydrated {label} trial {rec.nct_id}/{rec.pmid} disagrees with committed {label} "
+                "manifest (registry labels, title, PMID, or digest modified); re-run "
+                "`uv run trial-extract-bench hydrate --force`."
+            )
+
+    if not allow_subset and len(trials) != len(manifest):
+        missing = sorted(set(manifest_by_nct) - seen_trial_ncts)
+        raise ValueError(
+            f"Hydrated {label} corpus count ({len(trials)}) disagrees with committed manifest "
+            f"({len(manifest)}); missing: {', '.join(missing[:5])}"
+        )
+
+
+def validate_hydrated_trials_against_manifests(
+    data_dir: Path,
+    silver_trials: list[TrialRecord],
+    *,
+    gold_queue_trials: list[TrialRecord] | None = None,
+    require_manifests: bool = True,
+) -> None:
+    """Shared complete-manifest validation called by ``hydrate``, ``compare``, ``baseline``, and ``run``."""
+    silver_manifest_path = data_dir / "silver_manifest_200.jsonl"
+    gold_manifest_path = data_dir / "gold_audit_queue_manifest_40.jsonl"
+
+    if not silver_manifest_path.exists():
+        if require_manifests:
+            raise FileNotFoundError(
+                f"Missing committed silver manifest: {silver_manifest_path}. "
+                "Complete manifest validation is required before consuming hydrated trials."
+            )
+        for rec in silver_trials:
+            if not rec.has_valid_abstract_digest():
+                raise ValueError(
+                    f"Hydrated silver trial {rec.nct_id} abstract_sha256 disagrees with live abstract bytes"
+                )
+        return
+
+    silver_manifest: list[TrialManifestRecord] = load_jsonl_models(
+        silver_manifest_path, TrialManifestRecord
+    )
+    if not silver_manifest:
+        raise ValueError(f"Committed silver manifest is empty: {silver_manifest_path}")
+    validate_trials_against_manifest(
+        silver_trials, silver_manifest, allow_subset=False, label="silver"
+    )
+    silver_man_by_nct = {m.nct_id: m for m in silver_manifest}
+
+    if gold_manifest_path.exists():
+        gold_manifest: list[TrialManifestRecord] = load_jsonl_models(
+            gold_manifest_path, TrialManifestRecord
+        )
+        seen_gold_ncts: set[str] = set()
+        for gman in gold_manifest:
+            if gman.nct_id in seen_gold_ncts:
+                raise ValueError(f"Duplicate gold queue manifest entry for {gman.nct_id}")
+            seen_gold_ncts.add(gman.nct_id)
+            if not gman.has_valid_title_digest():
+                raise ValueError(
+                    f"Gold queue manifest {gman.nct_id}/{gman.pmid} "
+                    "article_title_sha256 disagrees with manifest title"
+                )
+            if gman != silver_man_by_nct.get(gman.nct_id):
+                raise ValueError(
+                    f"Gold queue manifest entry {gman.nct_id}/{gman.pmid} "
+                    "disagrees with silver manifest counterpart"
+                )
+        effective_gold = gold_queue_trials
+        if effective_gold is None:
+            gold_queue_path = data_dir / "gold_audit_queue_40.jsonl"
+            if gold_queue_path.exists():
+                effective_gold = load_jsonl_models(gold_queue_path, TrialRecord)
+        if effective_gold is not None:
+            validate_trials_against_manifest(
+                effective_gold, gold_manifest, allow_subset=False, label="gold queue"
+            )
+
+
 def _existing_hydrated_matches_manifests(
     silver_path: Path,
     gold_queue_path: Path,
@@ -594,23 +771,17 @@ def _existing_hydrated_matches_manifests(
     try:
         silver = load_jsonl_models(silver_path, TrialRecord)
         gold = load_jsonl_models(gold_queue_path, TrialRecord)
-    except Exception:
-        return None
-    if len(silver) != len(silver_manifest) or len(gold) != len(gold_manifest):
-        return None
-    try:
-        for rec, man in zip(silver, silver_manifest, strict=True):
-            if not man.has_valid_title_digest() or rec.to_manifest() != man:
-                return None
+        validate_trials_against_manifest(
+            silver, silver_manifest, allow_subset=False, label="silver"
+        )
+        validate_trials_against_manifest(
+            gold, gold_manifest, allow_subset=False, label="gold queue"
+        )
         silver_man_by_nct = {m.nct_id: m for m in silver_manifest}
-        for rec, gman in zip(gold, gold_manifest, strict=True):
-            if (
-                not gman.has_valid_title_digest()
-                or gman != silver_man_by_nct.get(gman.nct_id)
-                or rec.to_manifest() != gman
-            ):
+        for gman in gold_manifest:
+            if gman != silver_man_by_nct.get(gman.nct_id):
                 return None
-    except ValueError:
+    except Exception:
         return None
     return silver, gold
 
