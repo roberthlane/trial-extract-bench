@@ -128,8 +128,8 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
     assert summary["n_raw_fetched_trials"] == 200
     assert summary["n_quarantined_trials"] == 18
     assert summary["n_silver_trials"] == 182
-    assert summary["n_primary_report_trials"] == 145
-    assert summary["n_pooled_report_trials"] == 14
+    assert summary["n_primary_report_trials"] == 144
+    assert summary["n_pooled_report_trials"] == 15
     assert summary["n_substudy_trials"] == 23
     assert summary["pending_replacement_candidates"] == []
     assert summary["models_evaluated"] == len(EXPECTED_PREDICTION_FILES)

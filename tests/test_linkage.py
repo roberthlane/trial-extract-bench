@@ -253,20 +253,150 @@ def test_distinguishes_primary_purpose_interim_extension_from_passing_mentions()
 
     # Primary report mentioning interim chemotherapy and passing post-hoc check -> stays primary_report
     st4, cls4, elig4, _ = classify_linkage_automated(
-        target_nct_id="NCT00834093",
-        pmid="28222215",
-        article_title="Epstein-Barr virus-specific adoptive immunotherapy for nasopharyngeal carcinoma.",
+        target_nct_id="NCT00998877",
+        pmid="28229999",
+        article_title="Adoptive immunotherapy for nasopharyngeal carcinoma.",
         abstract_text=(
-            "We present a randomized phase 2 trial registered at ClinicalTrials.gov NCT00834093. "
+            "We present a randomized phase 2 trial registered at ClinicalTrials.gov NCT00998877. "
             "During product manufacturing, patients received interim standard-of-care chemotherapy. "
             "A post-hoc exploratory analysis examined biomarker subsets."
         ),
-        pubmed_databank_ncts=["NCT00834093"],
+        pubmed_databank_ncts=["NCT00998877"],
         pubmed_publication_types=["Clinical Trial, Phase II"],
         ctgov_start_year=2007,
         pub_year=2017,
     )
     assert elig4 is True and cls4 == "primary_report" and st4 == "verified_nct_primary"
+
+    # P1 #4 role edge cases: prespecified interim analysis, primary-purpose extension, incidental follow-up
+    st_pre, cls_pre, elig_pre, _ = classify_linkage_automated(
+        target_nct_id="NCT04000101",
+        pmid="40000101",
+        article_title="Drug X versus placebo in asthma: prespecified interim analysis of a phase 3 trial.",
+        abstract_text=(
+            "We report results of the prespecified interim analysis of randomized phase 3 trial NCT04000101 "
+            "enrolling 300 patients with severe asthma. " * 3
+        ),
+        pubmed_databank_ncts=["NCT04000101"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2020,
+        pub_year=2024,
+    )
+    assert elig_pre is True and cls_pre == "substudy_or_extension"
+    assert st_pre == "verified_nct_pooled_or_substudy"
+
+    st_ext, cls_ext, elig_ext, _ = classify_linkage_automated(
+        target_nct_id="NCT04000102",
+        pmid="40000102",
+        article_title="An Open-Label Extension Study of Drug Y in Plaque Psoriasis.",
+        abstract_text=(
+            "This study was an open-label extension study evaluating long-term safety in 180 patients "
+            "from ClinicalTrials.gov NCT04000102. " * 3
+        ),
+        pubmed_databank_ncts=["NCT04000102"],
+        pubmed_publication_types=["Clinical Trial, Phase III"],
+        ctgov_start_year=2019,
+        pub_year=2024,
+    )
+    assert elig_ext is True and cls_ext == "substudy_or_extension"
+    assert st_ext == "verified_nct_pooled_or_substudy"
+
+    st_fu, cls_fu, elig_fu, _ = classify_linkage_automated(
+        target_nct_id="NCT04000103",
+        pmid="40000103",
+        article_title="Randomized Phase 3 Trial of Drug Z in Ulcerative Colitis.",
+        abstract_text=(
+            "In this double-blind phase 3 trial (ClinicalTrials.gov NCT04000103), 420 patients were "
+            "randomly assigned to Drug Z or placebo for 24 weeks; primary remission was met at week 24, "
+            "and an optional 52-week follow-up is ongoing. " * 3
+        ),
+        pubmed_databank_ncts=["NCT04000103"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2020,
+        pub_year=2025,
+    )
+    assert elig_fu is True and cls_fu == "primary_report" and st_fu == "verified_nct_primary"
+
+
+def test_fourth_pass_false_positive_linkage_guards_and_comparison_nct() -> None:
+    # 1. Registration cited for a PREVIOUS study must NOT count as current-study registration!
+    st_prev, cls_prev, elig_prev, _ = classify_linkage_automated(
+        target_nct_id="NCT01234567",
+        pmid="51000001",
+        article_title="Prospective Cohort of Novel Biomarkers in Heart Failure.",
+        abstract_text=(
+            "Building on our previous study registered at ClinicalTrials.gov NCT01234567, we conducted "
+            "a randomized phase 2 trial evaluating novel biomarkers in 140 heart failure patients. "
+            * 4
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2018,
+        pub_year=2024,
+        ctgov_conditions=["Heart Failure"],
+        ctgov_interventions=["Biomarker"],
+    )
+    assert elig_prev is False and st_prev == "quarantined_unresolved" and cls_prev == "unresolved"
+
+    # 2. Missing CT.gov study-specific metadata without NCT registration routes to adjudication
+    st_nometa, cls_nometa, elig_nometa, _ = classify_linkage_automated(
+        target_nct_id="NCT02234567",
+        pmid="51000002",
+        article_title="Randomized Phase 3 Study of Active Therapy Versus Placebo.",
+        abstract_text=(
+            "This randomized, double-blind, phase 3 clinical trial enrolled 210 patients across 2 arms "
+            "comparing active oral therapy versus placebo for 12 weeks. " * 4
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2024,
+        ctgov_conditions=None,
+        ctgov_interventions=None,
+        ctgov_title=None,
+    )
+    assert (
+        elig_nometa is False
+        and st_nometa == "quarantined_unresolved"
+        and cls_nometa == "unresolved"
+    )
+
+    # 3. Generic shared boilerplate word ("evaluation") alone must NOT corroborate an unrelated trial
+    st_gen, cls_gen, elig_gen, _ = classify_linkage_automated(
+        target_nct_id="NCT03234567",
+        pmid="51000003",
+        article_title="Evaluation of Orthopedic Bracing in Knee Osteoarthritis.",
+        abstract_text=(
+            "This randomized, double-blind, phase 3 clinical trial performed an evaluation of orthopedic "
+            "bracing versus sham device in 180 knee osteoarthritis patients. " * 4
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2024,
+        ctgov_conditions=["Glaucoma"],
+        ctgov_interventions=["Latanoprost"],
+        ctgov_title="Evaluation of Latanoprost in Glaucoma",
+    )
+    assert elig_gen is False and st_gen == "quarantined_unresolved" and cls_gen == "unresolved"
+
+    # 4. Second NCT mentioned strictly for comparison must NOT establish pooled_report,
+    # and arm-level "versus placebo" must NOT suppress current-study registration without DataBank
+    st_cmp, cls_cmp, elig_cmp, _ = classify_linkage_automated(
+        target_nct_id="NCT04234567",
+        pmid="51000004",
+        article_title="Phase 3 Trial of Drug Q in Type 2 Diabetes.",
+        abstract_text=(
+            "In this randomized phase 3 trial of Drug Q versus placebo (ClinicalTrials.gov NCT04234567), "
+            "320 patients with type 2 diabetes were enrolled. Compared with NCT09998888, our single-trial "
+            "cohort showed lower hypoglycemia rates over 24 weeks. " * 3
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2020,
+        pub_year=2025,
+    )
+    assert elig_cmp is True and st_cmp == "verified_nct_primary" and cls_cmp == "primary_report"
 
 
 def test_pmid_collision_intake_and_deterministic_alternate_resolution(monkeypatch) -> None:
@@ -387,6 +517,62 @@ def test_pmid_collision_intake_and_deterministic_alternate_resolution(monkeypatc
     chosen = select_best_result_pmid(arise_cand, arise_pm)
     assert chosen is not None and chosen[0] == "27514319"
 
+    # P1 #4 bipartite matching regression: A:[1], B:[2,3], C:[1,2] must assign ALL THREE (A->1, B->3, C->2)
+    bipartite_cands = [
+        {
+            "nct_id": "NCT00000001",
+            "pmid": "1",
+            "result_pmids": ["1"],
+            "ctgov_start_year": 2018,
+            "conditions": ["Hypertension"],
+            "interventions": ["TestDrug"],
+            "ctgov_title": "Trial A",
+        },
+        {
+            "nct_id": "NCT00000002",
+            "pmid": "2",
+            "result_pmids": ["2", "3"],
+            "ctgov_start_year": 2018,
+            "conditions": ["Hypertension"],
+            "interventions": ["TestDrug"],
+            "ctgov_title": "Trial B",
+        },
+        {
+            "nct_id": "NCT00000003",
+            "pmid": "1",
+            "result_pmids": ["1", "2"],
+            "ctgov_start_year": 2018,
+            "conditions": ["Hypertension"],
+            "interventions": ["TestDrug"],
+            "ctgov_title": "Trial C",
+        },
+    ]
+
+    def _pm(pmid: str, ncts: list[str]) -> dict:
+        return {
+            "pmid": pmid,
+            "pub_year": 2022,
+            "article_title": f"Randomized Phase 3 Trial of TestDrug in Hypertension (PMID {pmid})",
+            "abstract_text": (
+                "A randomized double-blind phase 3 clinical trial of TestDrug in 200 hypertension "
+                f"patients. Trial registration: {', '.join(ncts)}. " * 3
+            ),
+            "pubmed_databank_ncts": ncts,
+            "pubmed_publication_types": ["Randomized Controlled Trial"],
+        }
+
+    bipartite_pm = {
+        "1": _pm("1", ["NCT00000001", "NCT00000003"]),
+        "2": _pm("2", ["NCT00000002", "NCT00000003"]),
+        "3": _pm("3", ["NCT00000002"]),
+    }
+    bipartite_assigned = assign_unique_result_pmids(bipartite_cands, bipartite_pm)
+    assert [(c["nct_id"], p) for c, p, _ in bipartite_assigned] == [
+        ("NCT00000001", "1"),
+        ("NCT00000002", "3"),
+        ("NCT00000003", "2"),
+    ]
+
 
 def test_fail_closed_live_bytes_title_tamper_duplicates_and_gold_uniqueness() -> None:
     # 1. Missing adjudication quarantines NCT02553915
@@ -488,11 +674,16 @@ def test_pinned_adjudication_quarantines_bad_joins_and_reclassifies_extensions()
         assert adjs[bad_nct].eligible_for_silver is False
         assert adjs[bad_nct].eligible_for_gold is False
 
-    # Third-pass P0 #1 reclassifications and retention
+    # Third-pass P0 #1 reclassifications and retention + fourth-pass P0 #1 NCT00834093 pooled reclassification
     for ext_nct in ("NCT00863681", "NCT03221426", "NCT05549726", "NCT00512135"):
         assert adjs[ext_nct].article_class == "substudy_or_extension"
         assert adjs[ext_nct].eligible_for_silver is True
     assert adjs["NCT01107717"].article_class == "primary_report"
+    assert (
+        adjs["NCT00834093"].linkage_status == "corroborated_metadata_pooled_or_substudy"
+        and adjs["NCT00834093"].article_class == "pooled_report"
+        and adjs["NCT00834093"].eligible_for_silver is True
+    )
 
     # Six verified replacements
     assert (

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 from trial_extract_bench.metrics import (
     brier_score,
     cohens_kappa,
@@ -220,3 +222,13 @@ def test_field_matching_tolerances_and_gold_null_discipline_and_tradeoff() -> No
     pt85 = next(p for p in summary["gold_risk_coverage_curve"] if p["threshold"] == 0.85)
     assert pt85["unreported_false_extractions_removed"] == 1
     assert pt85["stated_correct_filtered_out"] == 1
+
+    # P1 #3 regressions: direct gold evaluation rejects duplicate, abstract-digestless, and title-digestless audits
+    with pytest.raises(ValueError, match="Duplicate gold audit"):
+        evaluate_against_gold([trial], [gold, gold], [pred])
+    with pytest.raises(ValueError, match="abstract_sha256"):
+        evaluate_against_gold([trial], [gold.model_copy(update={"abstract_sha256": None})], [pred])
+    with pytest.raises(ValueError, match="article_title_sha256"):
+        evaluate_against_gold(
+            [trial], [gold.model_copy(update={"article_title_sha256": None})], [pred]
+        )

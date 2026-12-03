@@ -2,8 +2,8 @@
   "n_raw_fetched_trials": 200,
   "n_quarantined_trials": 18,
   "n_silver_trials": 182,
-  "n_primary_report_trials": 145,
-  "n_pooled_report_trials": 14,
+  "n_primary_report_trials": 144,
+  "n_pooled_report_trials": 15,
   "n_substudy_trials": 23,
   "n_gold_audited_trials": 36,
   "gold_audit_kind": "ai_assisted_reference",
@@ -11,16 +11,16 @@
   "gold_audit_auditor": "Antigravity AI-Assisted Verbatim Reference Audit (codebook-v2; initial pass blind to model outputs, later revisions after model runs tracked in history)",
   "models_evaluated": 6,
   "cohort_linkage_counts": {
-    "corroborated_metadata_pooled_or_substudy": 16,
-    "corroborated_metadata_primary": 64,
+    "corroborated_metadata_pooled_or_substudy": 17,
+    "corroborated_metadata_primary": 63,
     "quarantined_background": 13,
     "quarantined_conflict": 5,
     "verified_nct_pooled_or_substudy": 21,
     "verified_nct_primary": 81
   },
   "eligible_article_class_counts": {
-    "pooled_report": 14,
-    "primary_report": 145,
+    "pooled_report": 15,
+    "primary_report": 144,
     "substudy_or_extension": 23
   },
   "replacement_lineage_and_quality": {
@@ -572,18 +572,18 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 145,
-          "evaluatable_slots": 838,
-          "coverage": 0.867542,
-          "exact_accuracy": 0.713604,
-          "precision_when_answered": 0.822558
+          "n_trials": 144,
+          "evaluatable_slots": 833,
+          "coverage": 0.867947,
+          "exact_accuracy": 0.715486,
+          "precision_when_answered": 0.824343
         },
         "pooled_report": {
-          "n_trials": 14,
-          "evaluatable_slots": 81,
-          "coverage": 0.851852,
-          "exact_accuracy": 0.518519,
-          "precision_when_answered": 0.608696
+          "n_trials": 15,
+          "evaluatable_slots": 86,
+          "coverage": 0.848837,
+          "exact_accuracy": 0.511628,
+          "precision_when_answered": 0.60274
         },
         "substudy_or_extension": {
           "n_trials": 23,
@@ -1080,18 +1080,18 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 145,
-          "evaluatable_slots": 838,
-          "coverage": 0.824582,
-          "exact_accuracy": 0.687351,
-          "precision_when_answered": 0.833575
+          "n_trials": 144,
+          "evaluatable_slots": 833,
+          "coverage": 0.82473,
+          "exact_accuracy": 0.687875,
+          "precision_when_answered": 0.834061
         },
         "pooled_report": {
-          "n_trials": 14,
-          "evaluatable_slots": 81,
-          "coverage": 0.839506,
-          "exact_accuracy": 0.506173,
-          "precision_when_answered": 0.602941
+          "n_trials": 15,
+          "evaluatable_slots": 86,
+          "coverage": 0.837209,
+          "exact_accuracy": 0.511628,
+          "precision_when_answered": 0.611111
         },
         "substudy_or_extension": {
           "n_trials": 23,
@@ -1587,18 +1587,18 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 145,
-          "evaluatable_slots": 838,
-          "coverage": 0.823389,
-          "exact_accuracy": 0.680191,
-          "precision_when_answered": 0.826087
+          "n_trials": 144,
+          "evaluatable_slots": 833,
+          "coverage": 0.82593,
+          "exact_accuracy": 0.683073,
+          "precision_when_answered": 0.827035
         },
         "pooled_report": {
-          "n_trials": 14,
-          "evaluatable_slots": 81,
-          "coverage": 0.790123,
-          "exact_accuracy": 0.481481,
-          "precision_when_answered": 0.609375
+          "n_trials": 15,
+          "evaluatable_slots": 86,
+          "coverage": 0.767442,
+          "exact_accuracy": 0.465116,
+          "precision_when_answered": 0.606061
         },
         "substudy_or_extension": {
           "n_trials": 23,
@@ -2095,17 +2095,17 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 145,
-          "evaluatable_slots": 838,
-          "coverage": 0.798329,
-          "exact_accuracy": 0.668258,
+          "n_trials": 144,
+          "evaluatable_slots": 833,
+          "coverage": 0.803121,
+          "exact_accuracy": 0.672269,
           "precision_when_answered": 0.83707
         },
         "pooled_report": {
-          "n_trials": 14,
-          "evaluatable_slots": 81,
-          "coverage": 0.82716,
-          "exact_accuracy": 0.469136,
+          "n_trials": 15,
+          "evaluatable_slots": 86,
+          "coverage": 0.77907,
+          "exact_accuracy": 0.44186,
           "precision_when_answered": 0.567164
         },
         "substudy_or_extension": {
@@ -2603,17 +2603,17 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 145,
-          "evaluatable_slots": 838,
-          "coverage": 0.781623,
-          "exact_accuracy": 0.655131,
+          "n_trials": 144,
+          "evaluatable_slots": 833,
+          "coverage": 0.786315,
+          "exact_accuracy": 0.659064,
           "precision_when_answered": 0.838168
         },
         "pooled_report": {
-          "n_trials": 14,
-          "evaluatable_slots": 81,
-          "coverage": 0.777778,
-          "exact_accuracy": 0.506173,
+          "n_trials": 15,
+          "evaluatable_slots": 86,
+          "coverage": 0.732558,
+          "exact_accuracy": 0.476744,
           "precision_when_answered": 0.650794
         },
         "substudy_or_extension": {
@@ -3110,18 +3110,18 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 145,
-          "evaluatable_slots": 838,
-          "coverage": 0.516706,
-          "exact_accuracy": 0.404535,
-          "precision_when_answered": 0.78291
+          "n_trials": 144,
+          "evaluatable_slots": 833,
+          "coverage": 0.517407,
+          "exact_accuracy": 0.405762,
+          "precision_when_answered": 0.784223
         },
         "pooled_report": {
-          "n_trials": 14,
-          "evaluatable_slots": 81,
-          "coverage": 0.54321,
-          "exact_accuracy": 0.395062,
-          "precision_when_answered": 0.727273
+          "n_trials": 15,
+          "evaluatable_slots": 86,
+          "coverage": 0.534884,
+          "exact_accuracy": 0.383721,
+          "precision_when_answered": 0.717391
         },
         "substudy_or_extension": {
           "n_trials": 23,

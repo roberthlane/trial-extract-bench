@@ -189,6 +189,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             workers=args.workers,
             require_digest_ncts=require_digest_ncts,
             legacy_snapshot_digests=legacy_snapshot_digests,
+            adjudications=adjudications,
         )
     return 0
 

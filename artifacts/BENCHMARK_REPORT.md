@@ -1,6 +1,6 @@
 # Benchmark Report — `trial-extract-bench`
 
-- **Raw Snapshot Trials:** `200` → **Quarantined Joins:** `18` → **Eligible Linked Trials:** `182` (`145` primary single-trial reports, `14` pooled multi-trial reports, `23` substudies/extensions)
+- **Raw Snapshot Trials:** `200` → **Quarantined Joins:** `18` → **Eligible Linked Trials:** `182` (`144` primary single-trial reports, `15` pooled multi-trial reports, `23` substudies/extensions)
 - **AI-Assisted Reference Audit Trials (Eligible):** `36` (Antigravity AI-Assisted Verbatim Reference Audit (codebook-v2; initial pass blind to model outputs, later revisions after model runs tracked in history))
 - **Models Evaluated:** `6`
 - **Cost Provenance (Row-Level `cost_source`):** Verified `provider_reported` `18` rows (`$0.01` raw / `$0.01` eligible); verified `rate_card_estimate` `12` rows (`$0.10` raw / `$0.10` eligible); legacy untagged API `970` rows (`$3.52` raw / `$3.22` eligible); combined `$3.63` raw / `$3.33` eligible; regex baseline `$0.00` local Python.
@@ -12,12 +12,12 @@
 
 | Model | Tier | Schema Valid | Coverage | Silver Exact (Cluster 95% CI) | Primary-Only Exact | Masking (Coarsened) | Quote Substring Match | ECE | p50 Call Time | Cost / 1k (Basis) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `claude-sonnet-4-6` | frontier | 100.0% | 85.6% | **67.0%** (63.6%–69.9%) | 71.4% | 91.5% | 91.9% | 0.165 | 3997.3 ms | $15.51 (est.+legacy) |
-| `openai/gpt-4.1-mini` | frontier | 98.9% | 81.0% | **63.7%** (60.2%–67.0%) | 68.7% | 91.4% | 86.4% | 0.184 | 4047.9 ms | $0.82 (prov.+legacy) |
-| `gemini-3.5-flash` | frontier | 100.0% | 80.2% | **63.1%** (59.6%–66.4%) | 68.0% | 93.7% | 95.2% | 0.170 | 6552.7 ms | $1.04 (est.+legacy) |
-| `meta-llama/llama-3.3-70b-instruct` | open_weight | 96.2% | 78.3% | **61.7%** (57.8%–65.3%) | 66.8% | 91.7% | 89.9% | 0.176 | 2914.7 ms | $0.39 (prov.+legacy) |
-| `qwen/qwen-2.5-72b-instruct` | open_weight | 95.6% | 76.6% | **61.1%** (57.2%–64.8%) | 65.5% | 93.8% | 92.9% | 0.148 | 48329.9 ms | $0.52 (prov.+legacy) |
-| `regex-baseline-v1` | baseline | 100.0% | 50.3% | **38.4%** (35.3%–41.4%) | 40.5% | 93.3% | 100.0% | 0.108 | 0.3 ms | $0.00 (local) |
+| `claude-sonnet-4-6` | frontier | 100.0% | 85.6% | **67.0%** (63.6%–69.9%) | 71.5% | 91.5% | 91.9% | 0.165 | 3997.3 ms | $15.51 (est.+legacy) |
+| `openai/gpt-4.1-mini` | frontier | 98.9% | 81.0% | **63.7%** (60.2%–67.0%) | 68.8% | 91.4% | 86.4% | 0.184 | 4047.9 ms | $0.82 (prov.+legacy) |
+| `gemini-3.5-flash` | frontier | 100.0% | 80.2% | **63.1%** (59.6%–66.4%) | 68.3% | 93.7% | 95.2% | 0.170 | 6552.7 ms | $1.04 (est.+legacy) |
+| `meta-llama/llama-3.3-70b-instruct` | open_weight | 96.2% | 78.3% | **61.7%** (57.8%–65.3%) | 67.2% | 91.7% | 89.9% | 0.176 | 2914.7 ms | $0.39 (prov.+legacy) |
+| `qwen/qwen-2.5-72b-instruct` | open_weight | 95.6% | 76.6% | **61.1%** (57.2%–64.8%) | 65.9% | 93.8% | 92.9% | 0.148 | 48329.9 ms | $0.52 (prov.+legacy) |
+| `regex-baseline-v1` | baseline | 100.0% | 50.3% | **38.4%** (35.3%–41.4%) | 40.6% | 93.3% | 100.0% | 0.108 | 0.3 ms | $0.00 (local) |
 
 ## 36-Trial AI-Assisted Reference Audit (`codebook-v2`)
 

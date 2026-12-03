@@ -15,6 +15,7 @@ from typing import Any, Literal
 import httpx
 
 from .audit_cli import load_jsonl_models
+from .linkage import index_valid_adjudications
 from .metrics import prediction_matches_trial
 from .prompts import (
     PROMPT_VERSION,
@@ -24,7 +25,12 @@ from .prompts import (
     extraction_json_schema,
     parse_extraction_json,
 )
-from .schema import ModelPredictionRecord, TrialRecord, compute_abstract_sha256
+from .schema import (
+    ModelPredictionRecord,
+    TrialLinkageRecord,
+    TrialRecord,
+    compute_abstract_sha256,
+)
 
 ProviderName = Literal["openai", "anthropic", "gemini", "openrouter"]
 ModelTier = Literal["frontier", "open_weight", "baseline"]
@@ -355,16 +361,35 @@ def run_model_benchmark(
     workers: int = 1,
     require_digest_ncts: set[str] | None = None,
     legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
+    adjudications: list[TrialLinkageRecord] | dict[str, TrialLinkageRecord] | None = None,
+    expected_prompt_version: str = PROMPT_VERSION,
     client: httpx.Client | None = None,
 ) -> list[ModelPredictionRecord]:
     """Run resumable inference over trials using the exact same lineage predicate as scoring.
 
-    Any cached record for a target trial that fails ``prediction_matches_trial(...)`` (including
-    modified abstract bytes, modified title/prompt under ``input_sha256``, stale PMID, missing
-    ``input_sha256`` outside an explicit verified legacy snapshot, or a missing digest on
-    ``require_digest_ncts``) is invalidated and re-run cleanly.
+    Validates all target trials against live abstract bytes (and linkage adjudications when
+    supplied) BEFORE touching any cached prediction file or invoking a model provider. Any cached
+    record for a valid target trial that fails ``prediction_matches_trial(...)`` (including model
+    or provider override, prompt-version change, modified title/abstract, stale PMID, or missing
+    digest on ``require_digest_ncts``) is invalidated and re-run cleanly.
     """
     target_trials = trials[:limit] if limit is not None else trials
+
+    # Pre-flight input validation BEFORE reading/rewriting cache or sending any provider request.
+    for trial in target_trials:
+        if not trial.has_valid_abstract_digest():
+            raise ValueError(
+                f"TrialRecord {trial.nct_id} abstract_sha256 disagrees with live abstract_text bytes."
+            )
+    if adjudications is not None:
+        _, invalid_adjs = index_valid_adjudications(target_trials, adjudications)
+        if invalid_adjs:
+            first_bad = invalid_adjs[0]
+            raise ValueError(
+                f"TrialRecord {first_bad.nct_id} failed linkage adjudication before inference: "
+                f"{first_bad.reason}"
+            )
+
     req_digests = require_digest_ncts or set()
     out_path = prediction_file_for(artifacts_dir, spec.alias)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -385,7 +410,9 @@ def run_model_benchmark(
             trial,
             require_digest=(trial.nct_id in req_digests),
             legacy_snapshot_digests=legacy_snapshot_digests,
-            expected_prompt_version=PROMPT_VERSION,
+            expected_model_id=spec.model_id,
+            expected_provider=spec.provider,
+            expected_prompt_version=expected_prompt_version,
         ):
             kept_existing.append(rec)
             seen_target_ncts.add(rec.nct_id)

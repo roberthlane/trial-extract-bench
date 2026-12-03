@@ -212,3 +212,15 @@ def test_audit_cli_skips_quarantined_hides_registry_verifies_quotes_and_revises(
     assert rev.revision_history[0].reviewer == "Dr. Jane Doe"
     assert rev.revision_history[1].reviewer == "Dr. Second Reviewer"
     assert rev.revision_history[1].summary == "Second-pass human revision."
+
+    # P1 #3 regression: duplicate gold audit records on disk fail closed instead of collapsing silently
+    dup_line = rev.model_dump_json()
+    output_path.write_text(dup_line + "\n" + dup_line + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Duplicate gold audit"):
+        run_gold_audit_session(
+            queue_path=queue_path,
+            output_path=output_path,
+            linkage_path=linkage_path,
+            reviewer="Dr. Fourth Reviewer",
+            input_fn=lambda _: "",
+        )

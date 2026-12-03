@@ -456,11 +456,13 @@ def assign_unique_result_pmids(
     candidates: list[dict[str, Any]],
     pubmed: dict[str, dict[str, Any]],
 ) -> list[tuple[dict[str, Any], str, dict[str, Any]]]:
-    """Deterministically assign unique eligible RESULT PMIDs across candidates, resolving collisions via alternates.
+    """Deterministically assign unique eligible RESULT PMIDs using maximum-cardinality matching.
 
-    Processes candidates with fewer eligible PMID options first (then highest top linkage rank,
-    then ``nct_id``) so a trial with only one eligible PMID is never crowded out by a trial that
-    has an eligible alternate.
+    Uses deterministic Kuhn augmenting-path bipartite matching so earlier greedy choices can be
+    reassigned to eligible alternates whenever doing so increases total assigned trials (e.g.,
+    ``A:[1], B:[2,3], C:[1,2]`` resolves to ``A->1, B->3, C->2`` instead of dropping ``C``).
+    Candidates are ordered deterministically by ``(-top_rank, len(ranked), nct_id)`` and each
+    candidate's PMIDs are explored in best-rank-first order.
     """
     scored: list[tuple[dict[str, Any], list[tuple[int, str, dict[str, Any]]]]] = []
     for cand in candidates:
@@ -468,17 +470,29 @@ def assign_unique_result_pmids(
         if ranked:
             scored.append((cand, ranked))
 
-    scored.sort(key=lambda item: (len(item[1]), -item[1][0][0], item[0]["nct_id"]))
+    scored.sort(key=lambda item: (-item[1][0][0], len(item[1]), item[0]["nct_id"]))
 
-    assigned: list[tuple[dict[str, Any], str, dict[str, Any]]] = []
-    used_pmids: set[str] = set()
-    for cand, ranked in scored:
-        for _, pmid, art in ranked:
-            if pmid not in used_pmids:
-                used_pmids.add(pmid)
-                assigned.append((cand, pmid, art))
-                break
+    pmid_owner: dict[str, int] = {}
+    cand_choice: dict[int, tuple[str, dict[str, Any]]] = {}
 
+    def _augment(idx: int, visited_pmids: set[str]) -> bool:
+        for _, pmid, art in scored[idx][1]:
+            if pmid in visited_pmids:
+                continue
+            visited_pmids.add(pmid)
+            prev_owner = pmid_owner.get(pmid)
+            if prev_owner is None or _augment(prev_owner, visited_pmids):
+                pmid_owner[pmid] = idx
+                cand_choice[idx] = (pmid, art)
+                return True
+        return False
+
+    for idx in range(len(scored)):
+        _augment(idx, set())
+
+    assigned: list[tuple[dict[str, Any], str, dict[str, Any]]] = [
+        (scored[idx][0], pmid, art) for idx, (pmid, art) in cand_choice.items()
+    ]
     assigned.sort(key=lambda item: item[0]["nct_id"])
     return assigned
 
@@ -584,24 +598,20 @@ def _existing_hydrated_matches_manifests(
         return None
     if len(silver) != len(silver_manifest) or len(gold) != len(gold_manifest):
         return None
-    for rec, man in zip(silver, silver_manifest, strict=True):
-        if (
-            rec.nct_id != man.nct_id
-            or rec.pmid != man.pmid
-            or rec.actual_abstract_sha256() != man.abstract_sha256
-            or rec.abstract_sha256 != man.abstract_sha256
-            or rec.actual_title_sha256() != man.article_title_sha256
-        ):
-            return None
-    for rec, man in zip(gold, gold_manifest, strict=True):
-        if (
-            rec.nct_id != man.nct_id
-            or rec.pmid != man.pmid
-            or rec.actual_abstract_sha256() != man.abstract_sha256
-            or rec.abstract_sha256 != man.abstract_sha256
-            or rec.actual_title_sha256() != man.article_title_sha256
-        ):
-            return None
+    try:
+        for rec, man in zip(silver, silver_manifest, strict=True):
+            if not man.has_valid_title_digest() or rec.to_manifest() != man:
+                return None
+        silver_man_by_nct = {m.nct_id: m for m in silver_manifest}
+        for rec, gman in zip(gold, gold_manifest, strict=True):
+            if (
+                not gman.has_valid_title_digest()
+                or gman != silver_man_by_nct.get(gman.nct_id)
+                or rec.to_manifest() != gman
+            ):
+                return None
+    except ValueError:
+        return None
     return silver, gold
 
 
@@ -629,6 +639,30 @@ def hydrate_from_manifests(
         raise FileNotFoundError(f"Missing or empty silver manifest: {silver_manifest_path}")
     if not gold_manifest:
         raise FileNotFoundError(f"Missing or empty gold queue manifest: {gold_manifest_path}")
+
+    silver_manifest_by_nct: dict[str, TrialManifestRecord] = {}
+    for man in silver_manifest:
+        if man.nct_id in silver_manifest_by_nct:
+            raise ValueError(f"Duplicate silver manifest entry for {man.nct_id}")
+        if not man.has_valid_title_digest():
+            raise ValueError(
+                f"Silver manifest {man.nct_id}/{man.pmid} article_title_sha256 disagrees with manifest title"
+            )
+        silver_manifest_by_nct[man.nct_id] = man
+
+    seen_gold_ncts: set[str] = set()
+    for gman in gold_manifest:
+        if gman.nct_id in seen_gold_ncts:
+            raise ValueError(f"Duplicate gold queue manifest entry for {gman.nct_id}")
+        seen_gold_ncts.add(gman.nct_id)
+        if not gman.has_valid_title_digest():
+            raise ValueError(
+                f"Gold queue manifest {gman.nct_id}/{gman.pmid} article_title_sha256 disagrees with manifest title"
+            )
+        if gman != silver_manifest_by_nct.get(gman.nct_id):
+            raise ValueError(
+                f"Gold queue manifest entry {gman.nct_id}/{gman.pmid} disagrees with silver manifest counterpart"
+            )
 
     silver_path = data_dir / "silver_trials_200.jsonl"
     gold_queue_path = data_dir / "gold_audit_queue_40.jsonl"
@@ -697,7 +731,7 @@ def hydrate_from_manifests(
     gold_records: list[TrialRecord] = []
     for gman in gold_manifest:
         rec = hydrated_by_nct.get(gman.nct_id)
-        if rec is None or rec.pmid != gman.pmid or rec.abstract_sha256 != gman.abstract_sha256:
+        if rec is None or rec.to_manifest() != gman:
             raise ValueError(
                 f"Gold queue manifest entry {gman.nct_id}/{gman.pmid} does not match hydrated silver manifest"
             )

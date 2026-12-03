@@ -19,6 +19,7 @@ from .linkage import (
 from .metrics import (
     LEGACY_SNAPSHOT_CUTOFF_UTC,
     build_legacy_snapshot_digests,
+    default_expected_prompt_version,
     evaluate_against_gold,
     evaluate_against_silver,
     field_matches,
@@ -56,6 +57,9 @@ def compute_slot_dispositions_and_quote_flags(
     *,
     require_digest_ncts: set[str] | None = None,
     legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
+    expected_model_id: str | None = None,
+    expected_provider: str | None = None,
+    expected_prompt_version: str | None = None,
 ) -> tuple[dict[str, int], dict[str, int]]:
     """Return (mutually_exclusive_slot_dispositions, orthogonal_quote_audit_flags).
 
@@ -64,6 +68,13 @@ def compute_slot_dispositions_and_quote_flags(
     orthogonally over answered slots (text presence only — does not verify semantic entailment).
     """
     req_digests = require_digest_ncts or set()
+    eff_model_id = expected_model_id or (predictions[0].model_id if predictions else None)
+    eff_provider = expected_provider or (predictions[0].provider if predictions else None)
+    eff_prompt_version = expected_prompt_version or (
+        default_expected_prompt_version(eff_provider, eff_model_id)
+        if eff_model_id and eff_provider
+        else None
+    )
     by_key = {(p.nct_id, p.pmid): p for p in predictions}
     dispositions: Counter[str] = Counter(
         {
@@ -96,6 +107,9 @@ def compute_slot_dispositions_and_quote_flags(
                 trial,
                 require_digest=(trial.nct_id in req_digests),
                 legacy_snapshot_digests=legacy_snapshot_digests,
+                expected_model_id=eff_model_id,
+                expected_provider=eff_provider,
+                expected_prompt_version=eff_prompt_version,
             )
             else None
         )
@@ -166,6 +180,9 @@ def compute_pairwise_comparisons(
     """
     req_digests = require_digest_ncts or set()
     maps = {mid: {(p.nct_id, p.pmid): p for p in plist} for mid, plist in preds_by_model.items()}
+    prov_by_model = {
+        mid: (plist[0].provider if plist else None) for mid, plist in preds_by_model.items()
+    }
     raw_rows: list[dict[str, Any]] = []
 
     for pair_idx, (m_a, m_b) in enumerate(combinations(sorted(preds_by_model.keys()), 2)):
@@ -174,6 +191,10 @@ def compute_pairwise_comparisons(
         a_only = 0
         b_only = 0
         trial_diffs: list[int] = []
+        prov_a = prov_by_model[m_a]
+        prov_b = prov_by_model[m_b]
+        pv_a = default_expected_prompt_version(prov_a, m_a) if prov_a else None
+        pv_b = default_expected_prompt_version(prov_b, m_b) if prov_b else None
 
         for trial in trials:
             req = trial.nct_id in req_digests
@@ -187,6 +208,9 @@ def compute_pairwise_comparisons(
                     trial,
                     require_digest=req,
                     legacy_snapshot_digests=legacy_snapshot_digests,
+                    expected_model_id=m_a,
+                    expected_provider=prov_a,
+                    expected_prompt_version=pv_a,
                 )
                 else None
             )
@@ -198,6 +222,9 @@ def compute_pairwise_comparisons(
                     trial,
                     require_digest=req,
                     legacy_snapshot_digests=legacy_snapshot_digests,
+                    expected_model_id=m_b,
+                    expected_provider=prov_b,
+                    expected_prompt_version=pv_b,
                 )
                 else None
             )
@@ -283,6 +310,9 @@ def sample_inspectable_cases(
     """Select eligible real NCTId/PMID examples highlighting interesting model disagreements or drift."""
     req_digests = require_digest_ncts or set()
     maps = {mid: {(p.nct_id, p.pmid): p for p in plist} for mid, plist in preds_by_model.items()}
+    prov_by_model = {
+        mid: (plist[0].provider if plist else None) for mid, plist in preds_by_model.items()
+    }
     scored: list[tuple[int, TrialRecord]] = []
     for trial in trials:
         req = trial.nct_id in req_digests
@@ -291,6 +321,8 @@ def sample_inspectable_cases(
             vals = set()
             for mid in preds_by_model:
                 cand = maps[mid].get((trial.nct_id, trial.pmid))
+                prov = prov_by_model[mid]
+                pv = default_expected_prompt_version(prov, mid) if prov else None
                 rec = (
                     cand
                     if cand is not None
@@ -299,6 +331,9 @@ def sample_inspectable_cases(
                         trial,
                         require_digest=req,
                         legacy_snapshot_digests=legacy_snapshot_digests,
+                        expected_model_id=mid,
+                        expected_provider=prov,
+                        expected_prompt_version=pv,
                     )
                     else None
                 )
@@ -319,6 +354,8 @@ def sample_inspectable_cases(
         model_outputs: dict[str, Any] = {}
         for mid in sorted(preds_by_model):
             cand = maps[mid].get((trial.nct_id, trial.pmid))
+            prov = prov_by_model[mid]
+            pv = default_expected_prompt_version(prov, mid) if prov else None
             rec = (
                 cand
                 if cand is not None
@@ -327,6 +364,9 @@ def sample_inspectable_cases(
                     trial,
                     require_digest=req,
                     legacy_snapshot_digests=legacy_snapshot_digests,
+                    expected_model_id=mid,
+                    expected_provider=prov,
+                    expected_prompt_version=pv,
                 )
                 else None
             )
@@ -495,7 +535,10 @@ def _summarize_replacement_quality(
     q_counts: Counter[str] = Counter()
 
     for mid in sorted(all_preds_by_model.keys()):
-        by_nct = {p.nct_id: p for p in all_preds_by_model[mid]}
+        plist = all_preds_by_model[mid]
+        prov = plist[0].provider if plist else None
+        pv = default_expected_prompt_version(prov, mid) if prov else None
+        by_nct = {p.nct_id: p for p in plist}
         for nct in ordered_ncts:
             trial = trials_by_nct.get(nct)
             pred = by_nct.get(nct)
@@ -506,6 +549,9 @@ def _summarize_replacement_quality(
                 trial,
                 require_digest=True,
                 legacy_snapshot_digests=legacy_snapshot_digests,
+                expected_model_id=mid,
+                expected_provider=prov,
+                expected_prompt_version=pv,
             ):
                 continue
             lineage_verified += 1
@@ -622,6 +668,7 @@ def build_benchmark_report(
             continue
         mid = all_preds[0].model_id
         provider = all_preds[0].provider
+        eff_prompt_version = default_expected_prompt_version(provider, mid)
         all_preds_by_model[mid] = all_preds
         eligible_preds = [
             p
@@ -632,6 +679,9 @@ def build_benchmark_report(
                 eligible_trial_by_nct[p.nct_id],
                 require_digest=(p.nct_id in require_digest_ncts),
                 legacy_snapshot_digests=legacy_snapshot_digests,
+                expected_model_id=mid,
+                expected_provider=provider,
+                expected_prompt_version=eff_prompt_version,
             )
         ]
         preds_by_model[mid] = eligible_preds
@@ -641,6 +691,9 @@ def build_benchmark_report(
             eligible_preds,
             require_digest_ncts=require_digest_ncts,
             legacy_snapshot_digests=legacy_snapshot_digests,
+            expected_model_id=mid,
+            expected_provider=provider,
+            expected_prompt_version=eff_prompt_version,
         )
         tier = infer_tier(mid, provider)
         silver_eval["tier"] = tier
@@ -663,6 +716,9 @@ def build_benchmark_report(
             eligible_preds,
             require_digest_ncts=require_digest_ncts,
             legacy_snapshot_digests=legacy_snapshot_digests,
+            expected_model_id=mid,
+            expected_provider=provider,
+            expected_prompt_version=eff_prompt_version,
         )
         silver_eval["slot_dispositions"] = dispositions
         silver_eval["quote_audit_flags"] = quote_flags
@@ -683,6 +739,9 @@ def build_benchmark_report(
                 eligible_preds,
                 require_digest_ncts=require_digest_ncts,
                 legacy_snapshot_digests=legacy_snapshot_digests,
+                expected_model_id=mid,
+                expected_provider=provider,
+                expected_prompt_version=eff_prompt_version,
             )
             by_class[cls_name] = {
                 "n_trials": len(cls_trials),
@@ -700,6 +759,9 @@ def build_benchmark_report(
                 all_preds,
                 require_digest_ncts=require_digest_ncts,
                 legacy_snapshot_digests=legacy_snapshot_digests,
+                expected_model_id=mid,
+                expected_provider=provider,
+                expected_prompt_version=eff_prompt_version,
             )
         model_reports.append(silver_eval)
 

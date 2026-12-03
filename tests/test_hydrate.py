@@ -115,6 +115,21 @@ def test_manifest_strips_abstract_prose_and_hydrates_with_sha256_verification(
     assert fetch_calls == 1
     assert h_silver2[0].abstract_sha256 == trial.abstract_sha256
 
+    # P1 #2 regression (cached path): modified registry enrollment label with matching prose hashes
+    # MUST invalidate the cache and trigger re-hydration from the committed manifest!
+    silver_path = tmp_path / "silver_trials_200.jsonl"
+    tampered_label_rec = h_silver2[0].model_copy(
+        update={
+            "registry_labels": h_silver2[0].registry_labels.model_copy(
+                update={"enrollment_n": 99999}
+            )
+        }
+    )
+    silver_path.write_text(tampered_label_rec.model_dump_json() + "\n", encoding="utf-8")
+    h_silver3, _ = hydrate_from_manifests(tmp_path, fetcher=fake_fetcher, force=False)
+    assert fetch_calls == 2
+    assert h_silver3[0].registry_labels.enrollment_n == 240
+
 
 def test_hydrate_fails_closed_on_missing_pmid_or_digest_mismatch(tmp_path: Path) -> None:
     trial = _sample_trial()
@@ -139,6 +154,17 @@ def test_hydrate_fails_closed_on_missing_pmid_or_digest_mismatch(tmp_path: Path)
         hydrate_from_manifests(
             tmp_path,
             fetcher=lambda _ids: parse_pubmed_xml(renamed_xml, filter_exclusions=False),
+            force=True,
+        )
+
+    # P1 #2 regression (cold path): gold queue manifest row with stale article_title_sha256 fails closed!
+    gold_man_path = tmp_path / "gold_audit_queue_manifest_40.jsonl"
+    stale_gold_man = trial.to_manifest().model_copy(update={"article_title_sha256": "0" * 64})
+    gold_man_path.write_text(stale_gold_man.model_dump_json() + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Gold queue manifest"):
+        hydrate_from_manifests(
+            tmp_path,
+            fetcher=lambda _ids: parse_pubmed_xml(SAMPLE_PUBMED_XML, filter_exclusions=False),
             force=True,
         )
 

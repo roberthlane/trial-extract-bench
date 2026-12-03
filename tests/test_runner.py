@@ -3,13 +3,22 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
 import pytest
 
-from trial_extract_bench.metrics import LEGACY_SNAPSHOT_CUTOFF_UTC, prediction_matches_trial
-from trial_extract_bench.prompts import PROMPT_VERSION, compute_input_sha256, parse_extraction_json
+from trial_extract_bench.metrics import (
+    LEGACY_SNAPSHOT_CUTOFF_UTC,
+    evaluate_against_silver,
+    prediction_matches_trial,
+)
+from trial_extract_bench.prompts import (
+    PROMPT_VERSION,
+    compute_input_sha256,
+    parse_extraction_json,
+)
 from trial_extract_bench.runner import (
     MODEL_PRESETS,
     ModelSpec,
@@ -21,8 +30,10 @@ from trial_extract_bench.runner import (
 from trial_extract_bench.schema import (
     AbstractSection,
     RegistryLabels,
+    TrialLinkageRecord,
     TrialRecord,
     compute_abstract_sha256,
+    compute_title_sha256,
 )
 
 SAMPLE_PAYLOAD = {
@@ -288,6 +299,128 @@ def test_resume_and_scoring_agree_on_missing_replacement_digest_and_title_change
             )
             is False
         )
+
+        # P0 #3 regressions: empty timestamp, timezone-offset timestamp after/before UTC cutoff,
+        # alternate prompt_version, and model override identity checks!
+        empty_ts = legacy_pre_cutoff.model_copy(update={"timestamp_utc": ""})
+        assert (
+            prediction_matches_trial(
+                empty_ts, trial, require_digest=True, legacy_snapshot_digests=snap
+            )
+            is False
+        )
+        # 18:00-05:00 == 23:00Z (> 22:20Z cutoff), despite lexicographically sorting < "2026-12-02T22:20:00Z"!
+        offset_after_cutoff = legacy_pre_cutoff.model_copy(
+            update={"timestamp_utc": "2026-12-02T18:00:00-05:00"}
+        )
+        assert (
+            prediction_matches_trial(
+                offset_after_cutoff, trial, require_digest=True, legacy_snapshot_digests=snap
+            )
+            is False
+        )
+        # 17:00-05:00 == 22:00Z (<= 22:20Z cutoff) succeeds under verified legacy snapshot!
+        offset_before_cutoff = legacy_pre_cutoff.model_copy(
+            update={"timestamp_utc": "2026-12-02T17:00:00-05:00"}
+        )
+        assert (
+            prediction_matches_trial(
+                offset_before_cutoff, trial, require_digest=True, legacy_snapshot_digests=snap
+            )
+            is True
+        )
+
+        # Alternate prompt_version with valid fingerprint fails default scoring & resume unless explicitly expected
+        alt_pv_pred = first[0].model_copy(
+            update={
+                "prompt_version": "extract-v2",
+                "input_sha256": compute_input_sha256(trial, "extract-v2"),
+            }
+        )
+        assert prediction_matches_trial(alt_pv_pred, trial, require_digest=True) is False
+        assert (
+            evaluate_against_silver([trial], [alt_pv_pred], require_digest_ncts={"NCT00205179"})[
+                "n_matched_predictions"
+            ]
+            == 0
+        )
+        assert (
+            prediction_matches_trial(
+                alt_pv_pred,
+                trial,
+                require_digest=True,
+                expected_prompt_version="extract-v2",
+            )
+            is True
+        )
+
+        # Model override writing to the same alias file must NOT reuse previous model's cached output!
+        override_spec = replace(spec, model_id="meta-llama/llama-3.3-70b-instruct-override")
+        out_path.write_text(first[0].model_dump_json() + "\n", encoding="utf-8")
+        assert (
+            prediction_matches_trial(
+                first[0],
+                trial,
+                require_digest=True,
+                expected_model_id=override_spec.model_id,
+                expected_provider=override_spec.provider,
+            )
+            is False
+        )
+        calls_before_override = calls
+        override_res = run_model_benchmark(
+            override_spec,
+            [trial],
+            tmp_path,
+            api_key="k",
+            sleep_s=0,
+            require_digest_ncts={"NCT00205179"},
+            client=client,
+        )
+        assert calls == calls_before_override + 1
+        assert override_res[0].model_id == override_spec.model_id
+
+        # P1 #1 regressions: rejected inputs must leave cached file byte-identical and send 0 requests!
+        out_path.write_text(first[0].model_dump_json() + "\n", encoding="utf-8")
+        cached_bytes_before = out_path.read_bytes()
+        calls_before_preflight = calls
+        with pytest.raises(ValueError, match="live abstract_text bytes"):
+            run_model_benchmark(
+                spec,
+                [tampered],
+                tmp_path,
+                api_key="k",
+                sleep_s=0,
+                require_digest_ncts={"NCT00205179"},
+                client=client,
+            )
+        assert calls == calls_before_preflight
+        assert out_path.read_bytes() == cached_bytes_before
+
+        valid_adj = TrialLinkageRecord(
+            nct_id=trial.nct_id,
+            pmid=trial.pmid,
+            abstract_sha256=compute_abstract_sha256(trial.abstract_text),
+            article_title_sha256=compute_title_sha256(trial.article_title),
+            linkage_status="verified_nct_primary",
+            article_class="primary_report",
+            eligible_for_silver=True,
+            eligible_for_gold=True,
+            reason="Verified primary report.",
+        )
+        with pytest.raises(ValueError, match="failed linkage adjudication"):
+            run_model_benchmark(
+                spec,
+                [renamed_trial],
+                tmp_path,
+                api_key="k",
+                sleep_s=0,
+                require_digest_ncts={"NCT00205179"},
+                adjudications=[valid_adj],
+                client=client,
+            )
+        assert calls == calls_before_preflight
+        assert out_path.read_bytes() == cached_bytes_before
 
 
 def test_dry_run_estimator_and_dotenv_loader(tmp_path: Path, monkeypatch) -> None:

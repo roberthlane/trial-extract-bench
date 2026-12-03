@@ -65,10 +65,11 @@ def run_gold_audit_session(
 ) -> list[GoldAuditRecord]:
     """Interactively audit or revise gold-eligible trials blind to registry defaults.
 
-    - Skips any trial that is quarantined or lacks an exact ``(nct_id, pmid, abstract_sha256)``
+    - Skips any trial that is quarantined or lacks an exact ``(nct_id, pmid, abstract_sha256, article_title_sha256)``
       adjudication with ``eligible_for_gold=True``.
     - Never displays registry labels during first-pass abstract extraction.
-    - Verifies every stated evidence quote as an exact verbatim substring of ``abstract_text``.
+    - Verifies every stated evidence quote as an exact verbatim substring of ``article_title`` or ``abstract_text``.
+    - Fails closed if ``output_path`` contains duplicate ``nct_id`` records.
     - Supports revising an already-audited eligible trial via ``revise_nct``, preserving prior
       ``revision_history`` and recording the actual reviewer name.
     """
@@ -87,7 +88,16 @@ def run_gold_audit_session(
     skipped_count = len(queue) - len(eligible_queue)
 
     completed_list: list[GoldAuditRecord] = load_jsonl_models(output_path, GoldAuditRecord)
-    completed_by_nct: dict[str, GoldAuditRecord] = {rec.nct_id: rec for rec in completed_list}
+    completed_by_nct: dict[str, GoldAuditRecord] = {}
+    duplicate_ncts: set[str] = set()
+    for rec in completed_list:
+        if rec.nct_id in completed_by_nct:
+            duplicate_ncts.add(rec.nct_id)
+        completed_by_nct[rec.nct_id] = rec
+    if duplicate_ncts:
+        raise ValueError(
+            f"Duplicate gold audit records found in {output_path}: {', '.join(sorted(duplicate_ncts))}"
+        )
 
     if revise_nct is not None:
         target_nct = revise_nct.strip().upper()

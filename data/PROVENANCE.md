@@ -18,15 +18,15 @@ Benchmark metadata and abstracts were fetched from two public biomedical APIs:
   - `data/gold_audit_queue_manifest_40.jsonl` (committed, prose-free): `55de8b25f22ba170859886e93dfec5beff28bea20ab44adbe07c0f16a3d0d877`
   - `data/silver_trials_200.jsonl` (gitignored; reconstructed locally via `hydrate`): `c89de9d747dd349c239e17f281b7df228213a0aee554ece0e52b0cc79aaef26c`
   - `data/gold_audit_queue_40.jsonl` (gitignored; reconstructed locally via `hydrate`): `be0bb083d0475bc1aad42aed4c6dd502614b414ac207482ca62509bfe8f8e779`
-  - `data/linkage_adjudication_200.jsonl`: `11a615055bae8c9b01f9a689e7f2ad0044356af1d6807e422729d62d4267281b`
+  - `data/linkage_adjudication_200.jsonl`: `8dbf46e6c8142e8cc22ce87e7185d9fbc5d89da0a709ed5d303c6fa71d5d3903`
   - `data/gold_audit_40.jsonl`: `f2e42dcf36d1a7f61c7a8ca545b9ba4d7909cef8fd71fe026df731cc2c10234a`
 - **Fail-Closed Trial–Article Linkage Audit (`data/linkage_adjudication_200.jsonl`):** Every `(nct_id, pmid, abstract_sha256, article_title_sha256)` tuple is bound to live title and abstract bytes and adjudicated separately for **study identity** and **publication role**:
   - **Quarantined & Excluded (`18` trials; logged in `data/excluded_trials.json`):**
     - `5` conflicting-trial joins (`NCT00746811`, `NCT00777491`, `NCT02553915`, `NCT02589977`, `NCT03213834`)
     - `13` background/non-trial citations (`Review`, `Guideline`, pre-start publications, observational/methods/assay/literature citations)
   - **Eligible Linked Cohort (`182` trials, `1,047` evaluatable silver slots):**
-    - `145` primary single-trial reports (`81` NCT-verified + `64` metadata-corroborated; `838` silver slots; retains `NCT01107717` / `PMID 33273042` as the registered 3-year primary endpoint of EDICT)
-    - `14` pooled multi-trial reports (`81` silver slots)
+    - `144` primary single-trial reports (`81` NCT-verified + `63` metadata-corroborated; `833` silver slots; retains `NCT01107717` / `PMID 33273042` as the registered 3-year primary endpoint of EDICT)
+    - `15` pooled multi-trial reports (`86` silver slots; includes `NCT00834093` / `PMID 28222215` pooling `NCT00431210` and `NCT00834093` with combined cohort counts)
     - `23` substudies, interim analyses, or long-term/rollover extensions (`128` silver slots; includes `NCT00863681` PATENT-2 extension, `NCT03221426` KEYNOTE-585 interim analysis [pinned `RESULT` `PMID 38134948` retained; separate final analysis is `DERIVED` `PMID 40829093`], `NCT05549726` SEARCH trial extension, and `NCT00512135` 2-year repeat-dose rollover from prior trials)
   - **Pending Replacement Candidates (`0`):** All verified CT.gov `RESULT` primary replacements have been evaluated (`NCT01653587` protocol `24345099` → primary `27514319`; `NCT03015220` QoL `33460016` → primary `32333876`). `NCT01525901` (`PMID 25685306`, sole CT.gov `RESULT` pilot) declined replacement by `DERIVED` Research `Letter` `PMID 35395866`.
 - **Eligible AI-Assisted Reference Audit (`data/gold_audit_40.jsonl`, `codebook-v2`):**

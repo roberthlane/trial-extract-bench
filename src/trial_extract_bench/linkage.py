@@ -19,17 +19,41 @@ from .schema import (
 
 _NCT_RE = re.compile(r"\bNCT\d{8}\b", re.IGNORECASE)
 
-# Explicit registration/identifier context in abstract prose (distinguished from incidental background citations)
+# Explicit registration/identifier context in abstract prose (distinguished from prior/comparison citations)
+# Allow dots inside tokens (e.g. "ClinicalTrials.gov") without terminating the clause prematurely.
+_CLAUSE_CHAR = r"(?:[^.;\n]|\.(?=\S))"
 _REGISTRATION_CLAUSE_RE = re.compile(
-    r"(?:clinicaltrials\.gov|trial\s+registration|registered(?:\s+at|\s+with|\s+as|\s+under)?|"
+    r"(?:clinicaltrials\.gov|trial\s+registration|registered(?:\s+at|\s+with|\s+as|\s+under|\s+on)?|"
     r"registration\s*(?:number|id|identifier)?|identifier|study\s+number|trial\s+number)"
-    r"[^.;\n]{0,80}",
+    + _CLAUSE_CHAR
+    + r"{0,80}",
     re.IGNORECASE,
 )
 
+# Preceding context cues indicating an NCT registration refers to a prior/other/comparator study,
+# deliberately excluding arm-level words like "versus" (which routinely appear in "Drug A versus placebo").
+_PRIOR_STUDY_CONTEXT_RE = re.compile(
+    r"\b(?:prior|previous|previously|earlier|preceding|parent|original|unlike|"
+    r"compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|"
+    r"building\s+on|companion\s+to|other\s+(?:trial|study)|another\s+(?:trial|study)|"
+    r"separate\s+(?:trial|study)|external\s+(?:trial|study))\b",
+    re.IGNORECASE,
+)
+
+_CURRENT_STUDY_SHIFT_RE = re.compile(
+    r"\b(?:this\s+(?:randomized|randomised|phase|clinical|double-blind|open-label|trial|study|report)|"
+    r"the\s+(?:present|current)\s+(?:trial|study)|our\s+current\s+(?:trial|study)|"
+    r"here\s+we\s+(?:report|present|conducted|evaluated))\b",
+    re.IGNORECASE,
+)
+
+_SENTENCE_SPLIT_RE = re.compile(r"\n+|;\s*|(?<!\bvs)(?<!\bno)(?<!\bfig)(?<!\bdr)\.\s+")
+
 _BACKGROUND_NCT_RE = re.compile(
-    r"(?:prior|previous|earlier|unlike|compared\s+with|preceding|parent|original)\s+"
-    r"(?:study|studies|trial|trials|phase\s+\d+\s+trial)?[^.;\n]{0,40}\b(NCT\d{8})\b",
+    r"(?:\b(?:prior|previous|previously|earlier|preceding|parent|original|unlike|"
+    r"compared\s+(?:with|to)|in\s+contrast\s+(?:with|to)|"
+    r"building\s+on|companion\s+to|other|another)\b" + _CLAUSE_CHAR + r"{0,90}\b(NCT\d{8})\b"
+    r"|\b(?:versus|vs\.?)\s+(?:the\s+)?(?:[\w-]+\s+){0,2}(?:trial|study|cohort)?\s*\(?(NCT\d{8})\b)",
     re.IGNORECASE,
 )
 
@@ -79,22 +103,26 @@ _PROTOCOL_TITLE_RE = re.compile(
 
 # Primary-purpose interim/extension/substudy titles (avoids flagging passing mentions in primary reports)
 _SUBSTUDY_TITLE_RE = re.compile(
-    r"\b(an?\s+interim\s+analysis|interim\s+(?:results|report|efficacy|analysis)|"
-    r"long-term\s+extension|trial\s+extension|open-label\s+extension|"
+    r"\b((?:an?\s+|pre[- ]?specified\s+|planned\s+)?interim\s+(?:analysis|results|report|efficacy)|"
+    r"long-term\s+extension|trial\s+extension|open-label\s+extension|extension\s+(?:study|trial)|"
     r"secondary\s+analysis|post[- ]hoc\s+analysis|substudy|sub-study|ancillary\s+study|"
     r"predictors\s+of\s+long-term\s+outcomes|diabetes-related\s+quality\s+of\s+life|"
     r"quality\s+of\s+life\s+in\s+\w+\s+\d+)\b",
     re.IGNORECASE,
 )
 
-# Primary-purpose statements in abstract body (distinct from passing mentions of IA2/post-hoc/interim chemo)
+# Primary-purpose statements in abstract body (distinct from passing mentions of IA2/post-hoc/follow-up)
 _SUBSTUDY_PURPOSE_RE = re.compile(
     r"\b(this\s+(?:study|report|analysis)\s+(?:was|is)\s+(?:an?\s+)?"
-    r"(?:extension|interim\s+analysis|substudy|sub-study|secondary\s+analysis|post[- ]hoc\s+analysis)|"
+    r"(?:(?:open-label|long-term)\s+)?(?:extension(?:\s+(?:study|trial))?|"
+    r"(?:pre[- ]?specified\s+|planned\s+)?interim\s+analysis|"
+    r"substudy|sub-study|secondary\s+analysis|post[- ]hoc\s+analysis)|"
     r"entered\s+the\s+[\w-]+\s+open-label\s+extension|"
     r"reconsented\s+to\s+the\s+extension|"
     r"enrolled\s+from\s+previous\s+trials|"
-    r"we\s+(?:present|report)\s+(?:an?\s+)?(?:interim\s+analysis|secondary\s+analysis|post[- ]hoc\s+analysis|substudy)|"
+    r"we\s+(?:present|report)\s+(?:the\s+|an?\s+)?(?:(?:pre[- ]?specified|planned)\s+)?"
+    r"(?:interim\s+analysis|extension(?:\s+(?:study|trial))?|secondary\s+analysis|post[- ]hoc\s+analysis|substudy)|"
+    r"results\s+of\s+(?:the\s+|an?\s+)?(?:(?:pre[- ]?specified|planned)\s+)?interim\s+analysis|"
     r"phase\s+2\s+component|"
     r"\(part\s+a\)|part\s+a\s+only|"
     r"five-year\s+follow-up)\b",
@@ -108,57 +136,260 @@ _POOLED_ROLE_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Broad clinical/research boilerplate excluded from study-specific metadata corroboration
 _DOMAIN_STOPWORDS: frozenset[str] = frozenset(
     {
         "study",
+        "studies",
         "trial",
+        "trials",
         "phase",
         "patients",
         "patient",
         "subjects",
+        "subject",
+        "participants",
+        "participant",
         "adults",
+        "adult",
         "children",
+        "child",
+        "pediatric",
+        "older",
+        "elderly",
+        "healthy",
+        "volunteers",
+        "human",
+        "humans",
+        "women",
         "treatment",
+        "treatments",
         "therapy",
+        "therapies",
         "efficacy",
+        "effectiveness",
         "safety",
         "tolerability",
+        "feasibility",
+        "performance",
         "placebo",
         "double",
+        "single",
+        "triple",
         "blind",
+        "blinded",
+        "masked",
         "randomized",
         "randomised",
         "controlled",
+        "control",
+        "controls",
         "multicenter",
         "multicentre",
+        "international",
+        "national",
+        "global",
+        "center",
+        "centre",
         "open",
         "label",
         "clinical",
+        "medical",
+        "health",
+        "healthcare",
+        "evaluation",
         "evaluate",
+        "evaluating",
+        "evaluated",
+        "assessment",
+        "assess",
+        "assessing",
+        "assessed",
+        "comparison",
         "compare",
         "comparing",
+        "compared",
+        "investigation",
+        "investigate",
+        "investigating",
+        "investigated",
+        "management",
+        "examine",
+        "examining",
+        "examined",
+        "determine",
+        "determining",
+        "determined",
+        "measure",
+        "measured",
+        "measuring",
+        "measures",
         "versus",
+        "against",
         "with",
+        "without",
         "from",
         "that",
         "this",
+        "these",
+        "those",
+        "their",
+        "into",
+        "after",
+        "before",
+        "during",
+        "between",
+        "within",
+        "under",
+        "over",
+        "among",
+        "across",
+        "through",
+        "about",
         "results",
+        "result",
+        "report",
+        "reported",
+        "reporting",
         "effect",
         "effects",
+        "impact",
+        "outcome",
+        "outcomes",
+        "endpoint",
+        "endpoints",
+        "baseline",
+        "change",
+        "changes",
+        "score",
+        "scores",
+        "index",
+        "scale",
+        "rate",
+        "rates",
+        "risk",
+        "level",
+        "levels",
+        "status",
+        "stage",
+        "type",
+        "types",
+        "form",
+        "forms",
         "disease",
+        "diseases",
         "syndrome",
+        "syndromes",
         "disorder",
+        "disorders",
+        "condition",
+        "conditions",
         "acute",
         "chronic",
         "severe",
         "moderate",
+        "mild",
+        "advanced",
+        "recurrent",
+        "refractory",
         "primary",
         "secondary",
+        "exploratory",
+        "interim",
+        "final",
+        "initial",
+        "early",
+        "late",
+        "long",
+        "short",
+        "term",
         "analysis",
+        "analyses",
+        "data",
         "oral",
+        "intravenous",
+        "subcutaneous",
+        "topical",
         "daily",
+        "weekly",
+        "monthly",
+        "twice",
+        "once",
         "dose",
         "doses",
+        "dosage",
+        "dosing",
+        "drug",
+        "drugs",
+        "agent",
+        "agents",
+        "medication",
+        "medications",
+        "intervention",
+        "interventions",
+        "device",
+        "devices",
+        "procedure",
+        "procedures",
+        "regimen",
+        "regimens",
+        "combination",
+        "combined",
+        "monotherapy",
+        "standard",
+        "usual",
+        "care",
+        "active",
+        "novel",
+        "current",
+        "existing",
+        "routine",
+        "method",
+        "methods",
+        "approach",
+        "strategy",
+        "strategies",
+        "protocol",
+        "cohort",
+        "group",
+        "groups",
+        "arms",
+        "prospective",
+        "retrospective",
+        "observational",
+        "pilot",
+        "extension",
+        "follow",
+        "followup",
+        "week",
+        "weeks",
+        "month",
+        "months",
+        "year",
+        "years",
+        "days",
+        "hours",
+        "program",
+        "programme",
+        "system",
+        "systems",
+        "service",
+        "services",
+        "hospital",
+        "clinic",
+        "based",
+        "guided",
+        "assisted",
+        "using",
+        "used",
+        "plus",
+        "alone",
+        "high",
+        "behavioral",
+        "behavioural",
+        "biological",
+        "surgical",
+        "surgery",
     }
 )
 
@@ -168,13 +399,74 @@ def extract_nct_ids(text: str) -> list[str]:
     return sorted({match.group(0).upper() for match in _NCT_RE.finditer(text)})
 
 
+_AFTER_NCT_PRIOR_RE = re.compile(
+    r"^\s*\)?\s*(?:for|of)\s+(?:the\s+|our\s+|a\s+)?(?:prior|previous|earlier|preceding|parent|original)\b",
+    re.IGNORECASE,
+)
+
+
+def _registration_clause_is_prior_context(
+    prefix: str, clause_before_nct: str, clause_after_nct: str = ""
+) -> bool:
+    """Return True when a registration mention refers to a prior/comparator study rather than this study."""
+    if _AFTER_NCT_PRIOR_RE.search(clause_after_nct):
+        return True
+    combined_before = f"{prefix}{clause_before_nct}"
+    prior_matches = list(_PRIOR_STUDY_CONTEXT_RE.finditer(combined_before))
+    if not prior_matches:
+        return False
+    # If the sentence clearly shifted to "this trial / here we report" AFTER the prior-study cue,
+    # treat the later registration clause as belonging to the current study.
+    after_last_prior = combined_before[prior_matches[-1].end() :]
+    if _CURRENT_STUDY_SHIFT_RE.search(after_last_prior):
+        return False
+    return True
+
+
 def extract_registration_nct_ids(text: str) -> list[str]:
-    """Return sorted unique NCT identifiers appearing in explicit trial-registration clauses."""
+    """Return sorted unique NCT identifiers appearing in current-study trial-registration clauses.
+
+    Excludes registration mentions whose enclosing sentence/clause explicitly refers to a prior,
+    parent, or comparator study (e.g., ``previous study registered at ClinicalTrials.gov NCT...``).
+    """
     found: set[str] = set()
-    for clause in _REGISTRATION_CLAUSE_RE.finditer(text):
-        for m in _NCT_RE.finditer(clause.group(0)):
-            found.add(m.group(0).upper())
+    for sentence in _SENTENCE_SPLIT_RE.split(text):
+        if not sentence:
+            continue
+        for clause in _REGISTRATION_CLAUSE_RE.finditer(sentence):
+            prefix = sentence[: clause.start()]
+            clause_str = clause.group(0)
+            for m in _NCT_RE.finditer(clause_str):
+                if _registration_clause_is_prior_context(
+                    prefix, clause_str[: m.start()], clause_str[m.end() :]
+                ):
+                    continue
+                found.add(m.group(0).upper())
     return sorted(found)
+
+
+def _extract_background_nct_ids(text: str) -> set[str]:
+    """Return NCT IDs mentioned in prior, parent, or comparator context."""
+    found: set[str] = set()
+    for sentence in _SENTENCE_SPLIT_RE.split(text):
+        if not sentence:
+            continue
+        for m in _BACKGROUND_NCT_RE.finditer(sentence):
+            nct = m.group(1) or m.group(2)
+            if nct:
+                # Ensure a shift to "this trial" did not occur between the prior cue and the NCT
+                span_text = sentence[m.start() : m.end()]
+                if not _CURRENT_STUDY_SHIFT_RE.search(span_text):
+                    found.add(nct.upper())
+        for clause in _REGISTRATION_CLAUSE_RE.finditer(sentence):
+            prefix = sentence[: clause.start()]
+            clause_str = clause.group(0)
+            for m in _NCT_RE.finditer(clause_str):
+                if _registration_clause_is_prior_context(
+                    prefix, clause_str[: m.start()], clause_str[m.end() :]
+                ):
+                    found.add(m.group(0).upper())
+    return found
 
 
 def _domain_tokens(texts: list[str]) -> set[str]:
@@ -227,7 +519,7 @@ def classify_linkage_automated(
     blob = f"{article_title}\n{abstract_text}"
     text_ncts = extract_nct_ids(blob)
     reg_ncts = extract_registration_nct_ids(blob)
-    background_ncts = {m.group(1).upper() for m in _BACKGROUND_NCT_RE.finditer(blob)}
+    background_ncts = _extract_background_nct_ids(blob)
     pub_types = list(pubmed_publication_types or [])
     bad_pub_types = sorted(set(pub_types) & NON_TRIAL_PUB_TYPES)
     protocol_pub_types = sorted(set(pub_types) & PROTOCOL_PUB_TYPES)
@@ -323,12 +615,22 @@ def classify_linkage_automated(
 
     # 6. Single target-NCT verification (study identity verified; check publication role separately).
     if target in verified_reg_ncts or all_ncts == [target]:
-        if _POOLED_ROLE_RE.search(blob) or (len(all_ncts) > 1 and target in verified_reg_ncts):
+        # Other NCTs that are NOT clearly framed as prior/comparator background mentions
+        non_bg_other_ncts = [n for n in all_ncts if n != target and n not in background_ncts]
+        if _POOLED_ROLE_RE.search(blob):
             return (
                 "verified_nct_pooled_or_substudy",
                 "pooled_report",
                 True,
                 f"PMID {pmid} matches {target} but text indicates a pooled/multi-trial analysis.",
+            )
+        if non_bg_other_ncts:
+            # Ambiguous second NCT without pooling wording or comparison framing: route to adjudication
+            return (
+                "quarantined_unresolved",
+                "unresolved",
+                False,
+                f"PMID {pmid} registers {target} but also mentions {', '.join(non_bg_other_ncts)} without clear comparison or pooled framing.",
             )
         if _has_substudy_or_extension_role(article_title, abstract_text):
             return (
@@ -345,7 +647,7 @@ def classify_linkage_automated(
         )
 
     # 7. No explicit target NCT printed: require STRICT trial-specific PubMed PublicationType,
-    # trial-design textual evidence, post-start chronology, and CT.gov metadata overlap when supplied.
+    # trial-design textual evidence, post-start chronology, AND study-specific CT.gov metadata overlap.
     has_trial_pub_type = bool(set(pub_types) & TRIAL_SPECIFIC_PUB_TYPES)
     has_design_cue = bool(_TRIAL_DESIGN_CUE_RE.search(blob))
     if (
@@ -370,16 +672,16 @@ def classify_linkage_automated(
         ctgov_meta_texts.extend(ctgov_interventions)
     if ctgov_title:
         ctgov_meta_texts.append(ctgov_title)
-    if ctgov_meta_texts:
-        expected_tokens = _domain_tokens(ctgov_meta_texts)
-        article_tokens = _domain_tokens([article_title, abstract_text])
-        if expected_tokens and not (expected_tokens & article_tokens):
-            return (
-                "quarantined_unresolved",
-                "unresolved",
-                False,
-                f"PMID {pmid} lacks condition/intervention/title token overlap with {target}; routing to adjudication.",
-            )
+
+    expected_tokens = _domain_tokens(ctgov_meta_texts)
+    article_tokens = _domain_tokens([article_title, abstract_text])
+    if not expected_tokens or not (expected_tokens & article_tokens):
+        return (
+            "quarantined_unresolved",
+            "unresolved",
+            False,
+            f"PMID {pmid} lacks study-specific condition/intervention/title corroboration with {target}; routing to adjudication.",
+        )
 
     if _POOLED_ROLE_RE.search(blob):
         return (
