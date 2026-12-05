@@ -8,7 +8,7 @@ Every `(NCTId, PMID)` join in the 200-trial snapshot (distributed as prose-free 
 
 - **Raw fetched snapshot:** `200` trials (`1,200` pinned predictions across 6 models; `6` replaced trials enforce live `(nct_id, pmid, abstract_sha256)` lineage — `36/36` lineage-verified, `35/36` schema-valid [`1` Qwen `'RADIATION'` enum error on `NCT01672892`], `137` exact + `6` normalized-only + `2` ungrounded quotes across `145` non-null valid fields; new runs stamp versioned complete-input `input_sha256` covering title, abstract, system prompt, serialized user prompt, and prompt version, while historical pre-`input-v1` rows are never backfilled and are accepted only under explicit verified snapshot bindings `<= 2026-12-02T22:20:00Z`)
 - **Quarantined & excluded bad joins:** `18` trials (`5` conflicting-trial joins, `13` background/review/guideline/pre-start citations — logged in [data/excluded_trials.json](data/excluded_trials.json))
-- **Eligible linked benchmark cohort:** **`182` trials** (`1,047` evaluatable silver slots): **`145` primary single-trial reports** (`81` NCT-verified + `64` metadata-corroborated; `838` slots), **`14` pooled multi-trial reports** (`81` slots), and **`23` substudies, interim analyses, or extensions** (`128` slots)
+- **Eligible linked benchmark cohort:** **`182` trials** (`1,047` evaluatable silver slots): **`143` primary single-trial reports** (`80` NCT-verified + `63` metadata-corroborated; `827` slots), **`15` pooled multi-trial reports** (`86` slots), and **`24` substudies, interim analyses, or extensions** (`134` slots)
 - **Pending replacement candidates:** `0`
 - **Eligible AI-assisted reference audit:** **`36` unique, live-digest-bound trials** (`216` slots: `156` stated [100% exact-substring verified], `40` unreported, `20` ambiguous excluded from strict scoring; governed by [docs/AUDIT_CODEBOOK.md](docs/AUDIT_CODEBOOK.md))
 
@@ -19,13 +19,13 @@ Every `(NCTId, PMID)` join in the 200-trial snapshot (distributed as prose-free 
 - **Latency boundary:** Elapsed client-side time for the **final successful provider call**, including HTTP round-trip and JSON response decoding, and excluding prior retry backoff and local disk writes.
 - **Schema, quotes, confidence & masking scope:** The prompt requests verbatim quotes while Pydantic allows `quote: null` on non-null answers (with standard primitive coercion enabled); missing or non-matching quotes are tracked separately via `quote_audit_flags`. Confidence scores are **model-reported `[0, 1]` values** (not calibrated probabilities). **Masking (Coarsened)** reports agreement after coarsening `DOUBLE_BLIND` and `TRIPLE_OR_QUADRUPLE_BLIND` into `DOUBLE_PLUS_BLIND`.
 
-| Model | Tier | Schema Valid | Coverage | Silver Exact (Cluster 95% CI) | Primary-Only Exact (145) | Masking (Coarsened) | Quote Substring Match\* | ECE | p50 Call Time | Cost / 1k (Basis) |
+| Model | Tier | Schema Valid | Coverage | Silver Exact (Cluster 95% CI) | Primary-Only Exact (143) | Masking (Coarsened) | Quote Substring Match\* | ECE | p50 Call Time | Cost / 1k (Basis) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `claude-sonnet-4-6` | frontier | 100.0% | 85.6% | **67.0%** (63.6–69.9%) | **71.4%** | 91.5% | 91.9% | 0.165 | 3,997 ms | $15.51 (est.+legacy) |
+| `claude-sonnet-4-6` | frontier | 100.0% | 85.6% | **67.0%** (63.6–69.9%) | **71.5%** | 91.5% | 91.9% | 0.165 | 3,997 ms | $15.51 (est.+legacy) |
 | `openai/gpt-4.1-mini` | frontier | 98.9% | 81.0% | **63.7%** (60.2–67.0%) | 68.7% | 91.4% | 86.4% | 0.184 | 4,048 ms | $0.82 (prov.+legacy) |
-| `gemini-3.5-flash` | frontier | 100.0% | 80.2% | **63.1%** (59.6–66.4%) | 68.0% | **93.7%** | **95.2%** | 0.170 | 6,553 ms | $1.04 (est.+legacy) |
-| `meta-llama/llama-3.3-70b-instruct` | open_weight | 96.2% | 78.3% | **61.7%** (57.8–65.3%) | 66.8% | 91.7% | 89.9% | 0.176 | **2,915 ms** | **$0.39 (prov.+legacy)** |
-| `qwen/qwen-2.5-72b-instruct` | open_weight | 95.6% | 76.6% | **61.1%** (57.2–64.8%) | 65.5% | **93.8%** | 92.9% | **0.148** | 48,330 ms | $0.52 (prov.+legacy) |
+| `gemini-3.5-flash` | frontier | 100.0% | 80.2% | **63.1%** (59.6–66.4%) | 68.3% | **93.7%** | **95.2%** | 0.170 | 6,553 ms | $1.04 (est.+legacy) |
+| `meta-llama/llama-3.3-70b-instruct` | open_weight | 96.2% | 78.3% | **61.7%** (57.8–65.3%) | 67.1% | 91.7% | 89.9% | 0.176 | **2,915 ms** | **$0.39 (prov.+legacy)** |
+| `qwen/qwen-2.5-72b-instruct` | open_weight | 95.6% | 76.6% | **61.1%** (57.2–64.8%) | 65.8% | **93.8%** | 92.9% | **0.148** | 48,330 ms | $0.52 (prov.+legacy) |
 | `regex-baseline-v1` | baseline | 100.0% | 50.3% | **38.4%** (35.3–41.4%) | 40.5% | 93.3% | 100.0% | 0.108 | 0.3 ms | $0.00 (local) |
 
 *\*Quote Substring Match checks verbatim text presence (exact or punctuation-normalized substring) in the source abstract only; it does not verify semantic entailment.*
@@ -54,7 +54,7 @@ Full trial-clustered paired permutation + Holm-Bonferroni tables (`15` pairs), m
 ## Key Empirical Findings
 
 1. **Publication-role stratification & paired registry-drift lift (`+17.2` to `+17.9` pp on identical slots):**
-   - Separating publication roles across the `182` eligible trials reveals a sharp accuracy gradient against registry labels: LLM exact accuracy averages **`65.5%–71.4%`** on `145` primary single-trial reports (`838` slots), drops to **`46.9%–51.9%`** on `14` pooled multi-trial reports (`81` slots), and falls to **`37.5%–47.7%`** on `23` substudies, interim analyses, or extensions (`128` slots).
+   - Separating publication roles across the `182` eligible trials reveals a sharp accuracy gradient against registry labels: LLM exact accuracy averages **`65.8%–71.5%`** on `143` primary single-trial reports (`827` slots), drops to **`44.2%–51.2%`** on `15` pooled multi-trial reports (`86` slots), and falls to **`39.6%–49.3%`** on `24` substudies, interim analyses, or extensions (`134` slots).
    - Comparing strictly on the **`151` common stated slots** of the 36-trial reference audit, LLM accuracy rises from `77.5%–79.5%` (against CT.gov silver labels) to `94.7%–97.4%` (against verbatim abstract truth)—a paired lift of **`+17.2` to `+17.9` pp** (`26/151` to `27/151` slots), driven mainly by blinding label coarsening (`TRIPLE`/`QUADRUPLE` in CT.gov vs. `"double-blind"` in abstracts) and cohort-vs.-total enrollment differences.
 2. **Trial-clustered Holm-Bonferroni inference prevents false-positive significance:**
    - Across `182` paired trials (`1,047` slots) with Holm-Bonferroni FWER adjustment across all `15` pairwise tests (`α = 0.05`), `claude-sonnet-4-6` significantly outperforms every other model (`p_holm = 0.0007`), and all five LLMs decisively outperform `regex-baseline-v1` (`p_holm = 0.0007`).

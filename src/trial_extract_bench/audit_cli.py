@@ -65,16 +65,19 @@ def run_gold_audit_session(
 ) -> list[GoldAuditRecord]:
     """Interactively audit or revise gold-eligible trials blind to registry defaults.
 
-    - Skips any trial that is quarantined or lacks an exact ``(nct_id, pmid, abstract_sha256)``
+    - Skips any trial that is quarantined or lacks an exact ``(nct_id, pmid, abstract_sha256, article_title_sha256)``
       adjudication with ``eligible_for_gold=True``.
     - Never displays registry labels during first-pass abstract extraction.
-    - Verifies every stated evidence quote as an exact verbatim substring of ``abstract_text``.
+    - Verifies every stated evidence quote as an exact verbatim substring of ``article_title`` or ``abstract_text``.
+    - Fails closed if ``output_path`` contains duplicate ``nct_id`` records.
     - Supports revising an already-audited eligible trial via ``revise_nct``, preserving prior
       ``revision_history`` and recording the actual reviewer name.
     """
+    from .fetch_data import validate_gold_queue_against_manifests
     from .linkage import index_valid_adjudications, load_linkage_adjudications
 
     queue: list[TrialRecord] = load_jsonl_models(queue_path, TrialRecord)
+    validate_gold_queue_against_manifests(queue_path.parent, queue, require_manifests=True)
     effective_linkage_path = linkage_path or (queue_path.parent / "linkage_adjudication_200.jsonl")
     adjudications: list[TrialLinkageRecord] = load_linkage_adjudications(effective_linkage_path)
     valid_adjs, _ = index_valid_adjudications(queue, adjudications)
@@ -87,7 +90,32 @@ def run_gold_audit_session(
     skipped_count = len(queue) - len(eligible_queue)
 
     completed_list: list[GoldAuditRecord] = load_jsonl_models(output_path, GoldAuditRecord)
-    completed_by_nct: dict[str, GoldAuditRecord] = {rec.nct_id: rec for rec in completed_list}
+    existing_by_nct: dict[str, GoldAuditRecord] = {}
+    duplicate_ncts: set[str] = set()
+    for rec in completed_list:
+        if rec.nct_id in existing_by_nct:
+            duplicate_ncts.add(rec.nct_id)
+        existing_by_nct[rec.nct_id] = rec
+    if duplicate_ncts:
+        raise ValueError(
+            f"Duplicate gold audit records found in {output_path}: {', '.join(sorted(duplicate_ncts))}"
+        )
+
+    def _is_valid_completion(rec: GoldAuditRecord, trial: TrialRecord) -> bool:
+        return (
+            rec.pmid == trial.pmid
+            and rec.abstract_sha256 is not None
+            and rec.abstract_sha256 == compute_abstract_sha256(trial.abstract_text)
+            and rec.article_title_sha256 is not None
+            and rec.article_title_sha256 == compute_title_sha256(trial.article_title)
+        )
+
+    valid_completed_by_nct: dict[str, GoldAuditRecord] = {
+        trial.nct_id: existing_by_nct[trial.nct_id]
+        for trial, _ in eligible_queue
+        if trial.nct_id in existing_by_nct
+        and _is_valid_completion(existing_by_nct[trial.nct_id], trial)
+    }
 
     if revise_nct is not None:
         target_nct = revise_nct.strip().upper()
@@ -97,16 +125,7 @@ def run_gold_audit_session(
                 f"{target_nct} is not eligible for gold audit (missing, quarantined, or stale linkage)."
             )
     else:
-        targets = [
-            (t, a)
-            for t, a in eligible_queue
-            if t.nct_id not in completed_by_nct
-            or completed_by_nct[t.nct_id].pmid != t.pmid
-            or completed_by_nct[t.nct_id].abstract_sha256
-            != compute_abstract_sha256(t.abstract_text)
-            or completed_by_nct[t.nct_id].article_title_sha256
-            != compute_title_sha256(t.article_title)
-        ]
+        targets = [(t, a) for t, a in eligible_queue if t.nct_id not in valid_completed_by_nct]
 
     active_reviewer = (reviewer or "").strip()
     if not active_reviewer and targets:
@@ -114,23 +133,31 @@ def run_gold_audit_session(
     if targets and len(active_reviewer) < 2:
         raise ValueError("A reviewer name of at least 2 characters is required.")
 
-    print(
-        f"Gold audit progress: {len(completed_by_nct)}/{len(eligible_queue)} eligible trials "
-        f"({len(targets)} selected; {skipped_count} quarantined/ineligible skipped)."
+    stale_prior_count = sum(
+        1
+        for trial, _ in eligible_queue
+        if trial.nct_id in existing_by_nct and trial.nct_id not in valid_completed_by_nct
     )
-    if not targets and completed_by_nct and revise_nct is None:
+    stale_suffix = (
+        f"; {stale_prior_count} stale/digestless awaiting re-audit" if stale_prior_count else ""
+    )
+    print(
+        f"Gold audit progress: {len(valid_completed_by_nct)}/{len(eligible_queue)} eligible trials "
+        f"({len(targets)} selected; {skipped_count} quarantined/ineligible skipped{stale_suffix})."
+    )
+    if not targets and valid_completed_by_nct and revise_nct is None:
         print(
             "All eligible queued trials already have digest-bound audit records. "
             'To revise or human-verify an existing row, pass: --revise <NCTId> --reviewer "<Your Name>".'
         )
-        return sorted(completed_by_nct.values(), key=lambda r: r.nct_id)
+        return sorted(valid_completed_by_nct.values(), key=lambda r: r.nct_id)
     print(
         "First-pass blind prompts (registry labels hidden until saved): "
         "enter value | 'null' or [Enter] = unreported | 'ambiguous' | 'q' = save & quit\n"
     )
 
     for idx, (trial, adj) in enumerate(targets, start=1):
-        prior = completed_by_nct.get(trial.nct_id)
+        prior = existing_by_nct.get(trial.nct_id)
         print("=" * 84)
         print(
             f"[{idx}/{len(targets)}] {trial.nct_id} | PMID {trial.pmid} | "
@@ -222,7 +249,7 @@ def run_gold_audit_session(
 
         if aborted:
             print("Saved progress and exited cleanly.")
-            return sorted(completed_by_nct.values(), key=lambda r: r.nct_id)
+            return sorted(valid_completed_by_nct.values(), key=lambda r: r.nct_id)
 
         note = input_fn("  Optional note (Enter to skip): ").strip() or None
         rev_summary = input_fn("  Revision summary (Enter for default): ").strip() or (
@@ -255,8 +282,9 @@ def run_gold_audit_session(
             overall_notes=note,
             revision_history=history,
         )
-        completed_by_nct[trial.nct_id] = rec
-        _write_gold_audits(output_path, list(completed_by_nct.values()))
+        existing_by_nct[trial.nct_id] = rec
+        valid_completed_by_nct[trial.nct_id] = rec
+        _write_gold_audits(output_path, list(existing_by_nct.values()))
         print(f"Saved {trial.nct_id} (revision #{len(history)} by {active_reviewer}).\n")
 
-    return sorted(completed_by_nct.values(), key=lambda r: r.nct_id)
+    return sorted(valid_completed_by_nct.values(), key=lambda r: r.nct_id)

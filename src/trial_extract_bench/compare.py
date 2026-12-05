@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .audit_cli import load_jsonl_models
+from .fetch_data import validate_hydrated_trials_against_manifests
 from .grounding import verify_quote
 from .linkage import (
     filter_eligible_gold_audits,
@@ -18,14 +19,17 @@ from .linkage import (
 )
 from .metrics import (
     LEGACY_SNAPSHOT_CUTOFF_UTC,
+    LEGACY_SNAPSHOT_PROMPT_VERSIONS,
     build_legacy_snapshot_digests,
+    default_expected_prompt_version,
     evaluate_against_gold,
     evaluate_against_silver,
     field_matches,
     holm_bonferroni_adjust,
+    index_matched_predictions,
     mcnemar_exact_p,
-    prediction_matches_trial,
     trial_cluster_paired_permutation_p,
+    validate_single_prediction_identity,
 )
 from .runner import MODEL_PRESETS
 from .schema import (
@@ -39,9 +43,73 @@ from .schema import (
 
 _TIER_BY_MODEL_ID = {spec.model_id: spec.tier for spec in MODEL_PRESETS.values()}
 
+PredictionContext = tuple[str, str, str]  # (model_id, provider, prompt_version)
+
+
+def _validate_supported_prediction_context(
+    model_id: str,
+    provider: str,
+    prompt_version: str,
+    predictions: list[ModelPredictionRecord],
+    *,
+    source_label: str,
+) -> PredictionContext:
+    """Reject empty or unsupported ``(model_id, provider, prompt_version)`` contexts before scoring."""
+    if not model_id.strip() or not provider.strip() or not prompt_version.strip():
+        raise ValueError(
+            f"Empty model_id, provider, or prompt_version in {source_label}: "
+            f"({model_id!r}, {provider!r}, {prompt_version!r})"
+        )
+    if provider == "deterministic-python" and prompt_version != "rules-v1":
+        raise ValueError(
+            f"Unsupported prompt_version '{prompt_version}' for deterministic-python in "
+            f"{source_label}; expected 'rules-v1'."
+        )
+    if provider != "deterministic-python" and prompt_version == "rules-v1":
+        raise ValueError(
+            f"Unsupported prompt_version 'rules-v1' for hosted provider '{provider}' in {source_label}."
+        )
+    if prompt_version not in LEGACY_SNAPSHOT_PROMPT_VERSIONS and any(
+        p.input_sha256 is None for p in predictions
+    ):
+        raise ValueError(
+            f"Unsupported alternate prompt_version '{prompt_version}' without input_sha256 in "
+            f"{source_label}; non-legacy prompt contexts require full input-v1 fingerprints."
+        )
+    return (model_id, provider, prompt_version)
+
+
+def _build_report_keys(contexts: list[PredictionContext]) -> dict[PredictionContext, str]:
+    """Assign deterministic, collision-free report keys for every evaluated prediction context.
+
+    Canonical single-context models keep their bare ``model_id`` as ``report_key`` so existing
+    leaderboards, pairwise matrices, and case tables remain clean. Whenever multiple contexts
+    share a ``model_id`` (e.g. different providers or prompt versions) or a non-default prompt
+    version is evaluated, keys are explicitly qualified as ``<model_id> (<provider>, <prompt>)``.
+    """
+    mid_counts = Counter(mid for mid, _, _ in contexts)
+    raw_keys: dict[PredictionContext, str] = {}
+    for ctx in contexts:
+        mid, prov, pv = ctx
+        if mid_counts[mid] == 1 and pv == default_expected_prompt_version(prov, mid):
+            raw_keys[ctx] = mid
+        else:
+            raw_keys[ctx] = f"{mid} ({prov}, {pv})"
+
+    # Guard against a pathological model_id string colliding with another formatted context key.
+    key_counts = Counter(raw_keys.values())
+    final_keys: dict[PredictionContext, str] = {}
+    for ctx, key in raw_keys.items():
+        if key_counts[key] > 1:
+            mid, prov, pv = ctx
+            final_keys[ctx] = f"{mid} ({prov}, {pv})"
+        else:
+            final_keys[ctx] = key
+    return final_keys
+
 
 def infer_tier(model_id: str, provider: str) -> str:
-    if provider == "deterministic-python" or "regex" in model_id:
+    if provider == "deterministic-python":
         return "baseline"
     if model_id in _TIER_BY_MODEL_ID:
         return _TIER_BY_MODEL_ID[model_id]
@@ -56,6 +124,9 @@ def compute_slot_dispositions_and_quote_flags(
     *,
     require_digest_ncts: set[str] | None = None,
     legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
+    expected_model_id: str | None = None,
+    expected_provider: str | None = None,
+    expected_prompt_version: str | None = None,
 ) -> tuple[dict[str, int], dict[str, int]]:
     """Return (mutually_exclusive_slot_dispositions, orthogonal_quote_audit_flags).
 
@@ -63,8 +134,22 @@ def compute_slot_dispositions_and_quote_flags(
     sum equals ``total_evaluatable_slots``. ``quote_audit_flags`` tracks verbatim substring presence
     orthogonally over answered slots (text presence only — does not verify semantic entailment).
     """
-    req_digests = require_digest_ncts or set()
-    by_key = {(p.nct_id, p.pmid): p for p in predictions}
+    eff_model_id = expected_model_id or (predictions[0].model_id if predictions else None)
+    eff_provider = expected_provider or (predictions[0].provider if predictions else None)
+    eff_prompt_version = expected_prompt_version or (
+        default_expected_prompt_version(eff_provider, eff_model_id)
+        if eff_model_id and eff_provider
+        else None
+    )
+    matched_by_nct = index_matched_predictions(
+        trials,
+        predictions,
+        require_digest_ncts=require_digest_ncts,
+        legacy_snapshot_digests=legacy_snapshot_digests,
+        expected_model_id=eff_model_id,
+        expected_provider=eff_provider,
+        expected_prompt_version=eff_prompt_version,
+    )
     dispositions: Counter[str] = Counter(
         {
             "exact_match": 0,
@@ -87,18 +172,7 @@ def compute_slot_dispositions_and_quote_flags(
     )
 
     for trial in trials:
-        cand = by_key.get((trial.nct_id, trial.pmid))
-        pred_rec = (
-            cand
-            if cand is not None
-            and prediction_matches_trial(
-                cand,
-                trial,
-                require_digest=(trial.nct_id in req_digests),
-                legacy_snapshot_digests=legacy_snapshot_digests,
-            )
-            else None
-        )
+        pred_rec = matched_by_nct.get(trial.nct_id)
         for fname in EXTRACTION_FIELDS:
             truth = getattr(trial.registry_labels, fname)
             if truth is None:
@@ -158,14 +232,33 @@ def compute_pairwise_comparisons(
     *,
     require_digest_ncts: set[str] | None = None,
     legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
+    contexts_by_key: dict[str, PredictionContext] | None = None,
 ) -> list[dict[str, Any]]:
     """Run trial-clustered paired permutation tests + Holm-Bonferroni correction across all pairs.
 
     Also computes exact two-sided slot-level McNemar p-values (full precision) as a secondary
-    diagnostic sensitivity check.
+    diagnostic sensitivity check. Preserves each entry's validated
+    ``(model_id, provider, prompt_version)`` context throughout matching and reporting.
     """
-    req_digests = require_digest_ncts or set()
-    maps = {mid: {(p.nct_id, p.pmid): p for p in plist} for mid, plist in preds_by_model.items()}
+    matched_by_key: dict[str, dict[str, ModelPredictionRecord]] = {}
+    resolved_ctx_by_key: dict[str, PredictionContext] = {}
+    for key, plist in preds_by_model.items():
+        if contexts_by_key is not None and key in contexts_by_key:
+            mid, prov, pv = contexts_by_key[key]
+        elif plist:
+            mid, prov, pv = validate_single_prediction_identity(plist, source_label=key)
+        else:
+            mid, prov, pv = key, "", ""
+        resolved_ctx_by_key[key] = (mid, prov, pv)
+        matched_by_key[key] = index_matched_predictions(
+            trials,
+            plist,
+            require_digest_ncts=require_digest_ncts,
+            legacy_snapshot_digests=legacy_snapshot_digests,
+            expected_model_id=mid if mid else None,
+            expected_provider=prov if prov else None,
+            expected_prompt_version=pv if pv else None,
+        )
     raw_rows: list[dict[str, Any]] = []
 
     for pair_idx, (m_a, m_b) in enumerate(combinations(sorted(preds_by_model.keys()), 2)):
@@ -176,31 +269,8 @@ def compute_pairwise_comparisons(
         trial_diffs: list[int] = []
 
         for trial in trials:
-            req = trial.nct_id in req_digests
-            cand_a = maps[m_a].get((trial.nct_id, trial.pmid))
-            cand_b = maps[m_b].get((trial.nct_id, trial.pmid))
-            pa = (
-                cand_a
-                if cand_a is not None
-                and prediction_matches_trial(
-                    cand_a,
-                    trial,
-                    require_digest=req,
-                    legacy_snapshot_digests=legacy_snapshot_digests,
-                )
-                else None
-            )
-            pb = (
-                cand_b
-                if cand_b is not None
-                and prediction_matches_trial(
-                    cand_b,
-                    trial,
-                    require_digest=req,
-                    legacy_snapshot_digests=legacy_snapshot_digests,
-                )
-                else None
-            )
+            pa = matched_by_key[m_a].get(trial.nct_id)
+            pb = matched_by_key[m_b].get(trial.nct_id)
             if pa is None or pb is None:
                 continue
             n_paired_trials += 1
@@ -232,10 +302,22 @@ def compute_pairwise_comparisons(
             trial_diffs, seed=20261202 + pair_idx
         )
         p_mcnemar = mcnemar_exact_p(a_only, b_only)
+        mid_a, prov_a, pv_a = resolved_ctx_by_key[m_a]
+        mid_b, prov_b, pv_b = resolved_ctx_by_key[m_b]
         raw_rows.append(
             {
                 "model_a": m_a,
                 "model_b": m_b,
+                "model_a_context": {
+                    "model_id": mid_a,
+                    "provider": prov_a,
+                    "prompt_version": pv_a,
+                },
+                "model_b_context": {
+                    "model_id": mid_b,
+                    "provider": prov_b,
+                    "prompt_version": pv_b,
+                },
                 "n_paired_trials": n_paired_trials,
                 "n_paired_slots": n_paired_slots,
                 "a_only_correct": a_only,
@@ -279,29 +361,33 @@ def sample_inspectable_cases(
     *,
     require_digest_ncts: set[str] | None = None,
     legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
+    contexts_by_key: dict[str, PredictionContext] | None = None,
 ) -> list[dict[str, Any]]:
     """Select eligible real NCTId/PMID examples highlighting interesting model disagreements or drift."""
-    req_digests = require_digest_ncts or set()
-    maps = {mid: {(p.nct_id, p.pmid): p for p in plist} for mid, plist in preds_by_model.items()}
+    matched_by_model: dict[str, dict[str, ModelPredictionRecord]] = {}
+    for key, plist in preds_by_model.items():
+        if contexts_by_key is not None and key in contexts_by_key:
+            mid, prov, pv = contexts_by_key[key]
+        elif plist:
+            mid, prov, pv = validate_single_prediction_identity(plist, source_label=key)
+        else:
+            mid, prov, pv = key, "", ""
+        matched_by_model[key] = index_matched_predictions(
+            trials,
+            plist,
+            require_digest_ncts=require_digest_ncts,
+            legacy_snapshot_digests=legacy_snapshot_digests,
+            expected_model_id=mid if mid else None,
+            expected_provider=prov if prov else None,
+            expected_prompt_version=pv if pv else None,
+        )
     scored: list[tuple[int, TrialRecord]] = []
     for trial in trials:
-        req = trial.nct_id in req_digests
         disagreements = 0
         for fname in ("enrollment_n", "masking_level", "arm_count", "study_phase"):
             vals = set()
             for mid in preds_by_model:
-                cand = maps[mid].get((trial.nct_id, trial.pmid))
-                rec = (
-                    cand
-                    if cand is not None
-                    and prediction_matches_trial(
-                        cand,
-                        trial,
-                        require_digest=req,
-                        legacy_snapshot_digests=legacy_snapshot_digests,
-                    )
-                    else None
-                )
+                rec = matched_by_model[mid].get(trial.nct_id)
                 if rec and rec.schema_valid and rec.extraction:
                     vals.add(rec.extraction.get_field(fname).value)
             if len(vals) > 1:
@@ -314,22 +400,10 @@ def sample_inspectable_cases(
     scored.sort(key=lambda item: (-item[0], item[1].nct_id))
     cases: list[dict[str, Any]] = []
     for _, trial in scored[:max_cases]:
-        req = trial.nct_id in req_digests
         adj = (adjudications or {}).get(trial.nct_id)
         model_outputs: dict[str, Any] = {}
         for mid in sorted(preds_by_model):
-            cand = maps[mid].get((trial.nct_id, trial.pmid))
-            rec = (
-                cand
-                if cand is not None
-                and prediction_matches_trial(
-                    cand,
-                    trial,
-                    require_digest=req,
-                    legacy_snapshot_digests=legacy_snapshot_digests,
-                )
-                else None
-            )
+            rec = matched_by_model[mid].get(trial.nct_id)
             if rec is None:
                 model_outputs[mid] = {
                     f: {"value": None, "confidence": None, "status": "missing_prediction"}
@@ -466,9 +540,10 @@ def _summarize_row_costs(preds: list[ModelPredictionRecord], tier: str) -> dict[
 def _summarize_replacement_quality(
     trials_by_nct: dict[str, TrialRecord],
     replaced_ncts: set[str],
-    all_preds_by_model: dict[str, list[ModelPredictionRecord]],
+    all_preds_by_key: dict[str, list[ModelPredictionRecord]],
     *,
     legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
+    contexts_by_key: dict[str, PredictionContext] | None = None,
 ) -> dict[str, Any]:
     """Report input lineage, schema validity, and quote quality separately across replaced trials."""
     if not replaced_ncts:
@@ -488,25 +563,34 @@ def _summarize_replacement_quality(
         }
 
     ordered_ncts = sorted(replaced_ncts)
+    replaced_trials = [trials_by_nct[nct] for nct in ordered_ncts if nct in trials_by_nct]
     lineage_verified = 0
     schema_valid = 0
     schema_invalid = 0
     invalid_details: list[dict[str, str]] = []
     q_counts: Counter[str] = Counter()
 
-    for mid in sorted(all_preds_by_model.keys()):
-        by_nct = {p.nct_id: p for p in all_preds_by_model[mid]}
+    for key in sorted(all_preds_by_key.keys()):
+        plist = all_preds_by_key[key]
+        if contexts_by_key is not None and key in contexts_by_key:
+            mid, prov, pv = contexts_by_key[key]
+        elif plist:
+            mid, prov, pv = validate_single_prediction_identity(plist, source_label=key)
+        else:
+            mid, prov, pv = key, "", ""
+        matched_map = index_matched_predictions(
+            replaced_trials,
+            plist,
+            require_digest_ncts=replaced_ncts,
+            legacy_snapshot_digests=legacy_snapshot_digests,
+            expected_model_id=mid if mid else None,
+            expected_provider=prov if prov else None,
+            expected_prompt_version=pv if pv else None,
+        )
         for nct in ordered_ncts:
             trial = trials_by_nct.get(nct)
-            pred = by_nct.get(nct)
+            pred = matched_map.get(nct)
             if trial is None or pred is None:
-                continue
-            if not prediction_matches_trial(
-                pred,
-                trial,
-                require_digest=True,
-                legacy_snapshot_digests=legacy_snapshot_digests,
-            ):
                 continue
             lineage_verified += 1
             if not pred.schema_valid or pred.extraction is None:
@@ -514,6 +598,9 @@ def _summarize_replacement_quality(
                 invalid_details.append(
                     {
                         "model_id": mid,
+                        "provider": prov,
+                        "prompt_version": pv,
+                        "report_key": key,
                         "nct_id": nct,
                         "pmid": trial.pmid,
                         "schema_error": (pred.schema_error or "schema_invalid").splitlines()[0],
@@ -531,7 +618,7 @@ def _summarize_replacement_quality(
     return {
         "replaced_trials_n": len(ordered_ncts),
         "replaced_ncts": ordered_ncts,
-        "expected_prediction_rows_n": len(ordered_ncts) * len(all_preds_by_model),
+        "expected_prediction_rows_n": len(ordered_ncts) * len(all_preds_by_key),
         "input_lineage_verified_rows_n": lineage_verified,
         "schema_valid_rows_n": schema_valid,
         "schema_invalid_rows_n": schema_invalid,
@@ -558,6 +645,7 @@ def build_benchmark_report(
             "Run `uv run trial-extract-bench hydrate` to fetch abstracts locally from NCBI "
             "E-utilities and verify SHA-256 parity."
         )
+    validate_hydrated_trials_against_manifests(data_dir, raw_trials, require_manifests=True)
 
     adjudication_list = load_linkage_adjudications(data_dir / "linkage_adjudication_200.jsonl")
     valid_adjs, invalid_quarantines = index_valid_adjudications(raw_trials, adjudication_list)
@@ -567,7 +655,6 @@ def build_benchmark_report(
             "No eligible trials remain after fail-closed linkage adjudication "
             f"(raw={len(raw_trials)}, excluded={len(excluded_records)})."
         )
-    eligible_trial_by_nct = {t.nct_id: t for t in eligible_trials}
     require_digest_ncts = {
         nct for nct, adj in valid_adjs.items() if adj.replaced_from_pmid is not None
     }
@@ -610,39 +697,69 @@ def build_benchmark_report(
     if not pred_files:
         raise RuntimeError(f"No *_predictions.jsonl files found in {artifacts_dir}")
 
-    preds_by_model: dict[str, list[ModelPredictionRecord]] = {}
-    all_preds_by_model: dict[str, list[ModelPredictionRecord]] = {}
-    model_reports: list[dict[str, Any]] = []
-    raw_cost_breakdowns: list[dict[str, Any]] = []
-    elig_cost_breakdowns: list[dict[str, Any]] = []
-
+    loaded_files: list[tuple[Path, PredictionContext, list[ModelPredictionRecord]]] = []
+    seen_contexts: dict[PredictionContext, str] = {}
     for pf in pred_files:
         all_preds: list[ModelPredictionRecord] = load_jsonl_models(pf, ModelPredictionRecord)
         if not all_preds:
             continue
-        mid = all_preds[0].model_id
-        provider = all_preds[0].provider
-        all_preds_by_model[mid] = all_preds
-        eligible_preds = [
-            p
-            for p in all_preds
-            if p.nct_id in eligible_trial_by_nct
-            and prediction_matches_trial(
-                p,
-                eligible_trial_by_nct[p.nct_id],
-                require_digest=(p.nct_id in require_digest_ncts),
-                legacy_snapshot_digests=legacy_snapshot_digests,
+        raw_mid, raw_provider, raw_pv = validate_single_prediction_identity(
+            all_preds, source_label=pf.name
+        )
+        ctx = _validate_supported_prediction_context(
+            raw_mid, raw_provider, raw_pv, all_preds, source_label=pf.name
+        )
+        if ctx in seen_contexts:
+            raise ValueError(
+                f"Duplicate prediction files found for context {ctx} "
+                f"({seen_contexts[ctx]} and {pf.name}); each (model_id, provider, prompt_version) "
+                "must map to a single prediction file."
             )
+        seen_contexts[ctx] = pf.name
+        loaded_files.append((pf, ctx, all_preds))
+
+    report_keys_by_ctx = _build_report_keys([ctx for _, ctx, _ in loaded_files])
+    contexts_by_key: dict[str, PredictionContext] = {
+        key: ctx for ctx, key in report_keys_by_ctx.items()
+    }
+
+    preds_by_key: dict[str, list[ModelPredictionRecord]] = {}
+    all_preds_by_key: dict[str, list[ModelPredictionRecord]] = {}
+    model_reports: list[dict[str, Any]] = []
+    raw_cost_breakdowns: list[dict[str, Any]] = []
+    elig_cost_breakdowns: list[dict[str, Any]] = []
+
+    for pf, ctx, all_preds in loaded_files:
+        mid, provider, eff_prompt_version = ctx
+        report_key = report_keys_by_ctx[ctx]
+        all_preds_by_key[report_key] = all_preds
+        matched_eligible_map = index_matched_predictions(
+            eligible_trials,
+            all_preds,
+            require_digest_ncts=require_digest_ncts,
+            legacy_snapshot_digests=legacy_snapshot_digests,
+            expected_model_id=mid,
+            expected_provider=provider,
+            expected_prompt_version=eff_prompt_version,
+        )
+        eligible_preds = [
+            matched_eligible_map[t.nct_id]
+            for t in eligible_trials
+            if t.nct_id in matched_eligible_map
         ]
-        preds_by_model[mid] = eligible_preds
+        preds_by_key[report_key] = eligible_preds
 
         silver_eval = evaluate_against_silver(
             eligible_trials,
-            eligible_preds,
+            all_preds,
             require_digest_ncts=require_digest_ncts,
             legacy_snapshot_digests=legacy_snapshot_digests,
+            expected_model_id=mid,
+            expected_provider=provider,
+            expected_prompt_version=eff_prompt_version,
         )
         tier = infer_tier(mid, provider)
+        silver_eval["report_key"] = report_key
         silver_eval["tier"] = tier
         silver_eval["prediction_file"] = pf.name
         silver_eval["n_predicted_trials_raw"] = len({(p.nct_id, p.pmid) for p in all_preds})
@@ -663,6 +780,9 @@ def build_benchmark_report(
             eligible_preds,
             require_digest_ncts=require_digest_ncts,
             legacy_snapshot_digests=legacy_snapshot_digests,
+            expected_model_id=mid,
+            expected_provider=provider,
+            expected_prompt_version=eff_prompt_version,
         )
         silver_eval["slot_dispositions"] = dispositions
         silver_eval["quote_audit_flags"] = quote_flags
@@ -683,6 +803,9 @@ def build_benchmark_report(
                 eligible_preds,
                 require_digest_ncts=require_digest_ncts,
                 legacy_snapshot_digests=legacy_snapshot_digests,
+                expected_model_id=mid,
+                expected_provider=provider,
+                expected_prompt_version=eff_prompt_version,
             )
             by_class[cls_name] = {
                 "n_trials": len(cls_trials),
@@ -700,22 +823,35 @@ def build_benchmark_report(
                 all_preds,
                 require_digest_ncts=require_digest_ncts,
                 legacy_snapshot_digests=legacy_snapshot_digests,
+                expected_model_id=mid,
+                expected_provider=provider,
+                expected_prompt_version=eff_prompt_version,
             )
         model_reports.append(silver_eval)
 
-    model_reports.sort(key=lambda r: (-r["overall_exact_accuracy"], r["total_cost_usd"]))
+    model_reports.sort(
+        key=lambda r: (
+            -r["overall_exact_accuracy"],
+            r["total_cost_usd"],
+            r["model_id"],
+            r["provider"],
+            r["prompt_version"],
+        )
+    )
     pairwise = compute_pairwise_comparisons(
         eligible_trials,
-        preds_by_model,
+        preds_by_key,
         require_digest_ncts=require_digest_ncts,
         legacy_snapshot_digests=legacy_snapshot_digests,
+        contexts_by_key=contexts_by_key,
     )
     cases = sample_inspectable_cases(
         eligible_trials,
-        preds_by_model,
+        preds_by_key,
         adjudications=valid_adjs,
         require_digest_ncts=require_digest_ncts,
         legacy_snapshot_digests=legacy_snapshot_digests,
+        contexts_by_key=contexts_by_key,
     )
 
     pending_replacements = [
@@ -759,8 +895,9 @@ def build_benchmark_report(
     replacement_quality = _summarize_replacement_quality(
         raw_trial_by_nct,
         require_digest_ncts,
-        all_preds_by_model,
+        all_preds_by_key,
         legacy_snapshot_digests=legacy_snapshot_digests,
+        contexts_by_key=contexts_by_key,
     )
 
     summary: dict[str, Any] = {
@@ -949,8 +1086,9 @@ def render_markdown_report(summary: dict[str, Any]) -> str:
         ci = m["overall_exact_accuracy_ci95"]
         prim = (m.get("by_article_class") or {}).get("primary_report", {}).get("exact_accuracy")
         prim_str = f"{prim:.1%}" if prim is not None else "—"
+        label_key = m.get("report_key") or m["model_id"]
         lines.append(
-            f"| `{m['model_id']}` | {m['tier']} | {m['schema_valid_rate']:.1%} | "
+            f"| `{label_key}` | {m['tier']} | {m['schema_valid_rate']:.1%} | "
             f"{m['overall_coverage']:.1%} | **{m['overall_exact_accuracy']:.1%}** ({ci[0]:.1%}–{ci[1]:.1%}) | "
             f"{prim_str} | {mask_str} | {grd_str} | {ece_str} | "
             f"{m['latency_ms_p50']:.1f} ms | ${m['cost_per_1k_trials_usd']:.2f} ({_cost_tag(m['cost_basis'])}) |"
@@ -1020,8 +1158,9 @@ def render_markdown_report(summary: dict[str, Any]) -> str:
                 if pt85
                 else "—"
             )
+            label_key = m.get("report_key") or m["model_id"]
             lines.append(
-                f"| `{m['model_id']}` | {m['tier']} | {s_acc} | {p_sil} | {lift_str} | {h_rate} | {t85_str} |"
+                f"| `{label_key}` | {m['tier']} | {s_acc} | {p_sil} | {lift_str} | {h_rate} | {t85_str} |"
             )
         lines.append("")
         lines.append(

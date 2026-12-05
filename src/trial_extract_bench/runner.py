@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -15,7 +17,13 @@ from typing import Any, Literal
 import httpx
 
 from .audit_cli import load_jsonl_models
-from .metrics import prediction_matches_trial
+from .fetch_data import validate_trials_against_manifest
+from .linkage import index_valid_adjudications
+from .metrics import (
+    default_expected_prompt_version,
+    index_matched_predictions,
+    validate_single_prediction_identity,
+)
 from .prompts import (
     PROMPT_VERSION,
     SYSTEM_PROMPT,
@@ -24,7 +32,13 @@ from .prompts import (
     extraction_json_schema,
     parse_extraction_json,
 )
-from .schema import ModelPredictionRecord, TrialRecord, compute_abstract_sha256
+from .schema import (
+    ModelPredictionRecord,
+    TrialLinkageRecord,
+    TrialManifestRecord,
+    TrialRecord,
+    compute_abstract_sha256,
+)
 
 ProviderName = Literal["openai", "anthropic", "gemini", "openrouter"]
 ModelTier = Literal["frontier", "open_weight", "baseline"]
@@ -251,6 +265,8 @@ def invoke_model_once(
     api_key: str,
     trial: TrialRecord,
     max_retries: int = 3,
+    *,
+    prompt_version: str = PROMPT_VERSION,
 ) -> ModelPredictionRecord:
     """Invoke one provider API with exponential backoff and return a strict ModelPredictionRecord."""
     actual_abs_sha = compute_abstract_sha256(trial.abstract_text)
@@ -258,7 +274,7 @@ def invoke_model_once(
         raise ValueError(
             f"TrialRecord {trial.nct_id} stored abstract_sha256 does not match live abstract_text bytes."
         )
-    input_sha = compute_input_sha256(trial, PROMPT_VERSION)
+    input_sha = compute_input_sha256(trial, prompt_version)
     user_prompt = build_user_prompt(trial)
     last_err: Exception | None = None
 
@@ -311,7 +327,7 @@ def invoke_model_once(
                 input_sha256=input_sha,
                 model_id=spec.model_id,
                 provider=spec.provider,
-                prompt_version=PROMPT_VERSION,
+                prompt_version=prompt_version,
                 extraction=extraction,
                 schema_valid=extraction is not None,
                 schema_error=err,
@@ -339,9 +355,62 @@ def invoke_model_once(
     raise RuntimeError(f"Failed after {max_retries} attempts: {last_err}")
 
 
-def prediction_file_for(artifacts_dir: Path, alias: str) -> Path:
-    safe = alias.replace("/", "_").replace(":", "_")
-    return artifacts_dir / f"{safe}_predictions.jsonl"
+_CANONICAL_PREDICTION_ALIASES: frozenset[str] = frozenset({*MODEL_PRESETS.keys(), "regex_baseline"})
+
+
+def _sanitize_filename_token(token: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", token).strip("._")
+    return cleaned[:48] or "ctx"
+
+
+def _context_digest(parts: tuple[str, ...]) -> str:
+    payload = json.dumps(list(parts), separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()[:16]
+
+
+def _is_canonical_preset_context(spec: ModelSpec, prompt_version: str) -> bool:
+    preset = MODEL_PRESETS.get(spec.alias)
+    return (
+        preset is not None
+        and preset.model_id == spec.model_id
+        and preset.provider == spec.provider
+        and prompt_version == default_expected_prompt_version(spec.provider, spec.model_id)
+    )
+
+
+def prediction_file_for(
+    artifacts_dir: Path,
+    alias: str,
+    *,
+    spec: ModelSpec | None = None,
+    prompt_version: str = PROMPT_VERSION,
+) -> Path:
+    """Resolve the prediction cache path, isolating non-canonical model/provider/prompt contexts.
+
+    The six canonical configurations map directly to their historical ``<alias>_predictions.jsonl``
+    filenames so existing pinned files remain readable and byte-identical. Any model override,
+    provider override, custom non-preset spec, or alternate prompt version is isolated into a
+    collision-resistant context-scoped filename suffixed with a SHA-256 digest of the exact raw
+    ``(alias, provider, model_id, prompt_version)`` tuple (preventing collisions such as
+    ``audit/a`` vs ``audit_a``).
+    """
+    if spec is None:
+        if alias in _CANONICAL_PREDICTION_ALIASES:
+            return artifacts_dir / f"{alias}_predictions.jsonl"
+        safe_alias = _sanitize_filename_token(alias)
+        ctx_hash = _context_digest((alias, "", "", prompt_version))
+        return artifacts_dir / f"{safe_alias}__{ctx_hash}_predictions.jsonl"
+    if _is_canonical_preset_context(spec, prompt_version):
+        return artifacts_dir / f"{spec.alias}_predictions.jsonl"
+    safe_alias = _sanitize_filename_token(alias)
+    safe_provider = _sanitize_filename_token(spec.provider)
+    safe_model = _sanitize_filename_token(spec.model_id)
+    safe_pv = _sanitize_filename_token(prompt_version)
+    ctx_hash = _context_digest((alias, spec.provider, spec.model_id, prompt_version))
+    return (
+        artifacts_dir
+        / f"{safe_alias}__{safe_provider}__{safe_model}__{safe_pv}__{ctx_hash}_predictions.jsonl"
+    )
 
 
 def run_model_benchmark(
@@ -355,47 +424,91 @@ def run_model_benchmark(
     workers: int = 1,
     require_digest_ncts: set[str] | None = None,
     legacy_snapshot_digests: dict[tuple[str, str], tuple[str, str]] | None = None,
+    adjudications: list[TrialLinkageRecord] | dict[str, TrialLinkageRecord] | None = None,
+    silver_manifest: list[TrialManifestRecord] | None = None,
+    expected_prompt_version: str = PROMPT_VERSION,
     client: httpx.Client | None = None,
 ) -> list[ModelPredictionRecord]:
-    """Run resumable inference over trials using the exact same lineage predicate as scoring.
+    """Run resumable inference over trials using the exact same lineage & duplicate rules as scoring.
 
-    Any cached record for a target trial that fails ``prediction_matches_trial(...)`` (including
-    modified abstract bytes, modified title/prompt under ``input_sha256``, stale PMID, missing
-    ``input_sha256`` outside an explicit verified legacy snapshot, or a missing digest on
-    ``require_digest_ncts``) is invalidated and re-run cleanly.
+    Validates all target trials against live abstract bytes, complete committed manifests (when
+    supplied), linkage adjudications (when supplied), and single-identity/duplicate cache checks
+    BEFORE touching any cached prediction file or invoking a model provider. Non-canonical model,
+    provider, or prompt overrides write into isolated context-scoped cache files.
     """
     target_trials = trials[:limit] if limit is not None else trials
+
+    # Pre-flight input validation BEFORE reading/rewriting cache or sending any provider request.
+    for trial in target_trials:
+        if not trial.has_valid_abstract_digest():
+            raise ValueError(
+                f"TrialRecord {trial.nct_id} abstract_sha256 disagrees with live abstract_text bytes."
+            )
+    if silver_manifest is not None:
+        validate_trials_against_manifest(
+            target_trials, silver_manifest, allow_subset=True, label="silver"
+        )
+    if adjudications is not None:
+        _, invalid_adjs = index_valid_adjudications(target_trials, adjudications)
+        if invalid_adjs:
+            first_bad = invalid_adjs[0]
+            raise ValueError(
+                f"TrialRecord {first_bad.nct_id} failed linkage adjudication before inference: "
+                f"{first_bad.reason}"
+            )
+
     req_digests = require_digest_ncts or set()
-    out_path = prediction_file_for(artifacts_dir, spec.alias)
+    out_path = prediction_file_for(
+        artifacts_dir, spec.alias, spec=spec, prompt_version=expected_prompt_version
+    )
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     existing: list[ModelPredictionRecord] = load_jsonl_models(out_path, ModelPredictionRecord)
     target_by_nct = {t.nct_id: t for t in target_trials}
-    kept_existing: list[ModelPredictionRecord] = []
-    seen_target_ncts: set[str] = set()
-    for rec in existing:
-        trial = target_by_nct.get(rec.nct_id)
-        if trial is None:
-            kept_existing.append(rec)
-            continue
-        if rec.nct_id in seen_target_ncts:
-            continue
-        if prediction_matches_trial(
-            rec,
-            trial,
-            require_digest=(trial.nct_id in req_digests),
-            legacy_snapshot_digests=legacy_snapshot_digests,
-            expected_prompt_version=PROMPT_VERSION,
+
+    # File-level single-identity guard (pre-flight, before any cache mutation or API call).
+    if existing:
+        file_mid, file_prov, file_pv = validate_single_prediction_identity(
+            existing, source_label=out_path.name
+        )
+        if (file_mid, file_prov, file_pv) != (
+            spec.model_id,
+            spec.provider,
+            expected_prompt_version,
         ):
+            raise ValueError(
+                f"Prediction cache {out_path.name} belongs to "
+                f"({file_mid}, {file_prov}, {file_pv}), not "
+                f"({spec.model_id}, {spec.provider}, {expected_prompt_version}); "
+                "refusing to mix identities in one cache file."
+            )
+
+    # Unified fail-closed duplicate-prediction & lineage matching (identical to scoring).
+    matched_by_nct = index_matched_predictions(
+        target_trials,
+        existing,
+        require_digest_ncts=req_digests,
+        legacy_snapshot_digests=legacy_snapshot_digests,
+        expected_model_id=spec.model_id,
+        expected_provider=spec.provider,
+        expected_prompt_version=expected_prompt_version,
+    )
+
+    kept_existing: list[ModelPredictionRecord] = []
+    for rec in existing:
+        if rec.nct_id not in target_by_nct:
             kept_existing.append(rec)
-            seen_target_ncts.add(rec.nct_id)
+            continue
+        matched = matched_by_nct.get(rec.nct_id)
+        if matched is not None and rec is matched:
+            kept_existing.append(rec)
 
     if len(kept_existing) != len(existing):
         with out_path.open("w", encoding="utf-8") as fh:
             for rec in kept_existing:
                 fh.write(rec.model_dump_json() + "\n")
     existing = kept_existing
-    pending = [t for t in target_trials if t.nct_id not in seen_target_ncts]
+    pending = [t for t in target_trials if t.nct_id not in matched_by_nct]
 
     if not pending:
         return existing
@@ -403,10 +516,16 @@ def run_model_benchmark(
     owns_client = client is None
     active_client = client or httpx.Client(timeout=90.0)
     write_lock = threading.Lock()
-    completed_count = len(seen_target_ncts)
+    completed_count = len(matched_by_nct)
 
     def _process(trial: TrialRecord) -> ModelPredictionRecord:
-        rec = invoke_model_once(active_client, spec, api_key, trial)
+        rec = invoke_model_once(
+            active_client,
+            spec,
+            api_key,
+            trial,
+            prompt_version=expected_prompt_version,
+        )
         nonlocal completed_count
         with write_lock:
             with out_path.open("a", encoding="utf-8") as fh:

@@ -2,26 +2,26 @@
   "n_raw_fetched_trials": 200,
   "n_quarantined_trials": 18,
   "n_silver_trials": 182,
-  "n_primary_report_trials": 145,
-  "n_pooled_report_trials": 14,
-  "n_substudy_trials": 23,
+  "n_primary_report_trials": 143,
+  "n_pooled_report_trials": 15,
+  "n_substudy_trials": 24,
   "n_gold_audited_trials": 36,
   "gold_audit_kind": "ai_assisted_reference",
   "gold_audit_codebook_version": "codebook-v2",
   "gold_audit_auditor": "Antigravity AI-Assisted Verbatim Reference Audit (codebook-v2; initial pass blind to model outputs, later revisions after model runs tracked in history)",
   "models_evaluated": 6,
   "cohort_linkage_counts": {
-    "corroborated_metadata_pooled_or_substudy": 16,
-    "corroborated_metadata_primary": 64,
+    "corroborated_metadata_pooled_or_substudy": 17,
+    "corroborated_metadata_primary": 63,
     "quarantined_background": 13,
     "quarantined_conflict": 5,
-    "verified_nct_pooled_or_substudy": 21,
-    "verified_nct_primary": 81
+    "verified_nct_pooled_or_substudy": 22,
+    "verified_nct_primary": 80
   },
   "eligible_article_class_counts": {
-    "pooled_report": 14,
-    "primary_report": 145,
-    "substudy_or_extension": 23
+    "pooled_report": 15,
+    "primary_report": 143,
+    "substudy_or_extension": 24
   },
   "replacement_lineage_and_quality": {
     "replaced_trials_n": 6,
@@ -40,6 +40,9 @@
     "schema_invalid_details": [
       {
         "model_id": "qwen/qwen-2.5-72b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1",
+        "report_key": "qwen/qwen-2.5-72b-instruct",
         "nct_id": "NCT01672892",
         "pmid": "29989857",
         "schema_error": "schema_validation_error: 1 validation error for TrialExtraction"
@@ -235,6 +238,7 @@
     {
       "model_id": "claude-sonnet-4-6",
       "provider": "anthropic",
+      "prompt_version": "extract-v1",
       "n_trials": 182,
       "n_matched_predictions": 182,
       "n_missing_predictions": 0,
@@ -514,6 +518,7 @@
           "macro_f1_answered": 0.484917
         }
       },
+      "report_key": "claude-sonnet-4-6",
       "tier": "frontier",
       "prediction_file": "claude-sonnet_predictions.jsonl",
       "n_predicted_trials_raw": 200,
@@ -572,25 +577,25 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 145,
-          "evaluatable_slots": 838,
-          "coverage": 0.867542,
-          "exact_accuracy": 0.713604,
-          "precision_when_answered": 0.822558
+          "n_trials": 143,
+          "evaluatable_slots": 827,
+          "coverage": 0.868198,
+          "exact_accuracy": 0.714631,
+          "precision_when_answered": 0.82312
         },
         "pooled_report": {
-          "n_trials": 14,
-          "evaluatable_slots": 81,
-          "coverage": 0.851852,
-          "exact_accuracy": 0.518519,
-          "precision_when_answered": 0.608696
+          "n_trials": 15,
+          "evaluatable_slots": 86,
+          "coverage": 0.848837,
+          "exact_accuracy": 0.511628,
+          "precision_when_answered": 0.60274
         },
         "substudy_or_extension": {
-          "n_trials": 23,
-          "evaluatable_slots": 128,
-          "coverage": 0.78125,
-          "exact_accuracy": 0.476562,
-          "precision_when_answered": 0.61
+          "n_trials": 24,
+          "evaluatable_slots": 134,
+          "coverage": 0.783582,
+          "exact_accuracy": 0.492537,
+          "precision_when_answered": 0.628571
         }
       },
       "gold_audit": {
@@ -742,6 +747,7 @@
     {
       "model_id": "openai/gpt-4.1-mini",
       "provider": "openrouter",
+      "prompt_version": "extract-v1",
       "n_trials": 182,
       "n_matched_predictions": 182,
       "n_missing_predictions": 0,
@@ -1021,6 +1027,7 @@
           "macro_f1_answered": 0.415028
         }
       },
+      "report_key": "openai/gpt-4.1-mini",
       "tier": "frontier",
       "prediction_file": "gpt-4.1-mini_predictions.jsonl",
       "n_predicted_trials_raw": 200,
@@ -1080,25 +1087,25 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 145,
-          "evaluatable_slots": 838,
-          "coverage": 0.824582,
-          "exact_accuracy": 0.687351,
-          "precision_when_answered": 0.833575
+          "n_trials": 143,
+          "evaluatable_slots": 827,
+          "coverage": 0.824667,
+          "exact_accuracy": 0.68682,
+          "precision_when_answered": 0.832845
         },
         "pooled_report": {
-          "n_trials": 14,
-          "evaluatable_slots": 81,
-          "coverage": 0.839506,
-          "exact_accuracy": 0.506173,
-          "precision_when_answered": 0.602941
+          "n_trials": 15,
+          "evaluatable_slots": 86,
+          "coverage": 0.837209,
+          "exact_accuracy": 0.511628,
+          "precision_when_answered": 0.611111
         },
         "substudy_or_extension": {
-          "n_trials": 23,
-          "evaluatable_slots": 128,
-          "coverage": 0.695312,
-          "exact_accuracy": 0.390625,
-          "precision_when_answered": 0.561798
+          "n_trials": 24,
+          "evaluatable_slots": 134,
+          "coverage": 0.701493,
+          "exact_accuracy": 0.410448,
+          "precision_when_answered": 0.585106
         }
       },
       "gold_audit": {
@@ -1250,6 +1257,7 @@
     {
       "model_id": "gemini-3.5-flash",
       "provider": "gemini",
+      "prompt_version": "extract-v1",
       "n_trials": 182,
       "n_matched_predictions": 182,
       "n_missing_predictions": 0,
@@ -1529,6 +1537,7 @@
           "macro_f1_answered": 0.584075
         }
       },
+      "report_key": "gemini-3.5-flash",
       "tier": "frontier",
       "prediction_file": "gemini-3.5-flash_predictions.jsonl",
       "n_predicted_trials_raw": 200,
@@ -1587,25 +1596,25 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 145,
-          "evaluatable_slots": 838,
-          "coverage": 0.823389,
-          "exact_accuracy": 0.680191,
-          "precision_when_answered": 0.826087
+          "n_trials": 143,
+          "evaluatable_slots": 827,
+          "coverage": 0.825877,
+          "exact_accuracy": 0.683192,
+          "precision_when_answered": 0.827233
         },
         "pooled_report": {
-          "n_trials": 14,
-          "evaluatable_slots": 81,
-          "coverage": 0.790123,
-          "exact_accuracy": 0.481481,
-          "precision_when_answered": 0.609375
+          "n_trials": 15,
+          "evaluatable_slots": 86,
+          "coverage": 0.767442,
+          "exact_accuracy": 0.465116,
+          "precision_when_answered": 0.606061
         },
         "substudy_or_extension": {
-          "n_trials": 23,
-          "evaluatable_slots": 128,
-          "coverage": 0.671875,
-          "exact_accuracy": 0.40625,
-          "precision_when_answered": 0.604651
+          "n_trials": 24,
+          "evaluatable_slots": 134,
+          "coverage": 0.679104,
+          "exact_accuracy": 0.41791,
+          "precision_when_answered": 0.615385
         }
       },
       "gold_audit": {
@@ -1757,6 +1766,7 @@
     {
       "model_id": "meta-llama/llama-3.3-70b-instruct",
       "provider": "openrouter",
+      "prompt_version": "extract-v1",
       "n_trials": 182,
       "n_matched_predictions": 182,
       "n_missing_predictions": 0,
@@ -2036,6 +2046,7 @@
           "macro_f1_answered": 0.433105
         }
       },
+      "report_key": "meta-llama/llama-3.3-70b-instruct",
       "tier": "open_weight",
       "prediction_file": "llama-3.3-70b_predictions.jsonl",
       "n_predicted_trials_raw": 200,
@@ -2095,25 +2106,25 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 145,
-          "evaluatable_slots": 838,
-          "coverage": 0.798329,
-          "exact_accuracy": 0.668258,
-          "precision_when_answered": 0.83707
+          "n_trials": 143,
+          "evaluatable_slots": 827,
+          "coverage": 0.802902,
+          "exact_accuracy": 0.6711,
+          "precision_when_answered": 0.835843
         },
         "pooled_report": {
-          "n_trials": 14,
-          "evaluatable_slots": 81,
-          "coverage": 0.82716,
-          "exact_accuracy": 0.469136,
+          "n_trials": 15,
+          "evaluatable_slots": 86,
+          "coverage": 0.77907,
+          "exact_accuracy": 0.44186,
           "precision_when_answered": 0.567164
         },
         "substudy_or_extension": {
-          "n_trials": 23,
-          "evaluatable_slots": 128,
-          "coverage": 0.65625,
-          "exact_accuracy": 0.375,
-          "precision_when_answered": 0.571429
+          "n_trials": 24,
+          "evaluatable_slots": 134,
+          "coverage": 0.664179,
+          "exact_accuracy": 0.395522,
+          "precision_when_answered": 0.595506
         }
       },
       "gold_audit": {
@@ -2265,6 +2276,7 @@
     {
       "model_id": "qwen/qwen-2.5-72b-instruct",
       "provider": "openrouter",
+      "prompt_version": "extract-v1",
       "n_trials": 182,
       "n_matched_predictions": 182,
       "n_missing_predictions": 0,
@@ -2544,6 +2556,7 @@
           "macro_f1_answered": 0.444027
         }
       },
+      "report_key": "qwen/qwen-2.5-72b-instruct",
       "tier": "open_weight",
       "prediction_file": "qwen-2.5-72b_predictions.jsonl",
       "n_predicted_trials_raw": 200,
@@ -2603,25 +2616,25 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 145,
-          "evaluatable_slots": 838,
-          "coverage": 0.781623,
-          "exact_accuracy": 0.655131,
-          "precision_when_answered": 0.838168
+          "n_trials": 143,
+          "evaluatable_slots": 827,
+          "coverage": 0.785973,
+          "exact_accuracy": 0.657799,
+          "precision_when_answered": 0.836923
         },
         "pooled_report": {
-          "n_trials": 14,
-          "evaluatable_slots": 81,
-          "coverage": 0.777778,
-          "exact_accuracy": 0.506173,
+          "n_trials": 15,
+          "evaluatable_slots": 86,
+          "coverage": 0.732558,
+          "exact_accuracy": 0.476744,
           "precision_when_answered": 0.650794
         },
         "substudy_or_extension": {
-          "n_trials": 23,
-          "evaluatable_slots": 128,
-          "coverage": 0.65625,
-          "exact_accuracy": 0.390625,
-          "precision_when_answered": 0.595238
+          "n_trials": 24,
+          "evaluatable_slots": 134,
+          "coverage": 0.664179,
+          "exact_accuracy": 0.410448,
+          "precision_when_answered": 0.617978
         }
       },
       "gold_audit": {
@@ -2773,6 +2786,7 @@
     {
       "model_id": "regex-baseline-v1",
       "provider": "deterministic-python",
+      "prompt_version": "rules-v1",
       "n_trials": 182,
       "n_matched_predictions": 182,
       "n_missing_predictions": 0,
@@ -3052,6 +3066,7 @@
           "macro_f1_answered": 0.515491
         }
       },
+      "report_key": "regex-baseline-v1",
       "tier": "baseline",
       "prediction_file": "regex_baseline_predictions.jsonl",
       "n_predicted_trials_raw": 200,
@@ -3110,25 +3125,25 @@
       },
       "by_article_class": {
         "primary_report": {
-          "n_trials": 145,
-          "evaluatable_slots": 838,
-          "coverage": 0.516706,
-          "exact_accuracy": 0.404535,
-          "precision_when_answered": 0.78291
+          "n_trials": 143,
+          "evaluatable_slots": 827,
+          "coverage": 0.517533,
+          "exact_accuracy": 0.405079,
+          "precision_when_answered": 0.78271
         },
         "pooled_report": {
-          "n_trials": 14,
-          "evaluatable_slots": 81,
-          "coverage": 0.54321,
-          "exact_accuracy": 0.395062,
-          "precision_when_answered": 0.727273
+          "n_trials": 15,
+          "evaluatable_slots": 86,
+          "coverage": 0.534884,
+          "exact_accuracy": 0.383721,
+          "precision_when_answered": 0.717391
         },
         "substudy_or_extension": {
-          "n_trials": 23,
-          "evaluatable_slots": 128,
-          "coverage": 0.390625,
-          "exact_accuracy": 0.242188,
-          "precision_when_answered": 0.62
+          "n_trials": 24,
+          "evaluatable_slots": 134,
+          "coverage": 0.395522,
+          "exact_accuracy": 0.253731,
+          "precision_when_answered": 0.641509
         }
       },
       "gold_audit": {
@@ -3282,6 +3297,16 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "gemini-3.5-flash",
+      "model_a_context": {
+        "model_id": "claude-sonnet-4-6",
+        "provider": "anthropic",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "gemini-3.5-flash",
+        "provider": "gemini",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 54,
@@ -3299,6 +3324,16 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "meta-llama/llama-3.3-70b-instruct",
+      "model_a_context": {
+        "model_id": "claude-sonnet-4-6",
+        "provider": "anthropic",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "meta-llama/llama-3.3-70b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 68,
@@ -3316,6 +3351,16 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "openai/gpt-4.1-mini",
+      "model_a_context": {
+        "model_id": "claude-sonnet-4-6",
+        "provider": "anthropic",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "openai/gpt-4.1-mini",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 49,
@@ -3333,6 +3378,16 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_context": {
+        "model_id": "claude-sonnet-4-6",
+        "provider": "anthropic",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "qwen/qwen-2.5-72b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 74,
@@ -3350,6 +3405,16 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "regex-baseline-v1",
+      "model_a_context": {
+        "model_id": "claude-sonnet-4-6",
+        "provider": "anthropic",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "regex-baseline-v1",
+        "provider": "deterministic-python",
+        "prompt_version": "rules-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 311,
@@ -3367,6 +3432,16 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "meta-llama/llama-3.3-70b-instruct",
+      "model_a_context": {
+        "model_id": "gemini-3.5-flash",
+        "provider": "gemini",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "meta-llama/llama-3.3-70b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 41,
@@ -3384,6 +3459,16 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "openai/gpt-4.1-mini",
+      "model_a_context": {
+        "model_id": "gemini-3.5-flash",
+        "provider": "gemini",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "openai/gpt-4.1-mini",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 29,
@@ -3401,6 +3486,16 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_context": {
+        "model_id": "gemini-3.5-flash",
+        "provider": "gemini",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "qwen/qwen-2.5-72b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 53,
@@ -3418,6 +3513,16 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "regex-baseline-v1",
+      "model_a_context": {
+        "model_id": "gemini-3.5-flash",
+        "provider": "gemini",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "regex-baseline-v1",
+        "provider": "deterministic-python",
+        "prompt_version": "rules-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 280,
@@ -3435,6 +3540,16 @@
     {
       "model_a": "meta-llama/llama-3.3-70b-instruct",
       "model_b": "openai/gpt-4.1-mini",
+      "model_a_context": {
+        "model_id": "meta-llama/llama-3.3-70b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "openai/gpt-4.1-mini",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 13,
@@ -3452,6 +3567,16 @@
     {
       "model_a": "meta-llama/llama-3.3-70b-instruct",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_context": {
+        "model_id": "meta-llama/llama-3.3-70b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "qwen/qwen-2.5-72b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 35,
@@ -3469,6 +3594,16 @@
     {
       "model_a": "meta-llama/llama-3.3-70b-instruct",
       "model_b": "regex-baseline-v1",
+      "model_a_context": {
+        "model_id": "meta-llama/llama-3.3-70b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "regex-baseline-v1",
+        "provider": "deterministic-python",
+        "prompt_version": "rules-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 272,
@@ -3486,6 +3621,16 @@
     {
       "model_a": "openai/gpt-4.1-mini",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_context": {
+        "model_id": "openai/gpt-4.1-mini",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "qwen/qwen-2.5-72b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 48,
@@ -3503,6 +3648,16 @@
     {
       "model_a": "openai/gpt-4.1-mini",
       "model_b": "regex-baseline-v1",
+      "model_a_context": {
+        "model_id": "openai/gpt-4.1-mini",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "regex-baseline-v1",
+        "provider": "deterministic-python",
+        "prompt_version": "rules-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 281,
@@ -3520,6 +3675,16 @@
     {
       "model_a": "qwen/qwen-2.5-72b-instruct",
       "model_b": "regex-baseline-v1",
+      "model_a_context": {
+        "model_id": "qwen/qwen-2.5-72b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "regex-baseline-v1",
+        "provider": "deterministic-python",
+        "prompt_version": "rules-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 263,
@@ -3539,6 +3704,16 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "gemini-3.5-flash",
+      "model_a_context": {
+        "model_id": "claude-sonnet-4-6",
+        "provider": "anthropic",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "gemini-3.5-flash",
+        "provider": "gemini",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 54,
@@ -3556,6 +3731,16 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "meta-llama/llama-3.3-70b-instruct",
+      "model_a_context": {
+        "model_id": "claude-sonnet-4-6",
+        "provider": "anthropic",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "meta-llama/llama-3.3-70b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 68,
@@ -3573,6 +3758,16 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "openai/gpt-4.1-mini",
+      "model_a_context": {
+        "model_id": "claude-sonnet-4-6",
+        "provider": "anthropic",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "openai/gpt-4.1-mini",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 49,
@@ -3590,6 +3785,16 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_context": {
+        "model_id": "claude-sonnet-4-6",
+        "provider": "anthropic",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "qwen/qwen-2.5-72b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 74,
@@ -3607,6 +3812,16 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "regex-baseline-v1",
+      "model_a_context": {
+        "model_id": "claude-sonnet-4-6",
+        "provider": "anthropic",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "regex-baseline-v1",
+        "provider": "deterministic-python",
+        "prompt_version": "rules-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 311,
@@ -3624,6 +3839,16 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "meta-llama/llama-3.3-70b-instruct",
+      "model_a_context": {
+        "model_id": "gemini-3.5-flash",
+        "provider": "gemini",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "meta-llama/llama-3.3-70b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 41,
@@ -3641,6 +3866,16 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "openai/gpt-4.1-mini",
+      "model_a_context": {
+        "model_id": "gemini-3.5-flash",
+        "provider": "gemini",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "openai/gpt-4.1-mini",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 29,
@@ -3658,6 +3893,16 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_context": {
+        "model_id": "gemini-3.5-flash",
+        "provider": "gemini",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "qwen/qwen-2.5-72b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 53,
@@ -3675,6 +3920,16 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "regex-baseline-v1",
+      "model_a_context": {
+        "model_id": "gemini-3.5-flash",
+        "provider": "gemini",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "regex-baseline-v1",
+        "provider": "deterministic-python",
+        "prompt_version": "rules-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 280,
@@ -3692,6 +3947,16 @@
     {
       "model_a": "meta-llama/llama-3.3-70b-instruct",
       "model_b": "openai/gpt-4.1-mini",
+      "model_a_context": {
+        "model_id": "meta-llama/llama-3.3-70b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "openai/gpt-4.1-mini",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 13,
@@ -3709,6 +3974,16 @@
     {
       "model_a": "meta-llama/llama-3.3-70b-instruct",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_context": {
+        "model_id": "meta-llama/llama-3.3-70b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "qwen/qwen-2.5-72b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 35,
@@ -3726,6 +4001,16 @@
     {
       "model_a": "meta-llama/llama-3.3-70b-instruct",
       "model_b": "regex-baseline-v1",
+      "model_a_context": {
+        "model_id": "meta-llama/llama-3.3-70b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "regex-baseline-v1",
+        "provider": "deterministic-python",
+        "prompt_version": "rules-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 272,
@@ -3743,6 +4028,16 @@
     {
       "model_a": "openai/gpt-4.1-mini",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_context": {
+        "model_id": "openai/gpt-4.1-mini",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "qwen/qwen-2.5-72b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 48,
@@ -3760,6 +4055,16 @@
     {
       "model_a": "openai/gpt-4.1-mini",
       "model_b": "regex-baseline-v1",
+      "model_a_context": {
+        "model_id": "openai/gpt-4.1-mini",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "regex-baseline-v1",
+        "provider": "deterministic-python",
+        "prompt_version": "rules-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 281,
@@ -3777,6 +4082,16 @@
     {
       "model_a": "qwen/qwen-2.5-72b-instruct",
       "model_b": "regex-baseline-v1",
+      "model_a_context": {
+        "model_id": "qwen/qwen-2.5-72b-instruct",
+        "provider": "openrouter",
+        "prompt_version": "extract-v1"
+      },
+      "model_b_context": {
+        "model_id": "regex-baseline-v1",
+        "provider": "deterministic-python",
+        "prompt_version": "rules-v1"
+      },
       "n_paired_trials": 182,
       "n_paired_slots": 1047,
       "a_only_correct": 263,
