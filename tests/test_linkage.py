@@ -684,9 +684,10 @@ def test_pmid_collision_intake_and_deterministic_alternate_resolution(monkeypatc
         "10001": {
             "pmid": "10001",
             "pub_year": 2021,
-            "article_title": "TestDrug in Hypertension",
+            "article_title": "Pooled Analysis of Two Phase 3 Trials of TestDrug in Hypertension",
             "abstract_text": (
-                "A randomized double-blind phase 3 clinical trial of TestDrug in hypertension patients. "
+                "We pooled efficacy results across two randomized double-blind phase 3 clinical "
+                "trials of TestDrug in hypertension patients. "
                 "Trial registration: NCT00001111 and NCT00002222. " * 3
             ),
             "pubmed_databank_ncts": ["NCT00001111", "NCT00002222"],
@@ -760,14 +761,26 @@ def test_pmid_collision_intake_and_deterministic_alternate_resolution(monkeypatc
     ]
 
     def _pm(pmid: str, ncts: list[str]) -> dict:
+        if len(ncts) > 1:
+            title = (
+                f"Pooled Analysis of Two Phase 3 Trials of TestDrug in Hypertension (PMID {pmid})"
+            )
+            body = (
+                "We pooled efficacy results across two randomized double-blind phase 3 clinical "
+                f"trials of TestDrug in 200 hypertension patients. Trial registration: {', '.join(ncts)}. "
+                * 3
+            )
+        else:
+            title = f"Randomized Phase 3 Trial of TestDrug in Hypertension (PMID {pmid})"
+            body = (
+                "A randomized double-blind phase 3 clinical trial of TestDrug in 200 hypertension "
+                f"patients. Trial registration: {', '.join(ncts)}. " * 3
+            )
         return {
             "pmid": pmid,
             "pub_year": 2022,
-            "article_title": f"Randomized Phase 3 Trial of TestDrug in Hypertension (PMID {pmid})",
-            "abstract_text": (
-                "A randomized double-blind phase 3 clinical trial of TestDrug in 200 hypertension "
-                f"patients. Trial registration: {', '.join(ncts)}. " * 3
-            ),
+            "article_title": title,
+            "abstract_text": body,
             "pubmed_databank_ncts": ncts,
             "pubmed_publication_types": ["Randomized Controlled Trial"],
         }
@@ -1803,6 +1816,339 @@ def test_ninth_pass_linkage_population_binding_and_secondary_role_regressions() 
         and st_prim_ph == "verified_nct_primary"
         and cls_prim_ph == "primary_report"
     )
+
+
+def test_tenth_pass_pooling_exclusions_named_cohorts_and_exploratory_role_regressions() -> None:
+    # 1a. P0 #1: Co-registering NCT00000002 and NCT00000001 while explicitly stating
+    #     "Results for NCT00000001 are not reported here." must NOT admit NCT00000001 as pooled.
+    not_reported_abs = (
+        "This randomized, double-blind, phase 3 trial enrolled 260 adults with lung carcinoma "
+        "assigned to carboplatin or standard therapy. Trial registration: ClinicalTrials.gov "
+        "NCT00000002 and NCT00000001. Results for NCT00000001 are not reported here. " * 2
+    )
+    for db_ncts in ([], ["NCT00000001", "NCT00000002"]):
+        st_excl, cls_excl, elig_excl, _ = classify_linkage_automated(
+            target_nct_id="NCT00000001",
+            pmid="10100001",
+            article_title="Randomized Phase 3 Trial of Carboplatin in Lung Carcinoma.",
+            abstract_text=not_reported_abs,
+            pubmed_databank_ncts=db_ncts,
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert (
+            elig_excl is False and st_excl == "quarantined_unresolved" and cls_excl == "unresolved"
+        )
+
+        # Target NCT00000002 is NOT pooled with the excluded NCT00000001
+        st_rep, cls_rep, elig_rep, _ = classify_linkage_automated(
+            target_nct_id="NCT00000002",
+            pmid="10100001",
+            article_title="Randomized Phase 3 Trial of Carboplatin in Lung Carcinoma.",
+            abstract_text=not_reported_abs,
+            pubmed_databank_ncts=db_ncts,
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert elig_rep is True and st_rep == "verified_nct_primary" and cls_rep == "primary_report"
+
+    # Contradictory pooled title + explicit exclusion of NCT00000001 routes BOTH trials to adjudication
+    for target_nct in ("NCT00000001", "NCT00000002"):
+        st_contra, cls_contra, elig_contra, _ = classify_linkage_automated(
+            target_nct_id=target_nct,
+            pmid="10100002",
+            article_title="Pooled Analysis of Two Phase 3 Trials of Carboplatin.",
+            abstract_text=not_reported_abs,
+            pubmed_databank_ncts=["NCT00000001", "NCT00000002"],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert (
+            elig_contra is False
+            and st_contra == "quarantined_unresolved"
+            and cls_contra == "unresolved"
+        )
+
+    # 1b. P0 #1 separate-publication variant: co-registered NCTs with "the pooled analysis was
+    #     reserved for another publication" must route BOTH trials to adjudication.
+    deferred_variants = (
+        (
+            "This randomized phase 3 trial enrolled 260 adults with lung carcinoma receiving "
+            "carboplatin. Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+            "The pooled analysis was reserved for another publication. "
+        ),
+        (
+            "This randomized phase 3 study enrolled 260 adults with lung carcinoma. "
+            "Registered at ClinicalTrials.gov as NCT00000002 and NCT00000001. "
+            "A pooled analysis of both trials will be reported separately. "
+        ),
+        (
+            "This randomized phase 3 trial enrolled 260 adults with lung carcinoma. "
+            "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+            "We reserved the pooled analysis for another publication. "
+        ),
+    )
+    for idx, def_abs in enumerate(deferred_variants, start=3):
+        for db_ncts in ([], ["NCT00000001", "NCT00000002"]):
+            for target_nct in ("NCT00000001", "NCT00000002"):
+                st_def, cls_def, elig_def, _ = classify_linkage_automated(
+                    target_nct_id=target_nct,
+                    pmid=f"1010000{idx}",
+                    article_title="Randomized Phase 3 Trial of Carboplatin in Lung Carcinoma.",
+                    abstract_text=def_abs * 2,
+                    pubmed_databank_ncts=db_ncts,
+                    pubmed_publication_types=["Randomized Controlled Trial"],
+                    ctgov_start_year=2019,
+                    pub_year=2025,
+                )
+                assert (
+                    elig_def is False
+                    and st_def == "quarantined_unresolved"
+                    and cls_def == "unresolved"
+                )
+
+    # 1c. Bare co-registration without affirmative evidence that multiple trials contributed results
+    #     to this publication is insufficient to auto-admit as pooled.
+    for target_nct in ("NCT00000001", "NCT00000002"):
+        st_bare_co, cls_bare_co, elig_bare_co, _ = classify_linkage_automated(
+            target_nct_id=target_nct,
+            pmid="10100005",
+            article_title="Randomized Phase 3 Trial of Carboplatin in Lung Carcinoma.",
+            abstract_text=(
+                "In this randomized phase 3 trial, 260 adults with lung carcinoma received "
+                "carboplatin versus standard therapy for 16 weeks. Trial registration: "
+                "ClinicalTrials.gov NCT00000002 and NCT00000001. " * 2
+            ),
+            pubmed_databank_ncts=["NCT00000001", "NCT00000002"],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert (
+            elig_bare_co is False
+            and st_bare_co == "quarantined_unresolved"
+            and cls_bare_co == "unresolved"
+        )
+
+    # Positive control: true multi-trial pooling with affirmative reporting evidence stays pooled_report
+    for target_nct in ("NCT00000001", "NCT00000002"):
+        st_tp, cls_tp, elig_tp, _ = classify_linkage_automated(
+            target_nct_id=target_nct,
+            pmid="10100006",
+            article_title="Pooled Efficacy of Carboplatin Across Two Phase 3 Lung Carcinoma Trials.",
+            abstract_text=(
+                "We pooled efficacy outcomes across two randomized phase 3 trials "
+                "(ClinicalTrials.gov NCT00000002 and NCT00000001) enrolling 620 adults with lung "
+                "carcinoma receiving carboplatin versus standard therapy. " * 2
+            ),
+            pubmed_databank_ncts=["NCT00000001", "NCT00000002"],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert (
+            elig_tp is True
+            and st_tp == "verified_nct_pooled_or_substudy"
+            and cls_tp == "pooled_report"
+        )
+
+    # 2a. P0 #2: Named cohorts linked across sentences — Codex exact failure and nearby structures
+    named_cohort_cases = (
+        (
+            "Randomized Phase 3 Platinum Chemotherapy Trial.",
+            "This randomized phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+            "Cohort A received carboplatin. Cohort B received cisplatin. ",
+        ),
+        (
+            "Randomized Phase 3 Platinum Trial in Lung Carcinoma and Ovarian Carcinoma.",
+            "This randomized phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+            "Cohort A received carboplatin. Cohort B received cisplatin. ",
+        ),
+        (
+            "Randomized Phase 3 Platinum Chemotherapy Trial.",
+            "This randomized phase 3 trial evaluated platinum regimens in 240 adults. "
+            "Cohort A enrolled lung carcinoma and cohort B enrolled ovarian carcinoma. "
+            "Cohort A received carboplatin. Cohort B received cisplatin. ",
+        ),
+        (
+            "Randomized Phase 3 Platinum Chemotherapy Trial.",
+            "This randomized phase 3 trial evaluated 240 adults. "
+            "Patients with lung carcinoma (Cohort A) and ovarian carcinoma (Cohort B) were enrolled. "
+            "Cohort A received carboplatin. Cohort B received cisplatin. ",
+        ),
+    )
+    for idx, (title, body) in enumerate(named_cohort_cases, start=10):
+        # Cross-cohort mismatches MUST fail closed to adjudication
+        for bad_cond, bad_tx in (
+            ("Lung Carcinoma", "Cisplatin"),
+            ("Ovarian Carcinoma", "Carboplatin"),
+        ):
+            st_bad, cls_bad, elig_bad, _ = classify_linkage_automated(
+                target_nct_id=f"NCT000000{idx}",
+                pmid=f"101000{idx}",
+                article_title=title,
+                abstract_text=body * 2,
+                pubmed_databank_ncts=[],
+                pubmed_publication_types=["Randomized Controlled Trial"],
+                ctgov_start_year=2019,
+                pub_year=2025,
+                ctgov_conditions=[bad_cond],
+                ctgov_interventions=[bad_tx],
+                ctgov_title=f"Phase 3 Trial of {bad_tx} in {bad_cond}",
+            )
+            assert (
+                elig_bad is False and st_bad == "quarantined_unresolved" and cls_bad == "unresolved"
+            )
+
+        # Same-cohort positive controls MUST pass
+        for ok_cond, ok_tx in (
+            ("Lung Carcinoma", "Carboplatin"),
+            ("Ovarian Carcinoma", "Cisplatin"),
+        ):
+            st_ok, cls_ok, elig_ok, _ = classify_linkage_automated(
+                target_nct_id=f"NCT000001{idx}",
+                pmid=f"101001{idx}",
+                article_title=title,
+                abstract_text=body * 2,
+                pubmed_databank_ncts=[],
+                pubmed_publication_types=["Randomized Controlled Trial"],
+                ctgov_start_year=2019,
+                pub_year=2025,
+                ctgov_conditions=[ok_cond],
+                ctgov_interventions=[ok_tx],
+                ctgov_title=f"Phase 3 Trial of {ok_tx} in {ok_cond}",
+            )
+            assert (
+                elig_ok is True
+                and st_ok == "corroborated_metadata_primary"
+                and cls_ok == "primary_report"
+            )
+
+    # 2b. Ambiguous cohort references route to adjudication
+    ambiguous_cohort_bodies = (
+        (
+            "This randomized phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+            "Participants received cisplatin over 12 cycles. "
+        ),
+        (
+            "This randomized phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+            "Cohort C received cisplatin over 12 cycles. "
+        ),
+    )
+    for idx, amb_body in enumerate(ambiguous_cohort_bodies, start=20):
+        st_amb, cls_amb, elig_amb, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000000{idx}",
+            pmid=f"101000{idx}",
+            article_title="Randomized Phase 3 Platinum Chemotherapy Trial.",
+            abstract_text=amb_body * 2,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+            ctgov_conditions=["Lung Carcinoma"],
+            ctgov_interventions=["Cisplatin"],
+            ctgov_title="Phase 3 Trial of Cisplatin in Lung Carcinoma",
+        )
+        assert elig_amb is False and st_amb == "quarantined_unresolved" and cls_amb == "unresolved"
+
+    # 2c. Positive controls: single-disease multi-arm & explicit shared-cohort treatment remain accepted
+    for idx, ok_multi_body in enumerate(
+        (
+            "This randomized phase 3 trial enrolled 240 adults with lung carcinoma over 18 months. "
+            "Arm A received carboplatin. Arm B received cisplatin. ",
+            "This randomized phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+            "Both cohorts received cisplatin over 12 cycles. ",
+            "This randomized phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+            "Cohorts A and B received cisplatin over 12 cycles. ",
+        ),
+        start=25,
+    ):
+        st_ok2, cls_ok2, elig_ok2, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000000{idx}",
+            pmid=f"101000{idx}",
+            article_title="Randomized Phase 3 Platinum Chemotherapy Trial.",
+            abstract_text=ok_multi_body * 2,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+            ctgov_conditions=["Lung Carcinoma"],
+            ctgov_interventions=["Cisplatin"],
+            ctgov_title="Phase 3 Trial of Cisplatin in Lung Carcinoma",
+        )
+        assert (
+            elig_ok2 is True
+            and st_ok2 == "corroborated_metadata_primary"
+            and cls_ok2 == "primary_report"
+        )
+
+    # 3a. P1 #2: Exploratory analysis + prespecified primary endpoint reported elsewhere -> substudy_or_extension
+    exploratory_elsewhere_cases = (
+        (
+            "In this exploratory analysis of ClinicalTrials.gov NCT00000030, we assessed biomarker "
+            "trajectories across 240 adults with lung carcinoma. The prespecified primary endpoint "
+            "was reported elsewhere. "
+        ),
+        (
+            "We report an exploratory analysis of ClinicalTrials.gov NCT00000031 evaluating cytokine "
+            "signatures in 240 adults. The prespecified primary endpoint was reported elsewhere. "
+        ),
+        (
+            "This report describes an exploratory analysis of ClinicalTrials.gov NCT00000032. "
+            "The prespecified primary endpoint was previously published in the primary report. "
+        ),
+    )
+    for idx, exp_abs in enumerate(exploratory_elsewhere_cases, start=30):
+        st_exp, cls_exp, elig_exp, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000000{idx}",
+            pmid=f"101000{idx}",
+            article_title="Biomarker Signatures in Advanced Lung Carcinoma.",
+            abstract_text=exp_abs * 2,
+            pubmed_databank_ncts=[f"NCT000000{idx}"],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert (
+            elig_exp is True
+            and st_exp == "verified_nct_pooled_or_substudy"
+            and cls_exp == "substudy_or_extension"
+        )
+
+    # 3b. P1 #2 positive control: current article reports its primary result alongside supplementary analyses
+    primary_with_supp_cases = (
+        (
+            "In this randomized phase 3 trial (ClinicalTrials.gov NCT00000040), we report the "
+            "prespecified primary endpoint of overall survival alongside supplementary exploratory "
+            "and post-hoc biomarker analyses in 320 adults with lung carcinoma. "
+        ),
+        (
+            "In this randomized phase 3 trial (ClinicalTrials.gov NCT00000041), the prespecified "
+            "primary endpoint of progression-free survival was met (P<.001). We also performed an "
+            "exploratory analysis of baseline subgroup signatures in 320 adults. "
+        ),
+    )
+    for idx, prim_abs in enumerate(primary_with_supp_cases, start=40):
+        st_pr, cls_pr, elig_pr, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000000{idx}",
+            pmid=f"101000{idx}",
+            article_title="Carboplatin Efficacy in Advanced Lung Carcinoma.",
+            abstract_text=prim_abs * 2,
+            pubmed_databank_ncts=[f"NCT000000{idx}"],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert elig_pr is True and st_pr == "verified_nct_primary" and cls_pr == "primary_report"
 
 
 def test_fail_closed_live_bytes_title_tamper_duplicates_and_gold_uniqueness() -> None:
