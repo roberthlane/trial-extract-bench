@@ -2467,6 +2467,214 @@ def test_eleventh_pass_trial_contribution_binding_and_ordered_cohort_regressions
         )
 
 
+def test_twelfth_pass_clause_role_pooling_and_respectively_context_preservation() -> None:
+    # 1a. P0 1: Same-sentence, separate-sentence, and reversed comparator-first pooling clauses must
+    #     bind each NCT strictly to its clause role: NCT00000001 (comparator) is ineligible while
+    #     NCT00000002 and NCT00000003 (pooled contributors) remain eligible pooled reports.
+    comparator_pooling_variants = (
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled efficacy data from NCT00000002 and NCT00000003, then compared pooled "
+            "outcomes with NCT00000001."
+        ),
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled efficacy data from NCT00000002 and NCT00000003. "
+            "We then compared pooled outcomes with NCT00000001."
+        ),
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "Compared with NCT00000001, we pooled efficacy data from NCT00000002 and NCT00000003."
+        ),
+    )
+    for idx, abs_text in enumerate(comparator_pooling_variants, start=1):
+        for db_ncts in ([], ["NCT00000001", "NCT00000002", "NCT00000003"]):
+            st_cmp, cls_cmp, elig_cmp, _ = classify_linkage_automated(
+                target_nct_id="NCT00000001",
+                pmid=f"1210000{idx}",
+                article_title="Randomized Phase 3 Clinical Trial.",
+                abstract_text=abs_text,
+                pubmed_databank_ncts=db_ncts,
+                pubmed_publication_types=["Randomized Controlled Trial"],
+                ctgov_start_year=2019,
+                pub_year=2025,
+            )
+            assert (
+                elig_cmp is False and st_cmp == "quarantined_unresolved" and cls_cmp == "unresolved"
+            )
+
+            for pooled_nct in ("NCT00000002", "NCT00000003"):
+                st_ok, cls_ok, elig_ok, _ = classify_linkage_automated(
+                    target_nct_id=pooled_nct,
+                    pmid=f"1210000{idx}",
+                    article_title="Randomized Phase 3 Clinical Trial.",
+                    abstract_text=abs_text,
+                    pubmed_databank_ncts=db_ncts,
+                    pubmed_publication_types=["Randomized Controlled Trial"],
+                    ctgov_start_year=2019,
+                    pub_year=2025,
+                )
+                assert (
+                    elig_ok is True
+                    and st_ok == "verified_nct_pooled_or_substudy"
+                    and cls_ok == "pooled_report"
+                )
+
+    # 1b. P0 1 nearby failures: "We planned a pooled analysis across both trials" and
+    #     "Results from both trials will be pooled after the second trial completes follow-up"
+    for idx, future_abs in enumerate(
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+            "We planned a pooled analysis across both trials, and here we report results from the first trial.",
+            "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+            "We planned a pooled analysis across both trials.",
+            "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+            "Results from both trials will be pooled after the second trial completes follow-up.",
+        ),
+        start=4,
+    ):
+        for target_nct in ("NCT00000001", "NCT00000002"):
+            st_fut, cls_fut, elig_fut, _ = classify_linkage_automated(
+                target_nct_id=target_nct,
+                pmid=f"1210000{idx}",
+                article_title="Randomized Phase 3 Clinical Trial.",
+                abstract_text=future_abs,
+                pubmed_databank_ncts=[],
+                pubmed_publication_types=["Randomized Controlled Trial"],
+                ctgov_start_year=2019,
+                pub_year=2025,
+            )
+            assert (
+                elig_fut is False and st_fut == "quarantined_unresolved" and cls_fut == "unresolved"
+            )
+
+    # Positive control: completed planned pooled analysis stays pooled_report
+    st_done_pl, cls_done_pl, elig_done_pl, _ = classify_linkage_automated(
+        target_nct_id="NCT00000001",
+        pmid="12100009",
+        article_title="Randomized Phase 3 Clinical Trials.",
+        abstract_text=(
+            "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+            "We conducted a planned pooled analysis across both trials in 620 randomized adults."
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+    assert (
+        elig_done_pl is True
+        and st_done_pl == "verified_nct_pooled_or_substudy"
+        and cls_done_pl == "pooled_report"
+    )
+
+    # 2. P0 2: Preserve temporal, negation, eligibility, and prior-study attribution when resolving
+    #    ordered "respectively" clauses — check both the "respectively" form and separate-sentence form.
+    context_preserving_cases = (
+        ("Before enrollment, cohorts A and B received cisplatin and carboplatin, respectively."),
+        (
+            "Before enrollment, cohort A received cisplatin. Before enrollment, cohort B received carboplatin."
+        ),
+        (
+            "Cohorts A and B received cisplatin and carboplatin, respectively, before entering this study."
+        ),
+        (
+            "Before enrollment, cisplatin and carboplatin were administered to cohorts A and B, respectively."
+        ),
+        ("Cohorts A and B did not receive cisplatin and carboplatin, respectively."),
+        ("No patients in cohorts A and B received cisplatin and carboplatin, respectively."),
+        ("Cohorts A and B had received cisplatin and carboplatin, respectively."),
+        (
+            "In a historical comparator study, cohorts A and B received cisplatin and carboplatin, respectively."
+        ),
+        ("Cisplatin and carboplatin had been administered to cohorts A and B, respectively."),
+        ("Historically, cohorts A and B received cisplatin and carboplatin, respectively."),
+        (
+            "In an earlier phase 2 trial, cisplatin and carboplatin were given to cohorts A and B, respectively."
+        ),
+        (
+            "Patients who had received cisplatin and carboplatin were assigned to cohorts A and B, respectively."
+        ),
+        (
+            "Patients pretreated with cisplatin and carboplatin were assigned to cohorts A and B, respectively."
+        ),
+        (
+            "Patients ineligible for cisplatin and carboplatin were enrolled in cohorts A and B, respectively."
+        ),
+    )
+    for idx, prior_or_neg_clause in enumerate(context_preserving_cases, start=10):
+        abs_body = (
+            "This randomized phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+            f"{prior_or_neg_clause} During the trial, both cohorts received oxaliplatin."
+        )
+        # Prior/negated/historical Cisplatin (cohort A) AND Carboplatin (cohort B) MUST be ineligible
+        for cond, drug, offset in (
+            ("Lung Carcinoma", "Cisplatin", 0),
+            ("Ovarian Carcinoma", "Carboplatin", 200),
+        ):
+            st_prior, cls_prior, elig_prior, _ = classify_linkage_automated(
+                target_nct_id=f"NCT000{offset + idx:05d}",
+                pmid=f"1210{offset + idx:04d}",
+                article_title="Randomized Phase 3 Platinum Trial.",
+                abstract_text=abs_body,
+                pubmed_databank_ncts=[],
+                pubmed_publication_types=["Randomized Controlled Trial"],
+                ctgov_start_year=2019,
+                pub_year=2025,
+                ctgov_conditions=[cond],
+                ctgov_interventions=[drug],
+            )
+            assert (
+                elig_prior is False
+                and st_prior == "quarantined_unresolved"
+                and cls_prior == "unresolved"
+            )
+
+        # Active shared Oxaliplatin join MUST remain eligible
+        st_ox, cls_ox, elig_ox, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000001{idx}",
+            pmid=f"121001{idx}",
+            article_title="Randomized Phase 3 Platinum Trial.",
+            abstract_text=abs_body,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+            ctgov_conditions=["Lung Carcinoma"],
+            ctgov_interventions=["Oxaliplatin"],
+        )
+        assert (
+            elig_ox is True
+            and st_ox == "corroborated_metadata_primary"
+            and cls_ox == "primary_report"
+        )
+
+    # Excluded diseases with "respectively" must NOT corroborate excluded condition
+    st_excl_d, cls_excl_d, elig_excl_d, _ = classify_linkage_automated(
+        target_nct_id="NCT00000025",
+        pmid="12100025",
+        article_title="Randomized Phase 3 Platinum Trial.",
+        abstract_text=(
+            "This randomized phase 3 trial enrolled 240 adults over 18 months. "
+            "Cohorts A and B excluded patients with lung carcinoma and ovarian carcinoma, respectively. "
+            "Cohorts A and B enrolled patients with gastric carcinoma and pancreatic carcinoma, respectively. "
+            "During the trial, both cohorts received oxaliplatin."
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+        ctgov_conditions=["Lung Carcinoma"],
+        ctgov_interventions=["Oxaliplatin"],
+    )
+    assert (
+        elig_excl_d is False
+        and st_excl_d == "quarantined_unresolved"
+        and cls_excl_d == "unresolved"
+    )
+
+
 def test_fail_closed_live_bytes_title_tamper_duplicates_and_gold_uniqueness() -> None:
     # 1. Missing adjudication quarantines NCT02553915
     bad_trial = _make_trial(
