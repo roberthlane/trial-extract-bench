@@ -135,6 +135,10 @@ def test_pinned_model_predictions_and_eligible_summary_integrity() -> None:
     assert adj_by_nct["NCT01927861"].article_class == "substudy_or_extension"
     assert adj_by_nct["NCT00834093"].article_class == "pooled_report"
     assert adj_by_nct["NCT02978326"].article_class == "primary_report"
+    assert "no Part A efficacy analysis" in adj_by_nct["NCT02978326"].reason
+    assert "276" in adj_by_nct["NCT02978326"].reason
+    assert "153" in adj_by_nct["NCT02978326"].reason
+    assert "zero analyses" not in adj_by_nct["NCT02978326"].reason
     assert adj_by_nct["NCT01107717"].article_class == "primary_report"
     assert summary["pending_replacement_candidates"] == []
     assert summary["models_evaluated"] == len(EXPECTED_PREDICTION_FILES)

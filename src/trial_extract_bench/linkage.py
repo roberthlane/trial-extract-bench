@@ -66,12 +66,31 @@ _PRIOR_STUDY_CONTEXT_RE = re.compile(
 
 _CURRENT_STUDY_SHIFT_RE = re.compile(
     r"\b(?:this\s+(?:randomized|randomised|phase|clinical|double-blind|open-label|trial|study|report)|"
-    r"the\s+(?:present|current)\s+(?:trial|study)|our\s+current\s+(?:trial|study)|"
-    r"here\s+we\s+(?:report|present|conducted|evaluated))\b",
+    r"the\s+(?:present|current)\s+(?:trial|study|report|analysis)|"
+    r"our\s+(?!prior\b|previous\b|earlier\b|preceding\b|parent\b|original\b|"
+    r"historical\b|external\b|comparator\b|reference\b)"
+    r"(?:(?:current|present|randomized|randomised|phase\s+[1234iv]+|clinical|"
+    r"double[- ]blind|open[- ]label)\s+){0,2}(?:trial|study|report)|"
+    r"here(?:in)?\s+we\s+(?:report|present|describe|conducted|evaluated))\b",
     re.IGNORECASE,
 )
 
 _SENTENCE_SPLIT_RE = re.compile(r"\n+|;\s*|(?<!\bvs)(?<!\bno)(?<!\bfig)(?<!\bdr)\.\s+")
+
+# Affirmative current-study self-identification when a trial prints its NCT directly in apposition
+# (e.g., "In this phase 3 trial (NCT03830333)..." or "patients were enrolled (NCT00879437)")
+# rather than in a formal "ClinicalTrials.gov" registration clause.
+_SELF_ID_NCT_RE = re.compile(
+    r"(?:\b(?:this|the\s+(?:present|current)|our)\s+"
+    r"(?!prior\b|previous\b|earlier\b|preceding\b|parent\b|original\b|"
+    r"historical\b|external\b|comparator\b|reference\b)"
+    r"(?:[\w.,/-]+\s+){0,8}(?:trial|study|analysis|extension|substudy)"
+    r"|\b(?:here(?:in)?\s+we\s+(?:report|present|describe|evaluated|conducted))"
+    r"\s+(?:a|an|the)\s+(?:[\w.,/-]+\s+){0,8}(?:trial|study|analysis|extension|substudy)"
+    r"|\b(?:patients|participants|subjects)\s+were\s+(?:enrolled|randomi[sz]ed|assigned|allocated))"
+    r"\s*\((?:[^()\n]{0,40};\s*)?(NCT\d{8})\)",
+    re.IGNORECASE,
+)
 
 _BACKGROUND_NCT_RE = re.compile(
     r"(?:" + _PRIOR_STUDY_PHRASE_PATTERN + _CLAUSE_CHAR_NO_NCT + r"{0,80}\b(NCT\d{8})\b"
@@ -143,19 +162,24 @@ _SUBSTUDY_TITLE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Primary-purpose statements in abstract body (distinct from passing mentions of IA2/post-hoc/optional follow-up)
+# Primary-purpose statements in abstract body (distinguishes the paper's main analysis from
+# background mentions of earlier interim cutoffs or future/subsequent rollover into an extension).
 _SUBSTUDY_PURPOSE_RE = re.compile(
-    r"\b(this\s+(?:study|report|analysis)\s+(?:was|is)\s+(?:the\s+|an?\s+)?"
+    r"\b((?:this|the\s+(?:present|current)|our)\s+(?:study|trial|report|analysis)\s+"
+    r"(?:was|is|characteri[sz]es?|evaluates?|reports?|presents?)\s+(?:the\s+|an?\s+)?"
     r"(?:" + _EXTENSION_MODIFIER_RE + r"extension(?:\s+(?:study|trial|phase|period))?|"
     r"extension\s+(?:study|trial)|"
     r"(?:pre[- ]?specified\s+|planned\s+)?interim\s+(?:analysis|report)|"
     r"substudy|sub-study|secondary\s+analysis|post[- ]hoc\s+analysis|"
     r"(?:five[- ]year|5[- ]year|long[- ]term)\s+follow[- ]up)|"
-    r"in\s+this\s+" + _EXTENSION_MODIFIER_RE + r"extension(?:\s+(?:study|trial|phase|period))?|"
-    r"entered\s+the\s+[\w-]+\s+open-label\s+extension|"
-    r"reconsented\s+to\s+the\s+extension|"
+    r"in\s+(?:this|the\s+(?:present|current))\s+"
+    + _EXTENSION_MODIFIER_RE
+    + r"extension(?:\s+(?:study|trial|phase|period))?|"
+    r"in\s+this\s+(?:extension\s+(?:study|trial)|substudy|sub-study|secondary\s+analysis|"
+    r"post[- ]hoc\s+analysis|(?:pre[- ]?specified\s+|planned\s+)?interim\s+analysis)|"
     r"enrolled\s+from\s+previous\s+trials|"
-    r"(?:we\s+(?:present|report)\s+(?:(?:the\s+)?results\s+(?:of|from)\s+)?|(?:the\s+)?results\s+(?:of|from)\s+)"
+    r"(?:(?:here(?:in)?\s+)?we\s+(?:present|report)\s+(?:(?:the\s+)?results\s+(?:of|from)\s+)?|"
+    r"(?:the\s+)?results\s+(?:of|from)\s+)"
     r"(?:the\s+|an?\s+)?(?:"
     r"(?:(?:pre[- ]?specified|planned|first|second)\s+)?interim\s+(?:analysis|results|report)|"
     + _EXTENSION_MODIFIER_RE
@@ -165,6 +189,11 @@ _SUBSTUDY_PURPOSE_RE = re.compile(
     r"(?:five[- ]year|5[- ]year|long[- ]term)\s+follow[- ]up)|"
     r"phase\s+2\s+component|"
     r"\(part\s+a\)|part\s+a\s+only)\b",
+    re.IGNORECASE,
+)
+
+_PRIOR_BACKGROUND_PREFIX_RE = re.compile(
+    r"\b(?:previously|earlier|prior|previous|formerly|in\s+a\s+prior|in\s+an\s+earlier)\b",
     re.IGNORECASE,
 )
 
@@ -544,7 +573,9 @@ def extract_nct_ids(text: str) -> list[str]:
 
 
 _AFTER_NCT_PRIOR_RE = re.compile(
-    r"^\s*\)?\s*(?:for|of|as)\s+(?:the\s+|our\s+|a\s+|an\s+)?"
+    r"^\s*\)?\s*(?:(?:was|were|is|are)\s+(?:(?:selected|used|utilized|chosen)\s+)?|"
+    r"(?:served|acted)\s+)?"
+    r"(?:for|of|as)\s+(?:the\s+|our\s+|a\s+|an\s+)?"
     r"(?:prior|previous|earlier|preceding|parent|original|historical|external|comparator|reference)\b",
     re.IGNORECASE,
 )
@@ -590,8 +621,24 @@ def extract_registration_nct_ids(text: str) -> list[str]:
     return sorted(found)
 
 
+def _extract_self_identified_nct_ids(text: str) -> list[str]:
+    """Return NCT IDs affirmatively identifying the current reported trial in appositive prose."""
+    found: set[str] = set()
+    for sentence in _SENTENCE_SPLIT_RE.split(text):
+        if not sentence:
+            continue
+        for m in _SELF_ID_NCT_RE.finditer(sentence):
+            prefix = sentence[: m.start()]
+            before_nct = sentence[m.start() : m.start(1)]
+            after_nct = sentence[m.end(1) :]
+            if _registration_clause_is_prior_context(prefix, before_nct, after_nct):
+                continue
+            found.add(m.group(1).upper())
+    return sorted(found)
+
+
 def _extract_background_nct_ids(text: str) -> set[str]:
-    """Return NCT IDs mentioned in prior, parent, or comparator context."""
+    """Return NCT IDs mentioned in prior, parent, external-control, or comparator context."""
     found: set[str] = set()
     for sentence in _SENTENCE_SPLIT_RE.split(text):
         if not sentence:
@@ -599,10 +646,14 @@ def _extract_background_nct_ids(text: str) -> set[str]:
         for m in _BACKGROUND_NCT_RE.finditer(sentence):
             nct = m.group(1) or m.group(2)
             if nct:
-                # Ensure a shift to "this trial" did not occur between the prior cue and the NCT
+                # Ensure a shift to "this/our trial" did not occur between the prior cue and the NCT
                 span_text = sentence[m.start() : m.end()]
                 if not _CURRENT_STUDY_SHIFT_RE.search(span_text):
                     found.add(nct.upper())
+        for m in _NCT_RE.finditer(sentence):
+            after_nct = sentence[m.end() :]
+            if _AFTER_NCT_PRIOR_RE.search(after_nct):
+                found.add(m.group(0).upper())
         for clause in _REGISTRATION_CLAUSE_RE.finditer(sentence):
             prefix = sentence[: clause.start()]
             clause_str = clause.group(0)
@@ -623,16 +674,235 @@ def _domain_tokens(texts: list[str]) -> set[str]:
     return tokens
 
 
+_CLAUSE_SPLIT_RE = re.compile(
+    r"\n+|;\s*|(?<!\bvs)(?<!\bno)(?<!\bfig)(?<!\bdr)\.\s+|"
+    r",\s+(?=(?:but|however|whereas|except|excluding|without|although|while)\b)",
+    re.IGNORECASE,
+)
+
+# Negation, exclusion, or ineligibility cues immediately preceding a term in the same clause.
+_TERM_NEGATION_BEFORE_RE = re.compile(
+    r"(?:\b(?:no|not|without|never|neither|nor|except|excluding|excluded|prohibited|disallowed|"
+    r"contraindicated|ineligible\s+for|unsuitable\s+for|intolerant\s+to|refractory\s+to|"
+    r"resistant\s+to|instead\s+of|rather\s+than|unlike|other\s+than|absent|lacking)\s+"
+    r"(?:[\w-]+\s+){0,4}|"
+    r"\b(?:exclusion\s+criteria|excluded\s+(?:if|patients?|participants?|subjects?|were|those))"
+    r"[^.;\n]{0,45}|"
+    r"\bnon-)$",
+    re.IGNORECASE,
+)
+
+# Additional prior/historical-exposure cues disqualifying an intervention as the trial's active treatment.
+_INTERVENTION_PRIOR_BEFORE_RE = re.compile(
+    r"\b(?:prior|previous|previously\s+(?:treated|exposed|received)|pre[- ]?treated\s+with|"
+    r"history\s+of|failed\s+(?:prior\s+)?)\s*(?:[\w-]+\s+){0,3}$",
+    re.IGNORECASE,
+)
+
+# Negation, exclusion, or ineligibility cues immediately following a term in the same clause.
+_TERM_NEGATION_AFTER_RE = re.compile(
+    r"^(?:[- ]?(?:free|ineligible|intolerant|na[iï]ve|refractory|resistant)\b|"
+    r"\s+(?:(?:[\w,-]+\s+){0,4}(?:was|were|is|are|be|been)\s+(?:not\s+)?"
+    r"(?:excluded|prohibited|disallowed|withheld|omitted|avoided|contraindicated|"
+    r"not\s+(?:used|permitted|allowed|administered|given|included|eligible))|"
+    r"(?:[\w,-]+\s+){0,4}(?:was|were)\s+not\s+(?:used|given|administered|included|permitted|allowed|evaluated|studied)\b|"
+    r"exclusion\b))",
+    re.IGNORECASE,
+)
+
+_AFFIRMATIVE_CONDITION_CUE_RE = re.compile(
+    r"\b(?:patients?|participants?|subjects?|adults?|children|women|men|individuals?|"
+    r"enrolled|randomi[sz]ed|assigned|allocated|diagnosed|treating|treatment|therapy|"
+    r"with|for|in|trial|study|cohort|population)\b",
+    re.IGNORECASE,
+)
+
+_AFFIRMATIVE_INTERVENTION_CUE_RE = re.compile(
+    r"\b(?:randomi[sz]ed|randomly|assigned|allocated|received|receiving|treated|administered|"
+    r"given|comparing|compared|versus|vs\.?|placebo|arms?|groups?|doses?|mg|mcg|iu|daily|weekly|"
+    r"oral|intravenous|subcutaneous|infusion|injection|therapy|regimen|treatment|efficacy|safety|"
+    r"effect|effects|trial|study|evaluated|investigated|assessed|combination|monotherapy|"
+    r"induction|maintenance|prophylaxis|supplementation|plus|with|intervention)\b",
+    re.IGNORECASE,
+)
+
+# Optional taxonomic suffixes that may be omitted in valid abstracts (e.g., "Type 2 Diabetes" for
+# "Type 2 Diabetes Mellitus") when the rest of the condition phrase matches affirmatively.
+_OPTIONAL_CONDITION_SUFFIXES: frozenset[str] = frozenset({"mellitus"})
+
+# Paired/mutually discriminating diagnostic qualifiers preserved on condition phrases even when
+# a general token like "acute" or "chronic" is in _DOMAIN_STOPWORDS.
+_CONDITION_SUBTYPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("acute", re.compile(r"\bacute\b", re.IGNORECASE)),
+    ("chronic", re.compile(r"\bchronic\b", re.IGNORECASE)),
+    ("type_1", re.compile(r"\btype\s*(?:1|i)\b", re.IGNORECASE)),
+    ("type_2", re.compile(r"\btype\s*(?:2|ii)\b", re.IGNORECASE)),
+    ("non_small_cell", re.compile(r"\bnon[- ]small[- ]cell\b", re.IGNORECASE)),
+    ("small_cell", re.compile(r"(?<!non[- ])(?<!non)\bsmall[- ]cell\b", re.IGNORECASE)),
+    ("hep_b", re.compile(r"\bhepatitis\s+b\b", re.IGNORECASE)),
+    ("hep_c", re.compile(r"\bhepatitis\s+c\b", re.IGNORECASE)),
+)
+
+
+def _split_article_clauses(article_title: str, abstract_text: str) -> list[tuple[bool, str]]:
+    """Return ``(is_title, clause_text)`` pairs for affirmative context evaluation."""
+    clauses: list[tuple[bool, str]] = []
+    if article_title.strip():
+        clauses.append((True, article_title.strip()))
+    for raw in _CLAUSE_SPLIT_RE.split(abstract_text):
+        cleaned = raw.strip()
+        if cleaned:
+            clauses.append((False, cleaned))
+    return clauses
+
+
+def _term_occurs_affirmatively_in_clause(
+    term: str,
+    clause: str,
+    *,
+    is_title: bool,
+    kind: str,
+) -> tuple[bool, bool]:
+    """Return ``(has_affirmative_match, has_excluded_match)`` for ``term`` within one clause."""
+    pattern = re.compile(rf"\b{re.escape(term)}\b", re.IGNORECASE)
+    has_aff = False
+    has_excl = False
+    for m in pattern.finditer(clause):
+        before = clause[max(0, m.start() - 60) : m.start()]
+        after = clause[m.end() : min(len(clause), m.end() + 60)]
+        is_negated = bool(
+            _TERM_NEGATION_BEFORE_RE.search(before) or _TERM_NEGATION_AFTER_RE.search(after)
+        )
+        if not is_negated and kind == "intervention":
+            is_negated = bool(_INTERVENTION_PRIOR_BEFORE_RE.search(before))
+        if is_negated:
+            has_excl = True
+            continue
+        if is_title:
+            has_aff = True
+        elif kind == "condition" and _AFFIRMATIVE_CONDITION_CUE_RE.search(clause):
+            has_aff = True
+        elif kind == "intervention" and _AFFIRMATIVE_INTERVENTION_CUE_RE.search(clause):
+            has_aff = True
+        elif kind == "title":
+            has_aff = True
+    return has_aff, has_excl
+
+
+def _token_affirmatively_present(
+    token: str,
+    clauses: list[tuple[bool, str]],
+    *,
+    kind: str,
+) -> bool:
+    """Return True iff ``token`` appears in an affirmative participant/treatment clause."""
+    for is_title, clause in clauses:
+        has_aff, _ = _term_occurs_affirmatively_in_clause(
+            token, clause, is_title=is_title, kind=kind
+        )
+        if has_aff:
+            return True
+    return False
+
+
+def _token_exclusively_negated(
+    token: str,
+    clauses: list[tuple[bool, str]],
+    *,
+    kind: str,
+) -> bool:
+    """Return True when ``token`` appears ONLY in negated/excluded/prior-exposure context."""
+    any_aff = False
+    any_excl = False
+    for is_title, clause in clauses:
+        has_aff, has_excl = _term_occurs_affirmatively_in_clause(
+            token, clause, is_title=is_title, kind=kind
+        )
+        any_aff = any_aff or has_aff
+        any_excl = any_excl or has_excl
+    return any_excl and not any_aff
+
+
+def _condition_phrase_corroborated(
+    cond_phrase: str,
+    clauses: list[tuple[bool, str]],
+) -> bool:
+    """Require complete specific condition-phrase corroboration in affirmative participant context.
+
+    Prevents distinct diagnoses that merely share a broad disease family noun (e.g. "Acute
+    Lymphoblastic Leukemia" vs. "Acute Myeloid Leukemia", or "Psoriatic Arthritis" vs.
+    "Rheumatoid Arthritis") from auto-joining.
+    """
+    raw_tokens = _domain_tokens([cond_phrase])
+    if not raw_tokens:
+        return False
+    required_tokens = {
+        tok
+        for tok in raw_tokens
+        if not (tok in _OPTIONAL_CONDITION_SUFFIXES and len(raw_tokens) > 1)
+    }
+    if not required_tokens:
+        required_tokens = raw_tokens
+
+    # Check subtype qualifiers (e.g., acute vs chronic, type 1 vs type 2, small-cell vs non-small-cell)
+    required_subtypes = [
+        (name, pat) for name, pat in _CONDITION_SUBTYPE_PATTERNS if pat.search(cond_phrase)
+    ]
+
+    # Every required discriminating token AND subtype qualifier of this condition phrase must
+    # co-occur affirmatively in the SAME participant/title clause so scattered unrelated words
+    # (e.g., "Chronic myeloid leukemia" + "Acute toxicity") cannot accidentally form a diagnosis.
+    for is_title, clause in clauses:
+        if all(
+            _term_occurs_affirmatively_in_clause(tok, clause, is_title=is_title, kind="condition")[
+                0
+            ]
+            for tok in required_tokens
+        ) and all(pat.search(clause) for _, pat in required_subtypes):
+            return True
+
+    return False
+
+
+def _intervention_phrase_corroborated(
+    int_phrase: str,
+    clauses: list[tuple[bool, str]],
+) -> bool:
+    """Require affirmative treatment-context corroboration for a CT.gov intervention phrase.
+
+    Rejects negated, excluded, or prior-therapy mentions (e.g., "Cisplatin was excluded").
+    """
+    tokens = _domain_tokens([int_phrase])
+    if not tokens:
+        return False
+    for tok in tokens:
+        if _token_exclusively_negated(tok, clauses, kind="intervention"):
+            return False
+        if not _token_affirmatively_present(tok, clauses, kind="intervention"):
+            return False
+    return True
+
+
 def _has_substudy_or_extension_role(article_title: str, abstract_text: str) -> bool:
     """Return True iff the article's primary purpose is an interim, extension, or substudy report.
 
-    Distinguishes primary-purpose interim/extension framing from primary trial reports that mention
-    a passing post-hoc check, interim standard-of-care therapy, or an earlier interim cutoff (IA2)
-    alongside final primary analysis (FA).
+    Distinguishes the paper's main analysis from background references to earlier interim cutoffs,
+    passing post-hoc checks, or primary reports mentioning participants later entering an extension.
     """
-    return bool(
-        _SUBSTUDY_TITLE_RE.search(article_title) or _SUBSTUDY_PURPOSE_RE.search(abstract_text)
-    )
+    if _SUBSTUDY_TITLE_RE.search(article_title):
+        return True
+    for sentence in _SENTENCE_SPLIT_RE.split(abstract_text):
+        if not sentence:
+            continue
+        for m in _SUBSTUDY_PURPOSE_RE.finditer(sentence):
+            prefix = sentence[: m.start()]
+            # Ignore background mentions like "Previously, results of an interim analysis showed..."
+            if _PRIOR_BACKGROUND_PREFIX_RE.search(prefix) and not _CURRENT_STUDY_SHIFT_RE.search(
+                prefix
+            ):
+                continue
+            return True
+    return False
 
 
 def classify_linkage_automated(
@@ -664,6 +934,7 @@ def classify_linkage_automated(
     blob = f"{article_title}\n{abstract_text}"
     text_ncts = extract_nct_ids(blob)
     reg_ncts = extract_registration_nct_ids(blob)
+    self_id_ncts = _extract_self_identified_nct_ids(blob)
     background_ncts = _extract_background_nct_ids(blob)
     pub_types = list(pubmed_publication_types or [])
     bad_pub_types = sorted(set(pub_types) & NON_TRIAL_PUB_TYPES)
@@ -726,17 +997,26 @@ def classify_linkage_automated(
             f"PMID {pmid} has non-trial PubMed PublicationType: {', '.join(bad_pub_types)}.",
         )
 
-    # Determine authoritative verified registration sets
+    # Determine authoritative verified registration & affirmative current-study identification sets.
     verified_reg_ncts = sorted(set(databank) | set(reg_ncts))
+    affirmative_ncts = sorted(set(verified_reg_ncts) | set(self_id_ncts))
 
-    # 4b. If target ONLY appears in background-comparison text (not in DataBank or registration clause),
-    # send to manual adjudication rather than admitting on an incidental mention.
-    if target in text_ncts and target not in verified_reg_ncts and target in background_ncts:
+    # 4b. If target appears in prose WITHOUT affirmative registration or current-study identification
+    # (including external-control / comparator mentions or bare unframed mentions), route to manual
+    # adjudication rather than auto-admitting on an incidental mention.
+    if target in text_ncts and target not in affirmative_ncts:
+        if target in background_ncts:
+            return (
+                "quarantined_unresolved",
+                "unresolved",
+                False,
+                f"PMID {pmid} mentions {target} only in background/external-control context without registration backing.",
+            )
         return (
             "quarantined_unresolved",
             "unresolved",
             False,
-            f"PMID {pmid} mentions {target} only in background/comparison context without registration backing.",
+            f"PMID {pmid} mentions {target} without affirmative registration or current-study identification; routing to adjudication.",
         )
 
     # 5. Multi-NCT pooled report verified via DataBank or explicit registration
@@ -749,8 +1029,8 @@ def classify_linkage_automated(
         )
 
     # If multiple NCTs appear in free text (without DataBank/registration disambiguating all of them),
-    # fail closed unless target itself is verified in DataBank/registration (in which case check role).
-    if len(all_ncts) > 1 and target not in verified_reg_ncts:
+    # fail closed unless target itself is affirmatively identified (in which case check role).
+    if len(all_ncts) > 1 and target not in affirmative_ncts:
         return (
             "quarantined_unresolved",
             "unresolved",
@@ -758,9 +1038,9 @@ def classify_linkage_automated(
             f"PMID {pmid} mentions multiple NCTs ({', '.join(all_ncts)}) without authoritative registration for {target}.",
         )
 
-    # 6. Single target-NCT verification (study identity verified; check publication role separately).
-    if target in verified_reg_ncts or all_ncts == [target]:
-        # Other NCTs that are NOT clearly framed as prior/comparator background mentions
+    # 6. Single target-NCT verification (requires affirmative DataBank, registration, or current-study self-ID).
+    if target in affirmative_ncts:
+        # Other NCTs that are NOT clearly framed as prior/comparator/external-control background mentions
         non_bg_other_ncts = [n for n in all_ncts if n != target and n not in background_ncts]
         if _POOLED_ROLE_RE.search(blob):
             return (
@@ -792,7 +1072,9 @@ def classify_linkage_automated(
         )
 
     # 7. No explicit target NCT printed: require STRICT trial-specific PubMed PublicationType,
-    # trial-design textual evidence, post-start chronology, AND study-specific CT.gov metadata overlap.
+    # trial-design textual evidence, post-start chronology, AND affirmative study-specific CT.gov
+    # condition & intervention corroboration (rejecting negated/excluded treatments and partial
+    # shared disease-family overlaps such as ALL vs. AML).
     has_trial_pub_type = bool(set(pub_types) & TRIAL_SPECIFIC_PUB_TYPES)
     has_design_cue = bool(_TRIAL_DESIGN_CUE_RE.search(blob))
     if (
@@ -810,32 +1092,35 @@ def classify_linkage_automated(
             f"Insufficient trial-specific corroboration for PMID {pmid} / {target} without explicit NCT registration.",
         )
 
-    cond_tokens = _domain_tokens(ctgov_conditions or [])
-    int_tokens = _domain_tokens(ctgov_interventions or [])
+    clauses = _split_article_clauses(article_title, abstract_text)
+    cond_phrases = [c for c in (ctgov_conditions or []) if _domain_tokens([c])]
+    int_phrases = [i for i in (ctgov_interventions or []) if _domain_tokens([i])]
     title_tokens = _domain_tokens([ctgov_title] if ctgov_title else [])
-    expected_tokens = cond_tokens | int_tokens | title_tokens
-    article_tokens = _domain_tokens([article_title, abstract_text])
 
-    cond_hits = cond_tokens & article_tokens
-    int_hits = int_tokens & article_tokens
-    all_hits = expected_tokens & article_tokens
+    cond_matched = any(_condition_phrase_corroborated(c, clauses) for c in cond_phrases)
+    int_matched = any(_intervention_phrase_corroborated(i, clauses) for i in int_phrases)
 
-    # Require sufficiently specific study corroboration when registration is absent:
-    # - When both condition and intervention metadata carry specific tokens, require BOTH to match.
-    # - Otherwise require at least 2 distinct specific tokens matched so a single broad disease/class
-    #   word (e.g., "carcinoma", "breast", "diabetes") cannot auto-join unrelated trials.
     has_specific_corroboration = False
-    if cond_tokens and int_tokens:
-        has_specific_corroboration = bool(cond_hits) and bool(int_hits)
-    elif len(all_hits) >= 2:
-        has_specific_corroboration = True
+    if cond_phrases and int_phrases:
+        has_specific_corroboration = cond_matched and int_matched
+    elif cond_phrases or int_phrases or title_tokens:
+        aff_title_hits = {
+            tok for tok in title_tokens if _token_affirmatively_present(tok, clauses, kind="title")
+        }
+        matched_signals = int(cond_matched) + int(int_matched) + len(aff_title_hits)
+        if cond_phrases and not cond_matched:
+            has_specific_corroboration = False
+        elif int_phrases and not int_matched:
+            has_specific_corroboration = False
+        else:
+            has_specific_corroboration = matched_signals >= 2
 
-    if not expected_tokens or not has_specific_corroboration:
+    if not has_specific_corroboration:
         return (
             "quarantined_unresolved",
             "unresolved",
             False,
-            f"PMID {pmid} lacks study-specific condition/intervention/title corroboration with {target}; routing to adjudication.",
+            f"PMID {pmid} lacks affirmative study-specific condition/intervention corroboration with {target}; routing to adjudication.",
         )
 
     if _POOLED_ROLE_RE.search(blob):

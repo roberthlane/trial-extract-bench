@@ -58,6 +58,8 @@ def test_audit_cli_skips_quarantined_hides_registry_verifies_quotes_and_revises(
     quarantined_trial = _trial("NCT00001002", "55550002", bad_abs, enrollment_reg=888)
 
     queue_path = tmp_path / "gold_audit_queue_40.jsonl"
+    silver_manifest_path = tmp_path / "silver_manifest_200.jsonl"
+    gold_manifest_path = tmp_path / "gold_audit_queue_manifest_40.jsonl"
     linkage_path = tmp_path / "linkage_adjudication_200.jsonl"
     output_path = tmp_path / "gold_audit_40.jsonl"
 
@@ -65,6 +67,14 @@ def test_audit_cli_skips_quarantined_hides_registry_verifies_quotes_and_revises(
         eligible_trial.model_dump_json() + "\n" + quarantined_trial.model_dump_json() + "\n",
         encoding="utf-8",
     )
+    manifests_text = (
+        eligible_trial.to_manifest().model_dump_json()
+        + "\n"
+        + quarantined_trial.to_manifest().model_dump_json()
+        + "\n"
+    )
+    silver_manifest_path.write_text(manifests_text, encoding="utf-8")
+    gold_manifest_path.write_text(manifests_text, encoding="utf-8")
     adjs = [
         TrialLinkageRecord(
             nct_id=eligible_trial.nct_id,
@@ -277,3 +287,162 @@ def test_audit_cli_skips_quarantined_hides_registry_verifies_quotes_and_revises(
     assert refreshed[0].revision_history[0].reviewer == "Dr. Jane Doe"
     assert refreshed[0].revision_history[1].reviewer == "Dr. Second Reviewer"
     assert refreshed[0].revision_history[2].reviewer == "Dr. Fifth Reviewer"
+
+
+def test_sixth_pass_gold_queue_validation_missing_manifest_and_drift_flag_check(
+    tmp_path: Path,
+) -> None:
+    from trial_extract_bench.compare import build_benchmark_report
+    from trial_extract_bench.fetch_data import validate_hydrated_trials_against_manifests
+    from trial_extract_bench.metrics import evaluate_against_gold
+    from trial_extract_bench.regex_baseline import run_regex_baseline
+    from trial_extract_bench.schema import GoldFieldAudit
+
+    abstract = (
+        "This randomized, double-blind, phase 3 trial enrolled 120 patients across 2 arms "
+        "receiving oral drug or placebo for 12 weeks. " * 4
+    )
+    trial = _trial("NCT00106171", "55551111", abstract, enrollment_reg=120)
+
+    data_dir = tmp_path / "data"
+    art_dir = tmp_path / "artifacts"
+    data_dir.mkdir()
+    art_dir.mkdir()
+
+    silver_path = data_dir / "silver_trials_200.jsonl"
+    silver_man_path = data_dir / "silver_manifest_200.jsonl"
+    gold_queue_path = data_dir / "gold_audit_queue_40.jsonl"
+    gold_man_path = data_dir / "gold_audit_queue_manifest_40.jsonl"
+    linkage_path = data_dir / "linkage_adjudication_200.jsonl"
+    gold_out_path = data_dir / "gold_audit_40.jsonl"
+
+    silver_path.write_text(trial.model_dump_json() + "\n", encoding="utf-8")
+    gold_queue_path.write_text(trial.model_dump_json() + "\n", encoding="utf-8")
+    silver_man_path.write_text(trial.to_manifest().model_dump_json() + "\n", encoding="utf-8")
+    gold_man_path.write_text(trial.to_manifest().model_dump_json() + "\n", encoding="utf-8")
+    adj = TrialLinkageRecord(
+        nct_id=trial.nct_id,
+        pmid=trial.pmid,
+        abstract_sha256=trial.abstract_sha256,
+        article_title_sha256=compute_title_sha256(trial.article_title),
+        linkage_status="verified_nct_primary",
+        article_class="primary_report",
+        eligible_for_silver=True,
+        eligible_for_gold=True,
+        reason="Verified primary trial.",
+    )
+    linkage_path.write_text(adj.model_dump_json() + "\n", encoding="utf-8")
+
+    # 1. Increasing hydrated gold-queue enrollment by +3000 while leaving manifests & prose hashes
+    #    intact MUST fail closed in audit CLI BEFORE prompting or writing, and in compare!
+    tampered_queue_trial = trial.model_copy(
+        update={
+            "registry_labels": trial.registry_labels.model_copy(
+                update={"enrollment_n": (trial.registry_labels.enrollment_n or 0) + 3000}
+            )
+        }
+    )
+    assert tampered_queue_trial.has_valid_abstract_digest() is True
+    gold_queue_path.write_text(tampered_queue_trial.model_dump_json() + "\n", encoding="utf-8")
+
+    prompts_called = 0
+
+    def _never_prompt(_msg: str) -> str:
+        nonlocal prompts_called
+        prompts_called += 1
+        return "q"
+
+    with pytest.raises(ValueError, match="disagrees with committed gold queue manifest"):
+        run_gold_audit_session(
+            queue_path=gold_queue_path,
+            output_path=gold_out_path,
+            linkage_path=linkage_path,
+            reviewer="Dr. Guard",
+            input_fn=_never_prompt,
+        )
+    assert prompts_called == 0
+    assert not gold_out_path.exists()
+
+    with pytest.raises(ValueError, match="disagrees with committed gold queue manifest"):
+        validate_hydrated_trials_against_manifests(data_dir, [trial], require_manifests=True)
+
+    # Restore clean gold queue
+    gold_queue_path.write_text(trial.model_dump_json() + "\n", encoding="utf-8")
+
+    # 2. Hydrated gold queue existing WITHOUT its manifest MUST fail closed in both audit CLI & compare!
+    gold_man_path.unlink()
+    with pytest.raises(FileNotFoundError, match="Missing committed gold queue manifest"):
+        run_gold_audit_session(
+            queue_path=gold_queue_path,
+            output_path=gold_out_path,
+            linkage_path=linkage_path,
+            reviewer="Dr. Guard",
+            input_fn=_never_prompt,
+        )
+    with pytest.raises(FileNotFoundError, match="without committed manifest"):
+        validate_hydrated_trials_against_manifests(data_dir, [trial], require_manifests=True)
+
+    # Restore gold manifest, verify gold manifest disagreeing with silver manifest fails closed
+    bad_gold_man = tampered_queue_trial.to_manifest()
+    gold_man_path.write_text(bad_gold_man.model_dump_json() + "\n", encoding="utf-8")
+    gold_queue_path.write_text(tampered_queue_trial.model_dump_json() + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="disagrees with silver manifest counterpart"):
+        run_gold_audit_session(
+            queue_path=gold_queue_path,
+            output_path=gold_out_path,
+            linkage_path=linkage_path,
+            reviewer="Dr. Guard",
+            input_fn=_never_prompt,
+        )
+
+    # Restore matching clean queue & manifest
+    gold_man_path.write_text(trial.to_manifest().model_dump_json() + "\n", encoding="utf-8")
+    gold_queue_path.write_text(trial.model_dump_json() + "\n", encoding="utf-8")
+
+    # 3. Corrupted stored registry_drift flag in gold_audit_40.jsonl fails closed at scoring & compare!
+    corrupted_gold = GoldAuditRecord(
+        nct_id=trial.nct_id,
+        pmid=trial.pmid,
+        abstract_sha256=trial.abstract_sha256,
+        article_title_sha256=compute_title_sha256(trial.article_title),
+        auditor="Dr. Guard",
+        audited_at_utc="2026-12-02T00:00:00Z",
+        fields={
+            "enrollment_n": GoldFieldAudit(
+                field_status="stated",
+                gold_value=120,
+                stated_in_abstract=True,
+                registry_drift=True,  # Corrupted! Silver enrollment_n is ALSO 120!
+                evidence_quote="120 patients",
+            ),
+            "study_phase": GoldFieldAudit(
+                field_status="unreported", gold_value=None, stated_in_abstract=False
+            ),
+            "is_randomized": GoldFieldAudit(
+                field_status="unreported", gold_value=None, stated_in_abstract=False
+            ),
+            "masking_level": GoldFieldAudit(
+                field_status="unreported", gold_value=None, stated_in_abstract=False
+            ),
+            "arm_count": GoldFieldAudit(
+                field_status="unreported", gold_value=None, stated_in_abstract=False
+            ),
+            "intervention_type": GoldFieldAudit(
+                field_status="unreported", gold_value=None, stated_in_abstract=False
+            ),
+        },
+    )
+    preds = run_regex_baseline([trial])
+    with pytest.raises(
+        ValueError, match="stored registry_drift=True disagrees with verified silver"
+    ):
+        evaluate_against_gold([trial], [corrupted_gold], preds)
+
+    gold_out_path.write_text(corrupted_gold.model_dump_json() + "\n", encoding="utf-8")
+    (art_dir / "regex_baseline_predictions.jsonl").write_text(
+        preds[0].model_dump_json() + "\n", encoding="utf-8"
+    )
+    with pytest.raises(
+        ValueError, match="stored registry_drift=True disagrees with verified silver"
+    ):
+        build_benchmark_report(data_dir, art_dir)

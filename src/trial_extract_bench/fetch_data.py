@@ -471,8 +471,23 @@ def assign_unique_result_pmids(
     max-flow) over canonically sorted ``(nct_id, pmid)`` vertices, so the assignment is strictly
     independent of input candidate ordering.
     """
+    seen_ncts: set[str] = set()
+    duplicate_ncts: set[str] = set()
+    for cand in candidates:
+        raw_nct = str(cand.get("nct_id", "")).strip().upper()
+        if not raw_nct:
+            raise ValueError("Candidate in assign_unique_result_pmids is missing a valid nct_id")
+        if raw_nct in seen_ncts:
+            duplicate_ncts.add(raw_nct)
+        seen_ncts.add(raw_nct)
+    if duplicate_ncts:
+        raise ValueError(
+            "Duplicate candidate NCT ID(s) in assign_unique_result_pmids: "
+            + ", ".join(sorted(duplicate_ncts))
+        )
+
     scored_by_nct: list[tuple[dict[str, Any], list[tuple[int, str, dict[str, Any]]]]] = []
-    for cand in sorted(candidates, key=lambda c: c["nct_id"]):
+    for cand in sorted(candidates, key=lambda c: str(c["nct_id"]).strip().upper()):
         ranked = rank_eligible_result_pmids(cand, pubmed)
         if ranked:
             scored_by_nct.append((cand, ranked))
@@ -696,6 +711,78 @@ def validate_trials_against_manifest(
         )
 
 
+def validate_gold_queue_against_manifests(
+    data_dir: Path,
+    gold_queue_trials: list[TrialRecord],
+    *,
+    require_manifests: bool = True,
+) -> None:
+    """Validate the complete hydrated gold queue against its committed manifest AND the silver manifest.
+
+    Fails closed when a hydrated gold queue is present without its committed manifest or without
+    the committed silver manifest, when any gold-queue trial's fields (including ``registry_labels``)
+    disagree with the gold manifest, or when any gold manifest entry disagrees with its silver
+    manifest counterpart.
+    """
+    silver_manifest_path = data_dir / "silver_manifest_200.jsonl"
+    gold_manifest_path = data_dir / "gold_audit_queue_manifest_40.jsonl"
+
+    if not gold_manifest_path.exists():
+        raise FileNotFoundError(
+            f"Missing committed gold queue manifest: {gold_manifest_path}. "
+            "Refusing to consume a hydrated gold queue without its manifest."
+        )
+    if not silver_manifest_path.exists():
+        if require_manifests:
+            raise FileNotFoundError(
+                f"Missing committed silver manifest: {silver_manifest_path}. "
+                "Complete manifest cross-validation is required before consuming the gold queue."
+            )
+        return
+
+    silver_manifest: list[TrialManifestRecord] = load_jsonl_models(
+        silver_manifest_path, TrialManifestRecord
+    )
+    if not silver_manifest:
+        raise ValueError(f"Committed silver manifest is empty: {silver_manifest_path}")
+    silver_man_by_nct: dict[str, TrialManifestRecord] = {}
+    for sman in silver_manifest:
+        if sman.nct_id in silver_man_by_nct:
+            raise ValueError(f"Duplicate silver manifest entry for {sman.nct_id}")
+        if not sman.has_valid_title_digest():
+            raise ValueError(
+                f"Silver manifest {sman.nct_id}/{sman.pmid} "
+                "article_title_sha256 disagrees with manifest title"
+            )
+        silver_man_by_nct[sman.nct_id] = sman
+
+    gold_manifest: list[TrialManifestRecord] = load_jsonl_models(
+        gold_manifest_path, TrialManifestRecord
+    )
+    if not gold_manifest:
+        raise ValueError(f"Committed gold queue manifest is empty: {gold_manifest_path}")
+
+    seen_gold_ncts: set[str] = set()
+    for gman in gold_manifest:
+        if gman.nct_id in seen_gold_ncts:
+            raise ValueError(f"Duplicate gold queue manifest entry for {gman.nct_id}")
+        seen_gold_ncts.add(gman.nct_id)
+        if not gman.has_valid_title_digest():
+            raise ValueError(
+                f"Gold queue manifest {gman.nct_id}/{gman.pmid} "
+                "article_title_sha256 disagrees with manifest title"
+            )
+        if gman != silver_man_by_nct.get(gman.nct_id):
+            raise ValueError(
+                f"Gold queue manifest entry {gman.nct_id}/{gman.pmid} "
+                "disagrees with silver manifest counterpart"
+            )
+
+    validate_trials_against_manifest(
+        gold_queue_trials, gold_manifest, allow_subset=False, label="gold queue"
+    )
+
+
 def validate_hydrated_trials_against_manifests(
     data_dir: Path,
     silver_trials: list[TrialRecord],
@@ -706,6 +793,7 @@ def validate_hydrated_trials_against_manifests(
     """Shared complete-manifest validation called by ``hydrate``, ``compare``, ``baseline``, and ``run``."""
     silver_manifest_path = data_dir / "silver_manifest_200.jsonl"
     gold_manifest_path = data_dir / "gold_audit_queue_manifest_40.jsonl"
+    gold_queue_path = data_dir / "gold_audit_queue_40.jsonl"
 
     if not silver_manifest_path.exists():
         if require_manifests:
@@ -730,10 +818,19 @@ def validate_hydrated_trials_against_manifests(
     )
     silver_man_by_nct = {m.nct_id: m for m in silver_manifest}
 
+    has_hydrated_gold = gold_queue_trials is not None or gold_queue_path.exists()
+    if has_hydrated_gold and not gold_manifest_path.exists():
+        raise FileNotFoundError(
+            f"Hydrated gold queue exists at {gold_queue_path} without committed manifest "
+            f"{gold_manifest_path}; failing closed."
+        )
+
     if gold_manifest_path.exists():
         gold_manifest: list[TrialManifestRecord] = load_jsonl_models(
             gold_manifest_path, TrialManifestRecord
         )
+        if not gold_manifest:
+            raise ValueError(f"Committed gold queue manifest is empty: {gold_manifest_path}")
         seen_gold_ncts: set[str] = set()
         for gman in gold_manifest:
             if gman.nct_id in seen_gold_ncts:
@@ -750,10 +847,8 @@ def validate_hydrated_trials_against_manifests(
                     "disagrees with silver manifest counterpart"
                 )
         effective_gold = gold_queue_trials
-        if effective_gold is None:
-            gold_queue_path = data_dir / "gold_audit_queue_40.jsonl"
-            if gold_queue_path.exists():
-                effective_gold = load_jsonl_models(gold_queue_path, TrialRecord)
+        if effective_gold is None and gold_queue_path.exists():
+            effective_gold = load_jsonl_models(gold_queue_path, TrialRecord)
         if effective_gold is not None:
             validate_trials_against_manifest(
                 effective_gold, gold_manifest, allow_subset=False, label="gold queue"

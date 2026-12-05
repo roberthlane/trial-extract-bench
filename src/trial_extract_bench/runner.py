@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -353,8 +355,17 @@ def invoke_model_once(
     raise RuntimeError(f"Failed after {max_retries} attempts: {last_err}")
 
 
+_CANONICAL_PREDICTION_ALIASES: frozenset[str] = frozenset({*MODEL_PRESETS.keys(), "regex_baseline"})
+
+
 def _sanitize_filename_token(token: str) -> str:
-    return token.replace("/", "_").replace(":", "_").replace(" ", "_")
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", token).strip("._")
+    return cleaned[:48] or "ctx"
+
+
+def _context_digest(parts: tuple[str, ...]) -> str:
+    payload = json.dumps(list(parts), separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()[:16]
 
 
 def _is_canonical_preset_context(spec: ModelSpec, prompt_version: str) -> bool:
@@ -376,20 +387,29 @@ def prediction_file_for(
 ) -> Path:
     """Resolve the prediction cache path, isolating non-canonical model/provider/prompt contexts.
 
-    The canonical preset configurations map directly to the historical ``<alias>_predictions.jsonl``
+    The six canonical configurations map directly to their historical ``<alias>_predictions.jsonl``
     filenames so existing pinned files remain readable and byte-identical. Any model override,
     provider override, custom non-preset spec, or alternate prompt version is isolated into a
-    context-scoped ``<alias>__<provider>__<model>__<prompt>_predictions.jsonl`` file so partial
-    runs never mix two model identities in one file.
+    collision-resistant context-scoped filename suffixed with a SHA-256 digest of the exact raw
+    ``(alias, provider, model_id, prompt_version)`` tuple (preventing collisions such as
+    ``audit/a`` vs ``audit_a``).
     """
+    if spec is None:
+        if alias in _CANONICAL_PREDICTION_ALIASES:
+            return artifacts_dir / f"{alias}_predictions.jsonl"
+        safe_alias = _sanitize_filename_token(alias)
+        ctx_hash = _context_digest((alias, "", "", prompt_version))
+        return artifacts_dir / f"{safe_alias}__{ctx_hash}_predictions.jsonl"
+    if _is_canonical_preset_context(spec, prompt_version):
+        return artifacts_dir / f"{spec.alias}_predictions.jsonl"
     safe_alias = _sanitize_filename_token(alias)
-    if spec is None or _is_canonical_preset_context(spec, prompt_version):
-        return artifacts_dir / f"{safe_alias}_predictions.jsonl"
     safe_provider = _sanitize_filename_token(spec.provider)
     safe_model = _sanitize_filename_token(spec.model_id)
     safe_pv = _sanitize_filename_token(prompt_version)
+    ctx_hash = _context_digest((alias, spec.provider, spec.model_id, prompt_version))
     return (
-        artifacts_dir / f"{safe_alias}__{safe_provider}__{safe_model}__{safe_pv}_predictions.jsonl"
+        artifacts_dir
+        / f"{safe_alias}__{safe_provider}__{safe_model}__{safe_pv}__{ctx_hash}_predictions.jsonl"
     )
 
 

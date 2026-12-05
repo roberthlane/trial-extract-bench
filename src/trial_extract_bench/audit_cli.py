@@ -73,9 +73,11 @@ def run_gold_audit_session(
     - Supports revising an already-audited eligible trial via ``revise_nct``, preserving prior
       ``revision_history`` and recording the actual reviewer name.
     """
+    from .fetch_data import validate_gold_queue_against_manifests
     from .linkage import index_valid_adjudications, load_linkage_adjudications
 
     queue: list[TrialRecord] = load_jsonl_models(queue_path, TrialRecord)
+    validate_gold_queue_against_manifests(queue_path.parent, queue, require_manifests=True)
     effective_linkage_path = linkage_path or (queue_path.parent / "linkage_adjudication_200.jsonl")
     adjudications: list[TrialLinkageRecord] = load_linkage_adjudications(effective_linkage_path)
     valid_adjs, _ = index_valid_adjudications(queue, adjudications)

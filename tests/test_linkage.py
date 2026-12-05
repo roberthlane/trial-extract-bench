@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from trial_extract_bench.fetch_data import (
     assign_unique_result_pmids,
     fetch_ctgov_candidates,
@@ -801,6 +803,206 @@ def test_pmid_collision_intake_and_deterministic_alternate_resolution(monkeypatc
     expected_rank_opt = [("NCT00000010", "101"), ("NCT00000020", "102")]
     assert [(c["nct_id"], p) for c, p, _ in res_ab] == expected_rank_opt
     assert [(c["nct_id"], p) for c, p, _ in res_ba] == expected_rank_opt
+
+    # Sixth-pass P2 regression: duplicate candidate NCT IDs fail closed at matcher boundary
+    dup_cands = [
+        {"nct_id": "NCT00000010", "pmid": "101", "result_pmids": ["101"]},
+        {"nct_id": "nct00000010", "pmid": "102", "result_pmids": ["102"]},
+    ]
+    with pytest.raises(ValueError, match="Duplicate candidate NCT ID"):
+        assign_unique_result_pmids(dup_cands, {})
+
+
+def test_sixth_pass_affirmative_linkage_registration_and_role_regressions() -> None:
+    # 1. P0 #1: External-control bare NCT without DataBank accession must NOT be accepted
+    st_ext_ctrl, cls_ext_ctrl, elig_ext_ctrl, _ = classify_linkage_automated(
+        target_nct_id="NCT00000001",
+        pmid="61000001",
+        article_title="Single-Arm Phase 2 Trial of Drug X in Refractory Lymphoma.",
+        abstract_text=(
+            "This open-label phase 2 clinical trial enrolled 110 patients with refractory lymphoma "
+            "receiving Drug X. We selected NCT00000001 as the external control for progression-free "
+            "survival comparisons over 18 months. " * 3
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Clinical Trial, Phase II"],
+        ctgov_start_year=2018,
+        pub_year=2025,
+        ctgov_conditions=["Lymphoma"],
+        ctgov_interventions=["Drug X"],
+    )
+    assert elig_ext_ctrl is False
+    assert st_ext_ctrl == "quarantined_unresolved" and cls_ext_ctrl == "unresolved"
+
+    # Unframed bare NCT mention with no registration or current-study self-ID routes to adjudication
+    st_bare, cls_bare, elig_bare, _ = classify_linkage_automated(
+        target_nct_id="NCT00000002",
+        pmid="61000002",
+        article_title="Randomized Phase 3 Study of Drug Y in Severe Asthma.",
+        abstract_text=(
+            "This randomized phase 3 trial enrolled 220 patients with severe asthma receiving Drug Y "
+            "versus placebo over 24 weeks. Additional historical context is available under "
+            "NCT00000002 for reference. " * 3
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+    assert elig_bare is False and st_bare == "quarantined_unresolved" and cls_bare == "unresolved"
+
+    # 2. P0 #1: Carboplatin trial mentioning "Cisplatin was excluded." must NOT match Cisplatin registration
+    st_excl, cls_excl, elig_excl, _ = classify_linkage_automated(
+        target_nct_id="NCT00000003",
+        pmid="61000003",
+        article_title="Randomized Phase 3 Study of Carboplatin in Ovarian Carcinoma.",
+        abstract_text=(
+            "This randomized, double-blind, phase 3 clinical trial enrolled 280 patients with "
+            "metastatic ovarian carcinoma comparing carboplatin versus standard therapy for 12 cycles. "
+            "Cisplatin was excluded because of nephrotoxicity risk in this cohort. " * 3
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2018,
+        pub_year=2025,
+        ctgov_conditions=["Ovarian Carcinoma"],
+        ctgov_interventions=["Cisplatin"],
+        ctgov_title="Phase 3 Trial of Cisplatin in Ovarian Carcinoma",
+    )
+    assert elig_excl is False and st_excl == "quarantined_unresolved" and cls_excl == "unresolved"
+
+    # Positive control: genuine Carboplatin trial in Ovarian Carcinoma matches Carboplatin registration
+    st_carb_ok, cls_carb_ok, elig_carb_ok, _ = classify_linkage_automated(
+        target_nct_id="NCT00000004",
+        pmid="61000004",
+        article_title="Randomized Phase 3 Study of Carboplatin in Ovarian Carcinoma.",
+        abstract_text=(
+            "This randomized, double-blind, phase 3 clinical trial enrolled 280 patients with "
+            "metastatic ovarian carcinoma comparing carboplatin versus standard therapy for 12 cycles. "
+            "Cisplatin was excluded because of nephrotoxicity risk in this cohort. " * 3
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2018,
+        pub_year=2025,
+        ctgov_conditions=["Ovarian Carcinoma"],
+        ctgov_interventions=["Carboplatin"],
+        ctgov_title="Phase 3 Trial of Carboplatin in Ovarian Carcinoma",
+    )
+    assert (
+        elig_carb_ok is True
+        and st_carb_ok == "corroborated_metadata_primary"
+        and cls_carb_ok == "primary_report"
+    )
+
+    # 3. P0 #1: Distinct diagnosis (Acute Lymphoblastic Leukemia vs Acute Myeloid Leukemia) sharing
+    #    "leukemia" and a common drug ("Cytarabine") must NOT auto-join
+    st_all_aml, cls_all_aml, elig_all_aml, _ = classify_linkage_automated(
+        target_nct_id="NCT00000005",
+        pmid="61000005",
+        article_title="Randomized Phase 3 Trial of Cytarabine in Acute Lymphoblastic Leukemia.",
+        abstract_text=(
+            "This randomized, open-label, phase 3 clinical trial enrolled 310 patients with acute "
+            "lymphoblastic leukemia comparing high-dose cytarabine versus standard induction over "
+            "18 months. Event-free survival improved significantly. " * 3
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2018,
+        pub_year=2025,
+        ctgov_conditions=["Acute Myeloid Leukemia"],
+        ctgov_interventions=["Cytarabine"],
+        ctgov_title="Phase 3 Trial of Cytarabine in Acute Myeloid Leukemia",
+    )
+    assert (
+        elig_all_aml is False
+        and st_all_aml == "quarantined_unresolved"
+        and cls_all_aml == "unresolved"
+    )
+
+    # Positive control: Acute Myeloid Leukemia + Cytarabine corroborates cleanly
+    st_aml_ok, cls_aml_ok, elig_aml_ok, _ = classify_linkage_automated(
+        target_nct_id="NCT00000006",
+        pmid="61000006",
+        article_title="Randomized Phase 3 Trial of Cytarabine in Acute Myeloid Leukemia.",
+        abstract_text=(
+            "This randomized, open-label, phase 3 clinical trial enrolled 310 patients with acute "
+            "myeloid leukemia comparing high-dose cytarabine versus standard induction over "
+            "18 months. Event-free survival improved significantly. " * 3
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2018,
+        pub_year=2025,
+        ctgov_conditions=["Acute Myeloid Leukemia"],
+        ctgov_interventions=["Cytarabine"],
+        ctgov_title="Phase 3 Trial of Cytarabine in Acute Myeloid Leukemia",
+    )
+    assert (
+        elig_aml_ok is True
+        and st_aml_ok == "corroborated_metadata_primary"
+        and cls_aml_ok == "primary_report"
+    )
+
+    # 4. P1 #2: Valid registration following a historical-cohort clause with "in our trial" MUST pass
+    st_our, cls_our, elig_our, _ = classify_linkage_automated(
+        target_nct_id="NCT00000001",
+        pmid="61000007",
+        article_title="Phase 3 Randomized Evaluation of Drug Z in Psoriasis.",
+        abstract_text=(
+            "Compared with participants in a historical cohort, participants in our trial "
+            "(ClinicalTrials.gov NCT00000001) were randomized 1:1 to Drug Z or placebo across "
+            "260 adults with moderate-to-severe psoriasis for 24 weeks. " * 3
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+    assert elig_our is True and st_our == "verified_nct_primary" and cls_our == "primary_report"
+
+    # 5. P1 #2: Generic title + "The present study was a 48-week double-blind extension" -> substudy_or_extension
+    st_pres_ext, cls_pres_ext, elig_pres_ext, _ = classify_linkage_automated(
+        target_nct_id="NCT00000008",
+        pmid="61000008",
+        article_title="Durability of Drug Z Outcomes in Moderate-to-Severe Psoriasis.",
+        abstract_text=(
+            "The present study was a 48-week double-blind extension evaluating sustained skin "
+            "clearance in 210 responders registered under ClinicalTrials.gov NCT00000008. " * 3
+        ),
+        pubmed_databank_ncts=["NCT00000008"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+    assert (
+        elig_pres_ext is True
+        and st_pres_ext == "verified_nct_pooled_or_substudy"
+        and cls_pres_ext == "substudy_or_extension"
+    )
+
+    # 6. P1 #2: Primary report mentioning participants later entering an open-label extension stays primary_report
+    st_prim_ext, cls_prim_ext, elig_prim_ext, _ = classify_linkage_automated(
+        target_nct_id="NCT00000009",
+        pmid="61000009",
+        article_title="Efficacy and Safety of Drug Z in Moderate-to-Severe Psoriasis.",
+        abstract_text=(
+            "In this phase 3, randomized, double-blind, placebo-controlled trial "
+            "(ClinicalTrials.gov NCT00000009), 340 adults were assigned 1:1 to Drug Z or placebo "
+            "for 24 weeks. The primary PASI 75 endpoint was achieved at week 24 (72% vs 8%, P<.001). "
+            "After completing week 24, eligible participants entered the ABC-2 open-label extension. "
+            * 2
+        ),
+        pubmed_databank_ncts=["NCT00000009"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2020,
+        pub_year=2025,
+    )
+    assert (
+        elig_prim_ext is True
+        and st_prim_ext == "verified_nct_primary"
+        and cls_prim_ext == "primary_report"
+    )
 
 
 def test_fail_closed_live_bytes_title_tamper_duplicates_and_gold_uniqueness() -> None:

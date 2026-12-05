@@ -552,10 +552,10 @@ def test_resume_and_scoring_agree_on_missing_replacement_digest_and_title_change
             fields={
                 "enrollment_n": GoldFieldAudit(
                     field_status="stated",
-                    gold_value=120,
+                    gold_value=240,
                     stated_in_abstract=True,
                     registry_drift=False,
-                    evidence_quote="120 patients",
+                    evidence_quote="240 patients",
                 ),
                 "study_phase": GoldFieldAudit(
                     field_status="unreported",
@@ -610,6 +610,192 @@ def test_resume_and_scoring_agree_on_missing_replacement_digest_and_title_change
                 evaluate_against_gold(
                     [trial], [gold_rec], pair_order, require_digest_ncts={"NCT00205179"}
                 )
+
+
+def test_sixth_pass_context_filenames_alternate_prompt_and_multi_provider_compare(
+    tmp_path: Path,
+) -> None:
+    # P2 #2: Canonical six filenames preserved identically
+    for alias, spec in MODEL_PRESETS.items():
+        assert prediction_file_for(tmp_path, alias, spec=spec).name == f"{alias}_predictions.jsonl"
+    assert (
+        prediction_file_for(tmp_path, "regex_baseline").name == "regex_baseline_predictions.jsonl"
+    )
+
+    # P2 #2: Context-scoped filenames are collision-resistant for audit/a vs audit_a across
+    # alias, model_id, and prompt_version
+    base_spec = MODEL_PRESETS["llama-3.3-70b"]
+    p_alias_slash = prediction_file_for(tmp_path, "audit/a")
+    p_alias_under = prediction_file_for(tmp_path, "audit_a")
+    assert p_alias_slash != p_alias_under
+
+    p_model_slash = prediction_file_for(
+        tmp_path, base_spec.alias, spec=replace(base_spec, model_id="audit/a")
+    )
+    p_model_under = prediction_file_for(
+        tmp_path, base_spec.alias, spec=replace(base_spec, model_id="audit_a")
+    )
+    assert p_model_slash != p_model_under
+
+    p_pv_slash = prediction_file_for(
+        tmp_path, base_spec.alias, spec=base_spec, prompt_version="audit/a"
+    )
+    p_pv_under = prediction_file_for(
+        tmp_path, base_spec.alias, spec=base_spec, prompt_version="audit_a"
+    )
+    assert p_pv_slash != p_pv_under
+
+    # P0 #2: Alternate prompt_version ("extract-audit-v2") end-to-end run, resume, and compare,
+    # PLUS same model_id across two different providers ("openai" and "openrouter")!
+    trial = _sample_trial("NCT00300001", "99991001")
+    data_dir = tmp_path / "data"
+    art_dir = tmp_path / "artifacts"
+    data_dir.mkdir()
+    art_dir.mkdir()
+    (data_dir / "silver_trials_200.jsonl").write_text(
+        trial.model_dump_json() + "\n", encoding="utf-8"
+    )
+    (data_dir / "silver_manifest_200.jsonl").write_text(
+        trial.to_manifest().model_dump_json() + "\n", encoding="utf-8"
+    )
+    adj = TrialLinkageRecord(
+        nct_id=trial.nct_id,
+        pmid=trial.pmid,
+        abstract_sha256=compute_abstract_sha256(trial.abstract_text),
+        article_title_sha256=compute_title_sha256(trial.article_title),
+        linkage_status="verified_nct_primary",
+        article_class="primary_report",
+        eligible_for_silver=True,
+        eligible_for_gold=True,
+        reason="Verified primary report.",
+    )
+    (data_dir / "linkage_adjudication_200.jsonl").write_text(
+        adj.model_dump_json() + "\n", encoding="utf-8"
+    )
+
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps(SAMPLE_PAYLOAD)}}],
+                "usage": {"prompt_tokens": 400, "completion_tokens": 180, "cost": 0.0002},
+            },
+        )
+
+    alt_prompt_spec = replace(MODEL_PRESETS["gpt-4.1-mini"], model_id="gpt-4.1-mini")
+    openai_spec = ModelSpec(
+        alias="gpt-4.1-mini",
+        model_id="gpt-4.1-mini",
+        provider="openai",
+        tier="frontier",
+        env_var="OPENAI_API_KEY",
+        input_usd_per_1m=0.40,
+        output_usd_per_1m=1.60,
+    )
+    openrouter_spec = ModelSpec(
+        alias="gpt-4.1-mini",
+        model_id="gpt-4.1-mini",
+        provider="openrouter",
+        tier="frontier",
+        env_var="OPENROUTER_API_KEY",
+        input_usd_per_1m=0.40,
+        output_usd_per_1m=1.60,
+    )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        # 1. Run with alternate prompt_version="extract-audit-v2" and verify resume reuses cache
+        r1 = run_model_benchmark(
+            alt_prompt_spec,
+            [trial],
+            art_dir,
+            api_key="k",
+            sleep_s=0,
+            expected_prompt_version="extract-audit-v2",
+            client=client,
+        )
+        assert calls == 1 and len(r1) == 1
+        assert r1[0].prompt_version == "extract-audit-v2"
+        assert r1[0].input_sha256 == compute_input_sha256(trial, "extract-audit-v2")
+
+        r1_resume = run_model_benchmark(
+            alt_prompt_spec,
+            [trial],
+            art_dir,
+            api_key="k",
+            sleep_s=0,
+            expected_prompt_version="extract-audit-v2",
+            client=client,
+        )
+        assert calls == 1 and len(r1_resume) == 1
+
+        # Compare single alternate-prompt file end-to-end: must match 1/1 and score 1.0!
+        alt_summary = build_benchmark_report(data_dir, art_dir)
+        assert alt_summary["models_evaluated"] == 1
+        row = alt_summary["leaderboard"][0]
+        assert row["model_id"] == "gpt-4.1-mini"
+        assert row["provider"] == "openrouter"
+        assert row["prompt_version"] == "extract-audit-v2"
+        assert row["n_predicted_trials_raw"] == 1
+        assert row["n_matched_predictions"] == 1
+        assert row["overall_exact_accuracy"] == 1.0
+
+        # 2. Add SAME model_id ("gpt-4.1-mini") across TWO different providers (openai + openrouter)
+        run_model_benchmark(openai_spec, [trial], art_dir, api_key="k", sleep_s=0, client=client)
+        run_model_benchmark(
+            openrouter_spec, [trial], art_dir, api_key="k", sleep_s=0, client=client
+        )
+        assert calls == 3
+
+        multi_summary = build_benchmark_report(data_dir, art_dir)
+        assert multi_summary["models_evaluated"] == 3
+        ctxs = {
+            (r["model_id"], r["provider"], r["prompt_version"])
+            for r in multi_summary["leaderboard"]
+        }
+        assert ctxs == {
+            ("gpt-4.1-mini", "openrouter", "extract-audit-v2"),
+            ("gpt-4.1-mini", "openai", PROMPT_VERSION),
+            ("gpt-4.1-mini", "openrouter", PROMPT_VERSION),
+        }
+        report_keys = [r["report_key"] for r in multi_summary["leaderboard"]]
+        assert len(set(report_keys)) == 3
+        assert all(r["n_matched_predictions"] == 1 for r in multi_summary["leaderboard"])
+        assert all(r["overall_exact_accuracy"] == 1.0 for r in multi_summary["leaderboard"])
+        assert len(multi_summary["pairwise_comparisons"]) == 3
+        case_keys = set(multi_summary["inspectable_cases"][0]["model_outputs"].keys())
+        assert case_keys == set(report_keys)
+
+        # 3. Duplicate IDENTICAL (model_id, provider, prompt_version) across two files fails closed
+        dup_copy = art_dir / "duplicate_copy_predictions.jsonl"
+        orig_iso = prediction_file_for(
+            art_dir,
+            alt_prompt_spec.alias,
+            spec=alt_prompt_spec,
+            prompt_version="extract-audit-v2",
+        )
+        dup_copy.write_text(orig_iso.read_text(encoding="utf-8"), encoding="utf-8")
+        with pytest.raises(ValueError, match="Duplicate prediction files found for context"):
+            build_benchmark_report(data_dir, art_dir)
+        dup_copy.unlink()
+
+        # 4. Unsupported contexts rejected explicitly before computing metrics
+        bad_rules = r1[0].model_copy(update={"prompt_version": "rules-v1"})
+        bad_path = art_dir / "unsupported_rules_predictions.jsonl"
+        bad_path.write_text(bad_rules.model_dump_json() + "\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="Unsupported prompt_version 'rules-v1'"):
+            build_benchmark_report(data_dir, art_dir)
+        bad_path.unlink()
+
+        bad_alt_no_digest = r1[0].model_copy(update={"input_sha256": None})
+        bad_alt_path = art_dir / "unsupported_alt_nodigest_predictions.jsonl"
+        bad_alt_path.write_text(bad_alt_no_digest.model_dump_json() + "\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="Unsupported alternate prompt_version"):
+            build_benchmark_report(data_dir, art_dir)
+        bad_alt_path.unlink()
 
 
 def test_dry_run_estimator_and_dotenv_loader(tmp_path: Path, monkeypatch) -> None:

@@ -705,6 +705,7 @@ def evaluate_against_silver(
     return {
         "model_id": model_id,
         "provider": provider,
+        "prompt_version": eff_prompt_version,
         "n_trials": len(trials),
         "n_matched_predictions": len(matched_preds),
         "n_missing_predictions": missing_trial_count,
@@ -857,7 +858,18 @@ def evaluate_against_gold(
             if not ga:
                 continue
             total_fields += 1
-            if ga.field_status == "stated" and ga.registry_drift:
+            reg_truth = getattr(trial.registry_labels, fname)
+            expected_drift = (
+                ga.field_status == "stated"
+                and reg_truth is not None
+                and not field_matches(fname, reg_truth, ga.gold_value)
+            )
+            if ga.registry_drift != expected_drift:
+                raise ValueError(
+                    f"Gold audit {audit.nct_id}.{fname} stored registry_drift={ga.registry_drift} "
+                    f"disagrees with verified silver label ({reg_truth!r} vs gold {ga.gold_value!r})"
+                )
+            if expected_drift:
                 drift_total += 1
 
             if pred_rec is None:
