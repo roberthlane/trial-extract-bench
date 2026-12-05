@@ -39,6 +39,8 @@
     "schema_invalid_rows_n": 1,
     "schema_invalid_details": [
       {
+        "context_id": "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]",
+        "display_label": "qwen/qwen-2.5-72b-instruct",
         "model_id": "qwen/qwen-2.5-72b-instruct",
         "provider": "openrouter",
         "prompt_version": "extract-v1",
@@ -518,6 +520,8 @@
           "macro_f1_answered": 0.484917
         }
       },
+      "context_id": "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]",
+      "display_label": "claude-sonnet-4-6",
       "report_key": "claude-sonnet-4-6",
       "tier": "frontier",
       "prediction_file": "claude-sonnet_predictions.jsonl",
@@ -1027,6 +1031,8 @@
           "macro_f1_answered": 0.415028
         }
       },
+      "context_id": "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]",
+      "display_label": "openai/gpt-4.1-mini",
       "report_key": "openai/gpt-4.1-mini",
       "tier": "frontier",
       "prediction_file": "gpt-4.1-mini_predictions.jsonl",
@@ -1537,6 +1543,8 @@
           "macro_f1_answered": 0.584075
         }
       },
+      "context_id": "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]",
+      "display_label": "gemini-3.5-flash",
       "report_key": "gemini-3.5-flash",
       "tier": "frontier",
       "prediction_file": "gemini-3.5-flash_predictions.jsonl",
@@ -2046,6 +2054,8 @@
           "macro_f1_answered": 0.433105
         }
       },
+      "context_id": "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "display_label": "meta-llama/llama-3.3-70b-instruct",
       "report_key": "meta-llama/llama-3.3-70b-instruct",
       "tier": "open_weight",
       "prediction_file": "llama-3.3-70b_predictions.jsonl",
@@ -2556,6 +2566,8 @@
           "macro_f1_answered": 0.444027
         }
       },
+      "context_id": "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "display_label": "qwen/qwen-2.5-72b-instruct",
       "report_key": "qwen/qwen-2.5-72b-instruct",
       "tier": "open_weight",
       "prediction_file": "qwen-2.5-72b_predictions.jsonl",
@@ -3066,6 +3078,8 @@
           "macro_f1_answered": 0.515491
         }
       },
+      "context_id": "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]",
+      "display_label": "regex-baseline-v1",
       "report_key": "regex-baseline-v1",
       "tier": "baseline",
       "prediction_file": "regex_baseline_predictions.jsonl",
@@ -3297,6 +3311,10 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "gemini-3.5-flash",
+      "model_a_id": "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]",
+      "model_b_id": "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]",
+      "model_a_label": "claude-sonnet-4-6",
+      "model_b_label": "gemini-3.5-flash",
       "model_a_context": {
         "model_id": "claude-sonnet-4-6",
         "provider": "anthropic",
@@ -3324,6 +3342,10 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "meta-llama/llama-3.3-70b-instruct",
+      "model_a_id": "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]",
+      "model_b_id": "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "claude-sonnet-4-6",
+      "model_b_label": "meta-llama/llama-3.3-70b-instruct",
       "model_a_context": {
         "model_id": "claude-sonnet-4-6",
         "provider": "anthropic",
@@ -3351,6 +3373,10 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "openai/gpt-4.1-mini",
+      "model_a_id": "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]",
+      "model_b_id": "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "claude-sonnet-4-6",
+      "model_b_label": "openai/gpt-4.1-mini",
       "model_a_context": {
         "model_id": "claude-sonnet-4-6",
         "provider": "anthropic",
@@ -3378,6 +3404,10 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_id": "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]",
+      "model_b_id": "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "claude-sonnet-4-6",
+      "model_b_label": "qwen/qwen-2.5-72b-instruct",
       "model_a_context": {
         "model_id": "claude-sonnet-4-6",
         "provider": "anthropic",
@@ -3405,6 +3435,10 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "regex-baseline-v1",
+      "model_a_id": "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]",
+      "model_b_id": "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]",
+      "model_a_label": "claude-sonnet-4-6",
+      "model_b_label": "regex-baseline-v1",
       "model_a_context": {
         "model_id": "claude-sonnet-4-6",
         "provider": "anthropic",
@@ -3432,6 +3466,10 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "meta-llama/llama-3.3-70b-instruct",
+      "model_a_id": "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]",
+      "model_b_id": "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "gemini-3.5-flash",
+      "model_b_label": "meta-llama/llama-3.3-70b-instruct",
       "model_a_context": {
         "model_id": "gemini-3.5-flash",
         "provider": "gemini",
@@ -3459,6 +3497,10 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "openai/gpt-4.1-mini",
+      "model_a_id": "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]",
+      "model_b_id": "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "gemini-3.5-flash",
+      "model_b_label": "openai/gpt-4.1-mini",
       "model_a_context": {
         "model_id": "gemini-3.5-flash",
         "provider": "gemini",
@@ -3486,6 +3528,10 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_id": "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]",
+      "model_b_id": "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "gemini-3.5-flash",
+      "model_b_label": "qwen/qwen-2.5-72b-instruct",
       "model_a_context": {
         "model_id": "gemini-3.5-flash",
         "provider": "gemini",
@@ -3513,6 +3559,10 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "regex-baseline-v1",
+      "model_a_id": "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]",
+      "model_b_id": "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]",
+      "model_a_label": "gemini-3.5-flash",
+      "model_b_label": "regex-baseline-v1",
       "model_a_context": {
         "model_id": "gemini-3.5-flash",
         "provider": "gemini",
@@ -3540,6 +3590,10 @@
     {
       "model_a": "meta-llama/llama-3.3-70b-instruct",
       "model_b": "openai/gpt-4.1-mini",
+      "model_a_id": "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_b_id": "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "meta-llama/llama-3.3-70b-instruct",
+      "model_b_label": "openai/gpt-4.1-mini",
       "model_a_context": {
         "model_id": "meta-llama/llama-3.3-70b-instruct",
         "provider": "openrouter",
@@ -3567,6 +3621,10 @@
     {
       "model_a": "meta-llama/llama-3.3-70b-instruct",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_id": "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_b_id": "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "meta-llama/llama-3.3-70b-instruct",
+      "model_b_label": "qwen/qwen-2.5-72b-instruct",
       "model_a_context": {
         "model_id": "meta-llama/llama-3.3-70b-instruct",
         "provider": "openrouter",
@@ -3594,6 +3652,10 @@
     {
       "model_a": "meta-llama/llama-3.3-70b-instruct",
       "model_b": "regex-baseline-v1",
+      "model_a_id": "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_b_id": "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]",
+      "model_a_label": "meta-llama/llama-3.3-70b-instruct",
+      "model_b_label": "regex-baseline-v1",
       "model_a_context": {
         "model_id": "meta-llama/llama-3.3-70b-instruct",
         "provider": "openrouter",
@@ -3621,6 +3683,10 @@
     {
       "model_a": "openai/gpt-4.1-mini",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_id": "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]",
+      "model_b_id": "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "openai/gpt-4.1-mini",
+      "model_b_label": "qwen/qwen-2.5-72b-instruct",
       "model_a_context": {
         "model_id": "openai/gpt-4.1-mini",
         "provider": "openrouter",
@@ -3648,6 +3714,10 @@
     {
       "model_a": "openai/gpt-4.1-mini",
       "model_b": "regex-baseline-v1",
+      "model_a_id": "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]",
+      "model_b_id": "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]",
+      "model_a_label": "openai/gpt-4.1-mini",
+      "model_b_label": "regex-baseline-v1",
       "model_a_context": {
         "model_id": "openai/gpt-4.1-mini",
         "provider": "openrouter",
@@ -3675,6 +3745,10 @@
     {
       "model_a": "qwen/qwen-2.5-72b-instruct",
       "model_b": "regex-baseline-v1",
+      "model_a_id": "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_b_id": "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]",
+      "model_a_label": "qwen/qwen-2.5-72b-instruct",
+      "model_b_label": "regex-baseline-v1",
       "model_a_context": {
         "model_id": "qwen/qwen-2.5-72b-instruct",
         "provider": "openrouter",
@@ -3704,6 +3778,10 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "gemini-3.5-flash",
+      "model_a_id": "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]",
+      "model_b_id": "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]",
+      "model_a_label": "claude-sonnet-4-6",
+      "model_b_label": "gemini-3.5-flash",
       "model_a_context": {
         "model_id": "claude-sonnet-4-6",
         "provider": "anthropic",
@@ -3731,6 +3809,10 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "meta-llama/llama-3.3-70b-instruct",
+      "model_a_id": "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]",
+      "model_b_id": "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "claude-sonnet-4-6",
+      "model_b_label": "meta-llama/llama-3.3-70b-instruct",
       "model_a_context": {
         "model_id": "claude-sonnet-4-6",
         "provider": "anthropic",
@@ -3758,6 +3840,10 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "openai/gpt-4.1-mini",
+      "model_a_id": "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]",
+      "model_b_id": "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "claude-sonnet-4-6",
+      "model_b_label": "openai/gpt-4.1-mini",
       "model_a_context": {
         "model_id": "claude-sonnet-4-6",
         "provider": "anthropic",
@@ -3785,6 +3871,10 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_id": "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]",
+      "model_b_id": "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "claude-sonnet-4-6",
+      "model_b_label": "qwen/qwen-2.5-72b-instruct",
       "model_a_context": {
         "model_id": "claude-sonnet-4-6",
         "provider": "anthropic",
@@ -3812,6 +3902,10 @@
     {
       "model_a": "claude-sonnet-4-6",
       "model_b": "regex-baseline-v1",
+      "model_a_id": "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]",
+      "model_b_id": "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]",
+      "model_a_label": "claude-sonnet-4-6",
+      "model_b_label": "regex-baseline-v1",
       "model_a_context": {
         "model_id": "claude-sonnet-4-6",
         "provider": "anthropic",
@@ -3839,6 +3933,10 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "meta-llama/llama-3.3-70b-instruct",
+      "model_a_id": "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]",
+      "model_b_id": "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "gemini-3.5-flash",
+      "model_b_label": "meta-llama/llama-3.3-70b-instruct",
       "model_a_context": {
         "model_id": "gemini-3.5-flash",
         "provider": "gemini",
@@ -3866,6 +3964,10 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "openai/gpt-4.1-mini",
+      "model_a_id": "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]",
+      "model_b_id": "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "gemini-3.5-flash",
+      "model_b_label": "openai/gpt-4.1-mini",
       "model_a_context": {
         "model_id": "gemini-3.5-flash",
         "provider": "gemini",
@@ -3893,6 +3995,10 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_id": "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]",
+      "model_b_id": "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "gemini-3.5-flash",
+      "model_b_label": "qwen/qwen-2.5-72b-instruct",
       "model_a_context": {
         "model_id": "gemini-3.5-flash",
         "provider": "gemini",
@@ -3920,6 +4026,10 @@
     {
       "model_a": "gemini-3.5-flash",
       "model_b": "regex-baseline-v1",
+      "model_a_id": "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]",
+      "model_b_id": "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]",
+      "model_a_label": "gemini-3.5-flash",
+      "model_b_label": "regex-baseline-v1",
       "model_a_context": {
         "model_id": "gemini-3.5-flash",
         "provider": "gemini",
@@ -3947,6 +4057,10 @@
     {
       "model_a": "meta-llama/llama-3.3-70b-instruct",
       "model_b": "openai/gpt-4.1-mini",
+      "model_a_id": "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_b_id": "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "meta-llama/llama-3.3-70b-instruct",
+      "model_b_label": "openai/gpt-4.1-mini",
       "model_a_context": {
         "model_id": "meta-llama/llama-3.3-70b-instruct",
         "provider": "openrouter",
@@ -3974,6 +4088,10 @@
     {
       "model_a": "meta-llama/llama-3.3-70b-instruct",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_id": "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_b_id": "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "meta-llama/llama-3.3-70b-instruct",
+      "model_b_label": "qwen/qwen-2.5-72b-instruct",
       "model_a_context": {
         "model_id": "meta-llama/llama-3.3-70b-instruct",
         "provider": "openrouter",
@@ -4001,6 +4119,10 @@
     {
       "model_a": "meta-llama/llama-3.3-70b-instruct",
       "model_b": "regex-baseline-v1",
+      "model_a_id": "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_b_id": "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]",
+      "model_a_label": "meta-llama/llama-3.3-70b-instruct",
+      "model_b_label": "regex-baseline-v1",
       "model_a_context": {
         "model_id": "meta-llama/llama-3.3-70b-instruct",
         "provider": "openrouter",
@@ -4028,6 +4150,10 @@
     {
       "model_a": "openai/gpt-4.1-mini",
       "model_b": "qwen/qwen-2.5-72b-instruct",
+      "model_a_id": "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]",
+      "model_b_id": "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_a_label": "openai/gpt-4.1-mini",
+      "model_b_label": "qwen/qwen-2.5-72b-instruct",
       "model_a_context": {
         "model_id": "openai/gpt-4.1-mini",
         "provider": "openrouter",
@@ -4055,6 +4181,10 @@
     {
       "model_a": "openai/gpt-4.1-mini",
       "model_b": "regex-baseline-v1",
+      "model_a_id": "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]",
+      "model_b_id": "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]",
+      "model_a_label": "openai/gpt-4.1-mini",
+      "model_b_label": "regex-baseline-v1",
       "model_a_context": {
         "model_id": "openai/gpt-4.1-mini",
         "provider": "openrouter",
@@ -4082,6 +4212,10 @@
     {
       "model_a": "qwen/qwen-2.5-72b-instruct",
       "model_b": "regex-baseline-v1",
+      "model_a_id": "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]",
+      "model_b_id": "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]",
+      "model_a_label": "qwen/qwen-2.5-72b-instruct",
+      "model_b_label": "regex-baseline-v1",
       "model_a_context": {
         "model_id": "qwen/qwen-2.5-72b-instruct",
         "provider": "openrouter",
@@ -4289,6 +4423,200 @@
           }
         },
         "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "OPEN_LABEL",
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.78,
+            "status": "answered"
+          }
+        }
+      },
+      "model_outputs_by_context_id": {
+        "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 180,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.82,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.97,
+            "status": "answered"
+          }
+        },
+        "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 180,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 180,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.88,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 180,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.7,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.98,
+            "status": "answered"
+          }
+        },
+        "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 180,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]": {
           "enrollment_n": {
             "value": null,
             "confidence": 0.25,
@@ -4534,6 +4862,200 @@
             "status": "answered"
           }
         }
+      },
+      "model_outputs_by_context_id": {
+        "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 65,
+            "confidence": 0.97,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.05,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.72,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.85,
+            "status": "answered"
+          }
+        },
+        "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 65,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.85,
+            "status": "answered"
+          }
+        },
+        "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 65,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 65,
+            "confidence": 1.0,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 1.0,
+            "status": "answered"
+          }
+        },
+        "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 65,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74,
+            "status": "answered"
+          }
+        }
       }
     },
     {
@@ -4717,6 +5239,200 @@
           }
         },
         "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.88,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74,
+            "status": "answered"
+          }
+        }
+      },
+      "model_outputs_by_context_id": {
+        "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 1863,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 4,
+            "confidence": 0.88,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.99,
+            "status": "answered"
+          }
+        },
+        "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 1863,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 4,
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.99,
+            "status": "answered"
+          }
+        },
+        "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 1863,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 4,
+            "confidence": 0.8,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 1863,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 4,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.98,
+            "status": "answered"
+          }
+        },
+        "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 502,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]": {
           "enrollment_n": {
             "value": null,
             "confidence": 0.25,
@@ -4962,6 +5678,200 @@
             "status": "answered"
           }
         }
+      },
+      "model_outputs_by_context_id": {
+        "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 13,
+            "confidence": 0.55,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.72,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.97,
+            "status": "answered"
+          }
+        },
+        "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 13,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 13,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.8,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 13,
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.2,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74,
+            "status": "answered"
+          }
+        }
       }
     },
     {
@@ -5145,6 +6055,200 @@
           }
         },
         "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74,
+            "status": "answered"
+          }
+        }
+      },
+      "model_outputs_by_context_id": {
+        "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 25,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.65,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.97,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.98,
+            "status": "answered"
+          }
+        },
+        "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 25,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 25,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 25,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 25,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]": {
           "enrollment_n": {
             "value": null,
             "confidence": 0.25,
@@ -5390,6 +6494,200 @@
             "status": "explicit_abstention"
           }
         }
+      },
+      "model_outputs_by_context_id": {
+        "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 1326,
+            "confidence": 0.88,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.65,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.97,
+            "status": "answered"
+          }
+        },
+        "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 1326,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.85,
+            "status": "answered"
+          }
+        },
+        "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 1326,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.8,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 1326,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 1326,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.8,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          }
+        }
       }
     },
     {
@@ -5573,6 +6871,200 @@
           }
         },
         "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.88,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74,
+            "status": "answered"
+          }
+        }
+      },
+      "model_outputs_by_context_id": {
+        "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 146,
+            "confidence": 0.93,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.99,
+            "status": "answered"
+          }
+        },
+        "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 146,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 146,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 146,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.98,
+            "status": "answered"
+          }
+        },
+        "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 146,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]": {
           "enrollment_n": {
             "value": null,
             "confidence": 0.25,
@@ -5836,6 +7328,218 @@
             "status": "answered"
           }
         }
+      },
+      "model_outputs_by_context_id": {
+        "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 24,
+            "confidence": 0.97,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": "PHASE2",
+            "confidence": 0.1,
+            "status": "answered"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.97,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.93,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.88,
+            "status": "answered"
+          }
+        },
+        "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 24,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          }
+        },
+        "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          }
+        },
+        "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          },
+          "intervention_type": {
+            "value": null,
+            "confidence": null,
+            "status": "schema_invalid",
+            "error": "schema_validation_error: 1 validation error for TrialExtraction\nstudy_phase.value\n  Input should be 'PHASE2', 'PHASE3', 'PHASE4' or 'PHASE2_3' [type=literal_error, input_value='PHASE1', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"
+          }
+        },
+        "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]": {
+          "enrollment_n": {
+            "value": 11,
+            "confidence": 0.72,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.78,
+            "status": "answered"
+          }
+        }
       }
     },
     {
@@ -6019,6 +7723,200 @@
           }
         },
         "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DEVICE",
+            "confidence": 0.78,
+            "status": "answered"
+          }
+        }
+      },
+      "model_outputs_by_context_id": {
+        "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 48,
+            "confidence": 0.97,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.05,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.99,
+            "status": "answered"
+          }
+        },
+        "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 48,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 48,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.8,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 48,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.98,
+            "status": "answered"
+          }
+        },
+        "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 48,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 2,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]": {
           "enrollment_n": {
             "value": null,
             "confidence": 0.25,
@@ -6264,6 +8162,200 @@
             "status": "answered"
           }
         }
+      },
+      "model_outputs_by_context_id": {
+        "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 17,
+            "confidence": 0.62,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.6,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 1,
+            "confidence": 0.5,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 17,
+            "confidence": 0.75,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 17,
+            "confidence": 0.8,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 17,
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "BIOLOGICAL",
+            "confidence": 0.78,
+            "status": "answered"
+          }
+        }
       }
     },
     {
@@ -6478,6 +8570,200 @@
             "status": "answered"
           }
         }
+      },
+      "model_outputs_by_context_id": {
+        "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 723,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": "PHASE3",
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "SINGLE_BLIND",
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 3,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.99,
+            "status": "answered"
+          }
+        },
+        "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 723,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": "PHASE3",
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "DOUBLE_BLIND",
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 3,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 723,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": "PHASE3",
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "SINGLE_BLIND",
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 3,
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.96,
+            "status": "answered"
+          }
+        },
+        "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 723,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": "PHASE3",
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "SINGLE_BLIND",
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 3,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.99,
+            "status": "answered"
+          }
+        },
+        "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 723,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": "PHASE3",
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": "SINGLE_BLIND",
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "arm_count": {
+            "value": 3,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": "PHASE3",
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "is_randomized": {
+            "value": true,
+            "confidence": 0.92,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74,
+            "status": "answered"
+          }
+        }
       }
     },
     {
@@ -6661,6 +8947,200 @@
           }
         },
         "regex-baseline-v1": {
+          "enrollment_n": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "study_phase": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.25,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.22,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.74,
+            "status": "answered"
+          }
+        }
+      },
+      "model_outputs_by_context_id": {
+        "[\"claude-sonnet-4-6\",\"anthropic\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 37,
+            "confidence": 0.97,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": "PHASE2",
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.1,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 1,
+            "confidence": 0.82,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.97,
+            "status": "answered"
+          }
+        },
+        "[\"gemini-3.5-flash\",\"gemini\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 37,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": "PHASE2",
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "is_randomized": {
+            "value": false,
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 1,
+            "confidence": 0.9,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"meta-llama/llama-3.3-70b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 37,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": "PHASE2",
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.0,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 1,
+            "confidence": 0.8,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"openai/gpt-4.1-mini\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 37,
+            "confidence": 0.99,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": "PHASE2",
+            "confidence": 0.98,
+            "status": "answered"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": 1,
+            "confidence": 0.85,
+            "status": "answered"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.95,
+            "status": "answered"
+          }
+        },
+        "[\"qwen/qwen-2.5-72b-instruct\",\"openrouter\",\"extract-v1\"]": {
+          "enrollment_n": {
+            "value": 37,
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "study_phase": {
+            "value": "PHASE2",
+            "confidence": 0.95,
+            "status": "answered"
+          },
+          "is_randomized": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "masking_level": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "arm_count": {
+            "value": null,
+            "confidence": 0.2,
+            "status": "explicit_abstention"
+          },
+          "intervention_type": {
+            "value": "DRUG",
+            "confidence": 0.9,
+            "status": "answered"
+          }
+        },
+        "[\"regex-baseline-v1\",\"deterministic-python\",\"rules-v1\"]": {
           "enrollment_n": {
             "value": null,
             "confidence": 0.25,
