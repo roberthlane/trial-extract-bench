@@ -2675,6 +2675,275 @@ def test_twelfth_pass_clause_role_pooling_and_respectively_context_preservation(
     )
 
 
+def test_thirteenth_pass_occurrence_pooling_roles_and_qualifier_clause_splitting() -> None:
+    """Verify thirteenth-pass P0 1, P1, and P0 2 regressions and positive controls."""
+    common = dict(
+        pmid="13100001",
+        article_title="Randomized Phase 3 Clinical Trials.",
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+
+    # 1. P0 1: Exclude comparators embedded in a pooling statement (parenthetical & inline benchmark),
+    #    while preserving positive controls and genuine pooled contributors.
+    p0_1_variants = (
+        # Exact P0 1 parenthetical external benchmark repro
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled efficacy data from NCT00000002 and NCT00000003 (external benchmark: NCT00000001)."
+        ),
+        # Exact P0 1 inline benchmarked-against variant
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled efficacy data from NCT00000002 and NCT00000003 "
+            "and benchmarked them against the published results of NCT00000001."
+        ),
+        # Positive control ending after NCT00000003
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled efficacy data from NCT00000002 and NCT00000003."
+        ),
+        # Mixed parenthetical with contributors and comparator separated by semicolon
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled efficacy data from two randomized trials "
+            "(NCT00000002 and NCT00000003; external benchmark: NCT00000001)."
+        ),
+        # Bracketed external benchmark & inline "using ... as an external control"
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled efficacy data from NCT00000002 and NCT00000003 [external benchmark: NCT00000001]."
+        ),
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled efficacy data from NCT00000002 and NCT00000003 using NCT00000001 as an external control."
+        ),
+    )
+    for abs_text in p0_1_variants:
+        st1, cls1, elig1, _ = classify_linkage_automated(
+            target_nct_id="NCT00000001", abstract_text=abs_text, **common
+        )
+        assert elig1 is False and st1 == "quarantined_unresolved" and cls1 == "unresolved"
+        for contrib_nct in ("NCT00000002", "NCT00000003"):
+            st_c, cls_c, elig_c, _ = classify_linkage_automated(
+                target_nct_id=contrib_nct, abstract_text=abs_text, **common
+            )
+            assert (
+                elig_c is True
+                and st_c == "verified_nct_pooled_or_substudy"
+                and cls_c == "pooled_report"
+            )
+
+    # Positive control: arm-level "drug A versus placebo across NCT2 and NCT3" must NOT flag contributors
+    abs_arm_vs = (
+        "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000003. "
+        "In a pooled analysis of drug A versus placebo across NCT00000002 and NCT00000003, "
+        "primary outcomes improved."
+    )
+    for contrib_nct in ("NCT00000002", "NCT00000003"):
+        st_v, cls_v, elig_v, _ = classify_linkage_automated(
+            target_nct_id=contrib_nct, abstract_text=abs_arm_vs, **common
+        )
+        assert (
+            elig_v is True
+            and st_v == "verified_nct_pooled_or_substudy"
+            and cls_v == "pooled_report"
+        )
+
+    # 2. P1: Keep a genuine pooled contributor eligible when it also appears in a separate,
+    #    same-sentence, parenthetical, or preceding comparison (occurrence-level role tracking).
+    p1_variants = (
+        # Exact P1 repro (separate comparison sentence)
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled efficacy data from NCT00000002 and NCT00000003. "
+            "We also made a separate comparison with the published interim analysis of NCT00000002."
+        ),
+        # Same-sentence comparison against interim analysis of contributor NCT00000002
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled efficacy data from NCT00000002 and NCT00000003 "
+            "and also compared them with the published interim analysis of NCT00000002."
+        ),
+        # Parenthetical comparison against interim report of contributor NCT00000002
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled efficacy data from NCT00000002 and NCT00000003 "
+            "(compared with the interim report of NCT00000002)."
+        ),
+        # Comparison sentence appearing BEFORE the pooling sentence
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We compared outcomes with the published interim analysis of NCT00000002. "
+            "We pooled efficacy data from NCT00000002 and NCT00000003."
+        ),
+    )
+    for abs_text in p1_variants:
+        st1, cls1, elig1, _ = classify_linkage_automated(
+            target_nct_id="NCT00000001", abstract_text=abs_text, **common
+        )
+        assert elig1 is False and st1 == "quarantined_unresolved" and cls1 == "unresolved"
+        for contrib_nct in ("NCT00000002", "NCT00000003"):
+            st_c, cls_c, elig_c, _ = classify_linkage_automated(
+                target_nct_id=contrib_nct, abstract_text=abs_text, **common
+            )
+            assert (
+                elig_c is True
+                and st_c == "verified_nct_pooled_or_substudy"
+                and cls_c == "pooled_report"
+            )
+
+    # P1 with PubMed DataBank accessions instead of a Trial registration footer
+    p1_db_abs = (
+        "We pooled efficacy data from NCT00000002 and NCT00000003. "
+        "We also made a separate comparison with the published interim analysis of NCT00000002."
+    )
+    for nct, exp_elig in (("NCT00000001", False), ("NCT00000002", True), ("NCT00000003", True)):
+        st_db, cls_db, elig_db, _ = classify_linkage_automated(
+            target_nct_id=nct,
+            pmid="13100002",
+            article_title="Randomized Phase 3 Clinical Trials.",
+            abstract_text=p1_db_abs,
+            pubmed_databank_ncts=["NCT00000001", "NCT00000002", "NCT00000003"],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert elig_db is exp_elig
+        assert cls_db == ("pooled_report" if exp_elig else "unresolved")
+
+    # 3. P0 2: Preserve temporal, negation, eligibility, and prior-study qualifiers across clause
+    #    splitting and ordered "respectively" assignment (routing unbound qualifiers fail-closed).
+    p0_2_prior_or_neg_clauses = (
+        # Exact P0 2 repro ("but only before enrollment")
+        "Cohorts A and B received cisplatin and carboplatin, respectively, but only before enrollment.",
+        # Control without "but only"
+        "Cohorts A and B received cisplatin and carboplatin, respectively, before enrollment.",
+        # Negation, prior-study, parenthetical, em-dash, Pattern 2, single-cohort, and ambiguous tails
+        "Cohorts A and B received cisplatin and carboplatin, respectively, but not during this trial.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively, although only in a prior phase 2 trial.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively, but none received either drug during this trial.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively (only before enrollment).",
+        "Cohorts A and B received cisplatin and carboplatin, respectively — but only before enrollment.",
+        "Cisplatin and carboplatin were administered to cohorts A and B, respectively, but only before enrollment.",
+        "Cisplatin and carboplatin were administered to cohorts A and B, respectively, but not during this trial.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively, but only if screening biomarkers exceeded threshold.",
+        "Cohort A received cisplatin, but only before enrollment.",
+    )
+    for idx, qual_clause in enumerate(p0_2_prior_or_neg_clauses, start=10):
+        abs_body = (
+            "This randomized phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+            f"{qual_clause} During the trial, both cohorts received oxaliplatin."
+        )
+        # Cisplatin (Cohort A) — and Carboplatin (Cohort B) when mentioned — MUST be ineligible
+        checks = [("Lung Carcinoma", "Cisplatin", 0)]
+        if "carboplatin" in qual_clause.lower():
+            checks.append(("Ovarian Carcinoma", "Carboplatin", 100))
+        for cond, drug, off in checks:
+            st_p, cls_p, elig_p, _ = classify_linkage_automated(
+                target_nct_id=f"NCT0013{off + idx:04d}",
+                pmid=f"1320{off + idx:04d}",
+                article_title="Randomized Phase 3 Platinum Trial.",
+                abstract_text=abs_body,
+                pubmed_databank_ncts=[],
+                pubmed_publication_types=["Randomized Controlled Trial"],
+                ctgov_start_year=2019,
+                pub_year=2025,
+                ctgov_conditions=[cond],
+                ctgov_interventions=[drug],
+            )
+            assert elig_p is False and st_p == "quarantined_unresolved" and cls_p == "unresolved"
+
+        # Active in-trial Oxaliplatin join MUST remain eligible
+        st_ox, cls_ox, elig_ox, _ = classify_linkage_automated(
+            target_nct_id=f"NCT0013{200 + idx:04d}",
+            pmid=f"1320{200 + idx:04d}",
+            article_title="Randomized Phase 3 Platinum Trial.",
+            abstract_text=abs_body,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+            ctgov_conditions=["Lung Carcinoma"],
+            ctgov_interventions=["Oxaliplatin"],
+        )
+        assert (
+            elig_ox is True
+            and st_ox == "corroborated_metadata_primary"
+            and cls_ox == "primary_report"
+        )
+
+    # Same-sentence prior qualifier followed by active current-trial shift ("whereas during the trial")
+    abs_same_sent_shift = (
+        "This randomized phase 3 trial enrolled 240 adults over 18 months. "
+        "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+        "Cohorts A and B received cisplatin and carboplatin, respectively, but only before enrollment, "
+        "whereas during the trial both cohorts received oxaliplatin."
+    )
+    st_cs, cls_cs, elig_cs, _ = classify_linkage_automated(
+        target_nct_id="NCT00139001",
+        pmid="13209001",
+        article_title="Randomized Phase 3 Platinum Trial.",
+        abstract_text=abs_same_sent_shift,
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+        ctgov_conditions=["Lung Carcinoma"],
+        ctgov_interventions=["Cisplatin"],
+    )
+    assert elig_cs is False and st_cs == "quarantined_unresolved" and cls_cs == "unresolved"
+    st_oxs, cls_oxs, elig_oxs, _ = classify_linkage_automated(
+        target_nct_id="NCT00139002",
+        pmid="13209002",
+        article_title="Randomized Phase 3 Platinum Trial.",
+        abstract_text=abs_same_sent_shift,
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+        ctgov_conditions=["Lung Carcinoma"],
+        ctgov_interventions=["Oxaliplatin"],
+    )
+    assert (
+        elig_oxs is True
+        and st_oxs == "corroborated_metadata_primary"
+        and cls_oxs == "primary_report"
+    )
+
+    # Positive controls: in-trial ordered "respectively" with benign trailing clauses stay eligible
+    for pos_clause in (
+        "Cohorts A and B received cisplatin and carboplatin, respectively, during the 18-month trial.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively, but dose reductions were permitted.",
+    ):
+        abs_pos = (
+            "This randomized phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+            f"{pos_clause}"
+        )
+        for cond, drug in (("Lung Carcinoma", "Cisplatin"), ("Ovarian Carcinoma", "Carboplatin")):
+            st_ok, cls_ok, elig_ok, _ = classify_linkage_automated(
+                target_nct_id="NCT00139003",
+                pmid="13209003",
+                article_title="Randomized Phase 3 Platinum Trial.",
+                abstract_text=abs_pos,
+                pubmed_databank_ncts=[],
+                pubmed_publication_types=["Randomized Controlled Trial"],
+                ctgov_start_year=2019,
+                pub_year=2025,
+                ctgov_conditions=[cond],
+                ctgov_interventions=[drug],
+            )
+            assert (
+                elig_ok is True
+                and st_ok == "corroborated_metadata_primary"
+                and cls_ok == "primary_report"
+            )
+
+
 def test_fail_closed_live_bytes_title_tamper_duplicates_and_gold_uniqueness() -> None:
     # 1. Missing adjudication quarantines NCT02553915
     bad_trial = _make_trial(
