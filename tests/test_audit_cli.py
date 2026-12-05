@@ -1068,3 +1068,220 @@ def test_ninth_pass_numeric_gold_evidence_validation_and_ambiguous_review_routin
 
     ok_summary = build_benchmark_report(data_dir, art_dir)
     assert ok_summary["n_gold_audited_trials"] == 1
+
+
+def test_tenth_pass_field_specific_gold_numeric_units_ratios_and_disjoint_sums(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from trial_extract_bench.compare import build_benchmark_report
+    from trial_extract_bench.metrics import evaluate_against_gold, verify_gold_field_evidence
+    from trial_extract_bench.regex_baseline import run_regex_baseline
+    from trial_extract_bench.schema import GoldFieldAudit
+
+    abstract = (
+        "Conducted at 32 sites, this randomized, double-blind, phase 3 trial had a "
+        "screening-to-eligibility ratio of 3:1. Overall, 220 (86%) patients were randomly assigned "
+        "2:1 to letermovir (n = 145) or placebo (n = 75). Separately, 120 patients were randomized "
+        "and 100 were analyzed in the primary analysis population (n = 100); randomized population "
+        "(n = 120) and primary analysis population (n = 100). A total of 18 participants with "
+        "metabolic syndrome and 17 healthy controls were enrolled in an ancillary cohort. "
+    )
+    trial = _trial("NCT03930615", "20100001", abstract, enrollment_reg=220)
+    adj = TrialLinkageRecord(
+        nct_id=trial.nct_id,
+        pmid=trial.pmid,
+        abstract_sha256=trial.abstract_sha256,
+        article_title_sha256=compute_title_sha256(trial.article_title),
+        linkage_status="verified_nct_primary",
+        article_class="primary_report",
+        eligible_for_silver=True,
+        eligible_for_gold=True,
+        reason="Verified primary trial.",
+    )
+
+    data_dir = tmp_path / "data"
+    art_dir = tmp_path / "artifacts"
+    data_dir.mkdir()
+    art_dir.mkdir()
+    (data_dir / "silver_trials_200.jsonl").write_text(
+        trial.model_dump_json() + "\n", encoding="utf-8"
+    )
+    (data_dir / "silver_manifest_200.jsonl").write_text(
+        trial.to_manifest().model_dump_json() + "\n", encoding="utf-8"
+    )
+    gold_queue_path = data_dir / "gold_audit_queue_40.jsonl"
+    gold_queue_path.write_text(trial.model_dump_json() + "\n", encoding="utf-8")
+    (data_dir / "gold_audit_queue_manifest_40.jsonl").write_text(
+        trial.to_manifest().model_dump_json() + "\n", encoding="utf-8"
+    )
+    linkage_path = data_dir / "linkage_adjudication_200.jsonl"
+    linkage_path.write_text(adj.model_dump_json() + "\n", encoding="utf-8")
+    preds = run_regex_baseline([trial])
+    (art_dir / "regex_baseline_predictions.jsonl").write_text(
+        "\n".join(p.model_dump_json() for p in preds) + "\n", encoding="utf-8"
+    )
+    gold_out_path = data_dir / "gold_audit_40.jsonl"
+
+    def _make_gold(
+        *,
+        enrollment_val: int = 220,
+        enrollment_quote: str = "220 (86%) patients were randomly assigned",
+        enrollment_drift: bool = False,
+        arm_val: int = 2,
+        arm_quote: str = "randomly assigned 2:1 to letermovir (n = 145) or placebo (n = 75)",
+        arm_drift: bool = False,
+    ) -> GoldAuditRecord:
+        return GoldAuditRecord(
+            nct_id=trial.nct_id,
+            pmid=trial.pmid,
+            abstract_sha256=trial.abstract_sha256,
+            article_title_sha256=compute_title_sha256(trial.article_title),
+            auditor="Dr. Initial",
+            audited_at_utc="2026-12-02T00:00:00Z",
+            fields={
+                "enrollment_n": GoldFieldAudit(
+                    field_status="stated",
+                    gold_value=enrollment_val,
+                    stated_in_abstract=True,
+                    registry_drift=enrollment_drift,
+                    evidence_quote=enrollment_quote,
+                ),
+                "study_phase": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "is_randomized": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "masking_level": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "arm_count": GoldFieldAudit(
+                    field_status="stated",
+                    gold_value=arm_val,
+                    stated_in_abstract=True,
+                    registry_drift=arm_drift,
+                    evidence_quote=arm_quote,
+                ),
+                "intervention_type": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+            },
+            revision_history=[
+                {
+                    "reviewer": "Dr. Initial",
+                    "timestamp_utc": "2026-12-02T00:00:00Z",
+                    "codebook_version": "codebook-v2",
+                    "summary": "Initial pass.",
+                }
+            ],
+        )
+
+    # 1. Mutating NCT03930615 enrollment from 220 -> 32 citing exact verbatim phrase "at 32 sites"
+    #    MUST fail scoring (evaluate_against_gold + build_benchmark_report) AND CLI completion!
+    site_gold = _make_gold(enrollment_val=32, enrollment_quote="at 32 sites", enrollment_drift=True)
+    gold_out_path.write_text(site_gold.model_dump_json() + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="enrollment_context_missing"):
+        evaluate_against_gold([trial], [site_gold], preds)
+    with pytest.raises(ValueError, match="enrollment_context_missing"):
+        build_benchmark_report(data_dir, art_dir)
+    assert not (art_dir / "benchmark_summary.json").exists()
+
+    early_quit = run_gold_audit_session(
+        queue_path=gold_queue_path,
+        output_path=gold_out_path,
+        linkage_path=linkage_path,
+        reviewer="Dr. Reviewer",
+        input_fn=lambda _p: "q",
+    )
+    assert "0/1 eligible trials" in capsys.readouterr().out
+    assert early_quit == []
+
+    # 2. Citing a screening-to-eligibility ratio ("screening-to-eligibility ratio of 3:1") as
+    #    arm_count MUST fail scoring AND CLI completion!
+    screen_ratio_gold = _make_gold(
+        arm_val=2,
+        arm_quote="screening-to-eligibility ratio of 3:1",
+        arm_drift=False,
+    )
+    gold_out_path.write_text(screen_ratio_gold.model_dump_json() + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="non_allocation_ratio"):
+        evaluate_against_gold([trial], [screen_ratio_gold], preds)
+    with pytest.raises(ValueError, match="non_allocation_ratio"):
+        build_benchmark_report(data_dir, art_dir)
+
+    # 3. Summing overlapping randomized + analysis populations MUST fail scoring AND CLI completion!
+    for overlap_quote in (
+        "120 patients were randomized and 100 were analyzed",
+        "randomized population (n = 120) and primary analysis population (n = 100)",
+    ):
+        overlap_gold = _make_gold(
+            enrollment_val=220,
+            enrollment_quote=overlap_quote,
+            enrollment_drift=False,
+        )
+        with pytest.raises(ValueError, match="overlapping_population_sum"):
+            evaluate_against_gold([trial], [overlap_gold], preds)
+
+    # Positive controls: demonstrably disjoint arm sum (145 + 75 = 220) is unambiguous;
+    # demonstrably disjoint cohort sum (18 + 17 = 35) passes with human review flagged.
+    disjoint_arms_res = verify_gold_field_evidence(
+        trial, "enrollment_n", 220, "letermovir (n = 145) or placebo (n = 75)"
+    )
+    assert disjoint_arms_res.ok is True and disjoint_arms_res.needs_human_review is False
+    disjoint_cohorts_res = verify_gold_field_evidence(
+        trial,
+        "enrollment_n",
+        35,
+        "A total of 18 participants with metabolic syndrome and 17 healthy controls were enrolled",
+    )
+    assert (
+        disjoint_cohorts_res.ok is True
+        and disjoint_cohorts_res.status == "numeric_ambiguous_sum"
+        and disjoint_cohorts_res.needs_human_review is True
+    )
+
+    # 4. Interactive CLI entry enforces the exact same shared rules: rejects "at 32 sites",
+    #    rejects overlapping randomized+analyzed sum, accepts valid disjoint sum, rejects
+    #    screening-to-eligibility ratio, and accepts genuine allocation ratio.
+    cli_inputs = iter(
+        [
+            # enrollment_n attempt 1: "at 32 sites" -> rejected (enrollment_context_missing)
+            "32",
+            "at 32 sites",
+            # enrollment_n attempt 2: overlapping randomized + analyzed -> rejected (overlapping_population_sum)
+            "220",
+            "120 patients were randomized and 100 were analyzed",
+            # enrollment_n attempt 3: valid disjoint arms sum 145 + 75 = 220 -> accepted
+            "220",
+            "letermovir (n = 145) or placebo (n = 75)",
+            # study_phase, is_randomized, masking_level
+            "null",
+            "null",
+            "null",
+            # arm_count attempt 1: screening-to-eligibility ratio -> rejected (non_allocation_ratio)
+            "2",
+            "screening-to-eligibility ratio of 3:1",
+            # arm_count attempt 2: genuine 2:1 allocation ratio -> accepted
+            "2",
+            "randomly assigned 2:1 to letermovir (n = 145) or placebo (n = 75)",
+            # intervention_type, note, summary
+            "null",
+            "",
+            "Repaired with field-specific numeric evidence.",
+        ]
+    )
+    repaired = run_gold_audit_session(
+        queue_path=gold_queue_path,
+        output_path=gold_out_path,
+        linkage_path=linkage_path,
+        reviewer="Dr. Reviewer",
+        input_fn=lambda _p: next(cli_inputs),
+    )
+    out = capsys.readouterr().out
+    assert "enrollment_context_missing" in out
+    assert "overlapping_population_sum" in out
+    assert "non_allocation_ratio" in out
+    assert len(repaired) == 1
+    assert repaired[0].fields["enrollment_n"].gold_value == 220
+    assert repaired[0].fields["arm_count"].gold_value == 2
+    assert build_benchmark_report(data_dir, art_dir)["n_gold_audited_trials"] == 1

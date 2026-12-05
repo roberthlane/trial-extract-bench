@@ -120,8 +120,24 @@ _NUM_WORD_ALL: frozenset[str] = (
     frozenset(_NUM_WORD_UNITS) | frozenset(_NUM_WORD_TENS) | frozenset(_NUM_WORD_SCALES) | {"and"}
 )
 
+_CARDINAL_WORD_PATTERN = (
+    r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
+    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)"
+)
+
+_NON_PARTICIPANT_UNIT_WORDS = (
+    r"(?:sites?|cent(?:er|re)s?|hospitals?|clinics?|institutions?|practices?|"
+    r"departments?|wards?|countries|nations?|regions?|states?|cities|locations?|facilities|"
+    r"arms?|groups?|cohorts?|regimens?|therapies|periods?|cycles?|courses?|"
+    r"doses?|actuations?|injections?|infusions?|tablets?|capsules?|pills?|puffs?|"
+    r"visits?|trials?|studies|deaths?|events?|episodes?|exacerbations?|infections?|"
+    r"lesions?|eyes?|limbs?|samples?|specimens?|biopsies|scans?|lines?|grades?|"
+    r"stages?|scores?|points?|times?|steps?|folds?|mmhg|bpm|kg|cm|mm|dl|units?)"
+)
+
 _NON_ENROLLMENT_CLEANUP_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\b\d+(?::\d+)+\b"),  # allocation ratios like 1:1, 2:1
+    re.compile(r"\b\d+(?::\d+)+\b"),  # allocation/other ratios like 1:1, 2:1
     re.compile(r"\b\d+\.\d+\s*%?"),  # decimals like 58.0, 79.3%
     re.compile(r"\b\d+(?:,\d{3})*\s*%"),  # percentages like 86%
     re.compile(r"\baged?\s*\d+\s*[-–to]+\s*\d+\b", re.IGNORECASE),  # aged 39-49
@@ -130,8 +146,9 @@ _NON_ENROLLMENT_CLEANUP_PATTERNS: tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(?:[<>≥≤]=?\s*)?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*[-–]?\s*"
-        r"(?:years?|months?|weeks?|days?|hours?)\b",
+        r"\b(?:[<>≥≤]=?\s*)?(?:\d+(?:,\d{3})*|"
+        + _CARDINAL_WORD_PATTERN
+        + r")\s*[-–]?\s*(?:years?|months?|weeks?|days?|hours?|minutes?)\b",
         re.IGNORECASE,
     ),
     re.compile(
@@ -142,10 +159,54 @@ _NON_ENROLLMENT_CLEANUP_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bphase\s+(?:[1-4](?:/[1-4])?|i{1,3}v?)\b", re.IGNORECASE),
     re.compile(r"\b\d+-[a-z]{3,}\b", re.IGNORECASE),  # chemical isotopes like 18-fluorodeoxyglucose
     re.compile(r"\b(?:cohort|group|arm)\s+\d+[a-z]?\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:[<>≥≤]=?\s*)?(?:\d+(?:,\d{3})*|"
+        + _CARDINAL_WORD_PATTERN
+        + r")\s*[-–]?\s*"
+        + _NON_PARTICIPANT_UNIT_WORDS
+        + r"\b",
+        re.IGNORECASE,
+    ),
+)
+
+_ENROLLMENT_PARTICIPANT_CONTEXT_RE = re.compile(
+    r"(?:\b(?:patients?|participants?|subjects?|people|persons?|adults?|children|men|women|"
+    r"individuals?|veterans?|responders?|youth|infants?|neonates?|adolescents?|asthmatics?|"
+    r"cases?|controls?|volunteers?|enrol(?:l|led|ling|ment|ed)|randomi[sz](?:ed|ing|ation)|"
+    r"randomly\s+(?:assigned|allocated|divided))\b|\bn\s*=\s*\d+)",
+    re.IGNORECASE,
+)
+
+# Population-flow / subset / analysis-set cues indicating numbers may represent overlapping
+# participant subsets (e.g. randomized vs analyzed/completed/screened) that must NEVER be summed.
+_OVERLAPPING_POPULATION_CUE_RE = re.compile(
+    r"\b(?:screened|eligible|ineligible|excluded|analy[sz]ed|"
+    r"(?:primary|final|full|efficacy|safety|per[- ]protocol|intention[- ]to[- ]treat|m?itt)\s+"
+    r"(?:analysis\s+)?(?:population|set|cohort)|analysis\s+(?:population|set|cohort)|"
+    r"per[- ]protocol|intention[- ]to[- ]treat|m?itt|evaluable|evaluated\s+for|assessed\s+for|"
+    r"completed|completers?|finished|discontinued|withdr(?:ew|awn)|dropped\s+out|"
+    r"lost\s+to\s+follow|remained|remaining|followed\s+up|"
+    r"of\s+(?:the|whom|these|those)|out\s+of|among\s+(?:the|whom|these|those)|"
+    r"subset|subsample|subcohort|included\s+in\s+(?:the\s+)?(?:[\w-]+\s+)?analysis)\b",
+    re.IGNORECASE,
+)
+
+# Demonstrably disjoint group/arm/control cues required before summing multiple enrollment numbers.
+_DISJOINT_GROUP_SUM_CUE_RE = re.compile(
+    r"\b(?:either\b[^.;\n]{0,80}\bor\b|"
+    r"placebo|healthy\s+controls?|controls?|versus|vs\.?|"
+    r"arm\s+[a-z0-9]|group\s+[a-z0-9]|cohort\s+[a-z0-9]|"
+    r"(?:in\s+the\s+[\w-]+\s+(?:group|arm|cohort))|"
+    r"assigned\s+to|allocated\s+to|randomi[sz]ed\s+to)\b",
+    re.IGNORECASE,
 )
 
 _ARABIC_INT_RE = re.compile(r"(?<![A-Za-z0-9.])(\d{1,3}(?:,\d{3})+|\d+)(?![A-Za-z0-9.])")
 _EXPLICIT_N_EQ_RE = re.compile(r"\bn\s*=\s*(\d{1,3}(?:,\d{3})+|\d+)\b", re.IGNORECASE)
+_DISJOINT_N_EQ_SEP_RE = re.compile(
+    r"\bn\s*=\s*\d+(?:,\d{3})*[^.;\n]{0,80}(?:,?\s*(?:or|and)\b|;)\s*[^.;\n]{0,80}\bn\s*=\s*\d+",
+    re.IGNORECASE,
+)
 _PER_GROUP_N_RE = re.compile(
     r"(?:\bn\s*=\s*)?(\d{1,3}(?:,\d{3})+|\d+)\s+(?:per|in\s+each)\s+"
     r"(?:[\w-]+\s+){0,2}(?:group|arm|cohort)\b",
@@ -153,6 +214,37 @@ _PER_GROUP_N_RE = re.compile(
 )
 _SINGLE_ARM_RE = re.compile(r"\b(?:single|one|1)[- ]arm\b", re.IGNORECASE)
 _ALLOC_RATIO_RE = re.compile(r"\b(\d+(?::\d+)+)\b")
+_ALLOCATION_RATIO_CONTEXT_RE = re.compile(
+    r"\b(?:randomi[sz](?:ed|ing|ation)|randomly\s+(?:assigned|allocated|divided)|"
+    r"allocat(?:ed|ion)|assigned|assigning|arms?|groups?|cohorts?|regimens?|therapies|"
+    r"treatments?|placebo|versus|vs\.?|to\s+receive)\b",
+    re.IGNORECASE,
+)
+_NON_ALLOCATION_RATIO_CONTEXT_RE = re.compile(
+    r"\b(?:screen(?:ed|ing)(?:[- ]to[- ]|[:/])eligib(?:le|ility)|"
+    r"eligib(?:le|ility)(?:[- ]to[- ]|[:/])screen(?:ed|ing)|"
+    r"screen(?:ed|ing)\s+(?:to|versus|vs\.?|/)\s+eligib(?:le|ility)|"
+    r"(?:screen(?:ed|ing)|eligib(?:le|ility)|screen[- ]fail|male|female|men|women|sex|gender|"
+    r"hazard|odds|risk|rate|incidence|prevalence|mortality|response|benefit|cost|aspect|"
+    r"contrast|signal|noise|dilution|molar|mass|weight|volume|albumin|creatinine|protein|"
+    r"lipid|cholesterol|staff|nurse|physician|doctor|patient[- ]to[- ][\w-]+|"
+    r"case[- ]to[- ][\w-]+|control[- ]to[- ][\w-]+)\s*(?:[- ]to[- ][\w-]+\s*)?ratio|"
+    r"ratio\s+of\s+(?:screen(?:ed|ing)|eligib(?:le|ility)|males?|females?|men|women|sex|"
+    r"events?|deaths?|cases?|albumin|creatinine)|"
+    r"(?:male|female|sex|gender)\s*:\s*(?:female|male))\b",
+    re.IGNORECASE,
+)
+_ARM_ENUMERATION_CONTEXT_RE = re.compile(
+    r"(?:\b(?:arms?|groups?|cohorts?|regimens?|therapies|placebo|versus|vs\.?|crossover|"
+    r"intervention|control|either|or|capsules?|cycles?|side)\b|\bn\s*=\s*\d+)",
+    re.IGNORECASE,
+)
+_NON_ARM_SITE_UNIT_RE = re.compile(
+    r"\b(?:\d+(?:,\d{3})*|"
+    + _CARDINAL_WORD_PATTERN
+    + r")\s*[-–]?\s*(?:sites?|cent(?:er|re)s?|hospitals?|clinics?|institutions?|countries|nations?)\b",
+    re.IGNORECASE,
+)
 _EXPLICIT_ARM_COUNT_RE = re.compile(
     r"\b([a-z0-9-]+)\s+(?:(?:different|treatment|study|dose|active|experimental|"
     r"intervention|parallel)\s+){0,2}(?:arms?|groups?|regimens?|therapies|cohorts?|periods?)\b",
@@ -258,13 +350,18 @@ def verify_gold_field_evidence(
     """Run shared verbatim substring AND field-aware numeric evidence checks for one stated gold field.
 
     - Enforces exact verbatim substring presence in ``article_title`` or ``abstract_text``.
-    - For ``enrollment_n`` (int), verifies that ``gold_value`` is supported by Arabic integers,
-      spelled-out English cardinals, explicit ``n = X`` sums, participant-count sums, or
-      ``per group/arm/cohort`` multiples after removing dosages, percentages, decimals, ratios,
-      age ranges, and time durations; flags multi-number/implicit-arithmetic quotes for human review.
-    - For ``arm_count`` (int), rejects contradictions against unambiguous ``single-arm``,
-      ``N arms/groups/regimens/periods``, or allocation-ratio cues (e.g. ``1:1``, ``1:1:1``), and
-      routes prose-enumerated treatment lists without an explicit count/ratio to human review.
+    - For ``enrollment_n`` (int), requires participant-count or enrollment context, strips
+      non-participant units (sites, centers, hospitals, dosages, percentages, decimals, ratios,
+      age ranges, isotopes, and durations), and verifies that ``gold_value`` is supported by
+      Arabic integers, spelled-out English cardinals, demonstrably disjoint group sums (never
+      summing overlapping screened/randomized/analysis/completed populations), or
+      ``per group/arm/cohort`` multiples; routes ambiguous multi-number or disjoint-cohort sums
+      to human review.
+    - For ``arm_count`` (int), requires treatment-allocation context for ratios (rejecting
+      non-allocation ratios such as screening-to-eligibility or sex/risk ratios and site counts),
+      rejects contradictions against unambiguous ``single-arm``, ``N arms/groups/regimens/periods``,
+      or allocation-ratio cues (e.g. ``1:1``, ``1:1:1``), and routes prose-enumerated treatment
+      lists without an explicit count/ratio to human review.
     - For categorical/boolean fields, verifies exact verbatim substring presence; semantic
       entailment remains a human judgment under ``docs/AUDIT_CODEBOOK.md``.
     """
@@ -283,6 +380,17 @@ def verify_gold_field_evidence(
         and isinstance(gold_value, int)
         and not isinstance(gold_value, bool)
     ):
+        if not _ENROLLMENT_PARTICIPANT_CONTEXT_RE.search(evidence_quote):
+            return GoldEvidenceCheckResult(
+                ok=False,
+                status="enrollment_context_missing",
+                needs_human_review=True,
+                detail=(
+                    f"enrollment_n={gold_value} quote lacks participant-count or enrollment context "
+                    "(e.g. patients/participants/enrolled/randomized/n=); copy a verbatim quote "
+                    "stating participant enrollment rather than site, center, or non-participant counts."
+                ),
+            )
         cleaned = _strip_non_enrollment_numbers(evidence_quote)
         for m in _PER_GROUP_N_RE.finditer(cleaned):
             per_n = int(m.group(1).replace(",", ""))
@@ -308,8 +416,9 @@ def verify_gold_field_evidence(
                 status="numeric_unverified",
                 needs_human_review=True,
                 detail=(
-                    f"enrollment_n={gold_value} quote contains no numeric enrollment evidence; "
-                    "copy a verbatim quote stating the participant count."
+                    f"enrollment_n={gold_value} quote contains no participant-count numeric evidence "
+                    "after removing non-participant units (sites, centers, durations, dosages, ratios, "
+                    "percentages); copy a verbatim quote stating the participant count."
                 ),
             )
         distinct = sorted(set(all_nums))
@@ -330,20 +439,49 @@ def verify_gold_field_evidence(
         explicit_ns = [
             int(m.group(1).replace(",", "")) for m in _EXPLICIT_N_EQ_RE.finditer(cleaned)
         ]
+        has_overlap_cue = bool(_OVERLAPPING_POPULATION_CUE_RE.search(evidence_quote))
+        has_disjoint_cue = bool(
+            _DISJOINT_GROUP_SUM_CUE_RE.search(evidence_quote)
+            or _DISJOINT_N_EQ_SEP_RE.search(evidence_quote)
+        )
         if len(explicit_ns) >= 2 and sum(explicit_ns) == gold_value:
-            return GoldEvidenceCheckResult(
-                ok=True, status="unambiguous_numeric_sum", needs_human_review=False
-            )
+            if has_overlap_cue:
+                return GoldEvidenceCheckResult(
+                    ok=False,
+                    status="overlapping_population_sum",
+                    needs_human_review=True,
+                    detail=(
+                        f"enrollment_n={gold_value} sums potentially overlapping populations "
+                        f"({explicit_ns}) in a quote mentioning screening, analysis, or completion "
+                        "subsets; sum only demonstrably disjoint groups under codebook-v2 Rule 3.1."
+                    ),
+                )
+            if has_disjoint_cue:
+                return GoldEvidenceCheckResult(
+                    ok=True, status="unambiguous_numeric_sum", needs_human_review=False
+                )
         if len(all_nums) >= 2 and sum(all_nums) == gold_value:
-            return GoldEvidenceCheckResult(
-                ok=True,
-                status="numeric_ambiguous_sum",
-                needs_human_review=True,
-                detail=(
-                    f"enrollment_n={gold_value} equals the sum of quote numbers {all_nums}; "
-                    "confirm additive cohort counts by human review under codebook-v2 Rule 3.1."
-                ),
-            )
+            if has_overlap_cue:
+                return GoldEvidenceCheckResult(
+                    ok=False,
+                    status="overlapping_population_sum",
+                    needs_human_review=True,
+                    detail=(
+                        f"enrollment_n={gold_value} sums potentially overlapping populations "
+                        f"({all_nums}) in a quote mentioning screening, analysis, or completion "
+                        "subsets; sum only demonstrably disjoint groups under codebook-v2 Rule 3.1."
+                    ),
+                )
+            if has_disjoint_cue:
+                return GoldEvidenceCheckResult(
+                    ok=True,
+                    status="numeric_ambiguous_sum",
+                    needs_human_review=True,
+                    detail=(
+                        f"enrollment_n={gold_value} equals the sum of disjoint cohort counts {all_nums}; "
+                        "confirm additive cohort counts by human review under codebook-v2 Rule 3.1."
+                    ),
+                )
         return GoldEvidenceCheckResult(
             ok=False,
             status="numeric_mismatch",
@@ -362,10 +500,23 @@ def verify_gold_field_evidence(
         explicit_counts: set[int] = set()
         if _SINGLE_ARM_RE.search(evidence_quote):
             explicit_counts.add(1)
+        has_non_allocation_ratio = False
+        has_unqualified_ratio = False
+        has_alloc_quote_context = bool(_ALLOCATION_RATIO_CONTEXT_RE.search(evidence_quote))
         for m in _ALLOC_RATIO_RE.finditer(evidence_quote):
             parts = m.group(1).split(":")
-            if all(int(p) <= 10 for p in parts):
+            if not all(int(p) <= 10 for p in parts):
+                continue
+            local_window = evidence_quote[
+                max(0, m.start() - 75) : min(len(evidence_quote), m.end() + 45)
+            ]
+            if _NON_ALLOCATION_RATIO_CONTEXT_RE.search(local_window):
+                has_non_allocation_ratio = True
+                continue
+            if has_alloc_quote_context:
                 explicit_counts.add(len(parts))
+            else:
+                has_unqualified_ratio = True
         for m in _EXPLICIT_ARM_COUNT_RE.finditer(evidence_quote):
             tok = m.group(1).lower()
             if tok.isdigit():
@@ -397,6 +548,39 @@ def verify_gold_field_evidence(
                 detail=(
                     f"arm_count={gold_value} contradicts unambiguous arm-count/ratio evidence "
                     f"in quote (extracted counts: {sorted(explicit_counts)})."
+                ),
+            )
+        if has_non_allocation_ratio and not _ARM_ENUMERATION_CONTEXT_RE.search(evidence_quote):
+            return GoldEvidenceCheckResult(
+                ok=False,
+                status="non_allocation_ratio",
+                needs_human_review=True,
+                detail=(
+                    f"arm_count={gold_value} quote cites a non-allocation ratio (e.g. screening, "
+                    "eligibility, sex, or risk ratio) rather than a treatment allocation ratio; "
+                    "copy a verbatim quote describing trial arms or randomization allocation."
+                ),
+            )
+        if has_unqualified_ratio and not _ARM_ENUMERATION_CONTEXT_RE.search(evidence_quote):
+            return GoldEvidenceCheckResult(
+                ok=False,
+                status="arm_count_unverified",
+                needs_human_review=True,
+                detail=(
+                    f"arm_count={gold_value} quote contains a ratio without treatment-allocation "
+                    "or arm context; copy a verbatim quote stating randomization allocation or arms."
+                ),
+            )
+        if _NON_ARM_SITE_UNIT_RE.search(evidence_quote) and not _ARM_ENUMERATION_CONTEXT_RE.search(
+            evidence_quote
+        ):
+            return GoldEvidenceCheckResult(
+                ok=False,
+                status="arm_count_unverified",
+                needs_human_review=True,
+                detail=(
+                    f"arm_count={gold_value} quote cites site/center counts rather than trial arms; "
+                    "copy a verbatim quote stating treatment arms or allocation."
                 ),
             )
         return GoldEvidenceCheckResult(
