@@ -354,53 +354,98 @@ _PRIOR_BACKGROUND_PREFIX_RE = re.compile(
 )
 
 _POOLED_ROLE_RE = re.compile(
-    r"\b(pooled\s+analysis|integrated\s+analysis\s+of\s+(?:two|three|multiple)|"
-    r"across\s+(?:two|three|multiple)\s+(?:phase|trials|studies)|"
-    r"results\s+from\s+(?:two|three)\s+(?:phase|randomi[sz]ed|multicentre|multicenter))\b",
+    r"\b(pooled\s+analysis\s+(?:of|across)\s+(?:two|three|four|multiple|both|the\s+(?:two|three|four))|"
+    r"pooled\s+(?:phase\s+[1234iv]+\s+)?analysis\b|"
+    r"integrated\s+analysis\s+of\s+(?:two|three|four|multiple|both)|"
+    r"across\s+(?:two|three|four|multiple|both)\s+(?:[\w,-]+\s+){0,4}(?:phase|trials|studies)|"
+    r"results\s+from\s+(?:two|three|four)\s+(?:[\w,-]+\s+){0,5}(?:phase|randomi[sz]ed|multicentre|multicenter|trials|studies))\b",
     re.IGNORECASE,
 )
 
-# Sentences explicitly disclaiming or deferring a pooled/combined/integrated analysis to another report.
+# Sentences explicitly disclaiming, deferring, or planning a future pooled/combined analysis
+# (distinguished from completed "we conducted/performed/report a planned pooled analysis").
 _DEFERRED_OR_EXCLUDED_POOLING_RE = re.compile(
     r"\b(?:"
     r"(?:pooled|combined|integrated|joint)\s+(?:[\w-]+\s+){0,3}"
     r"(?:analys(?:is|es)|results?|outcomes?|efficacy|safety|data|evaluation|assessment)"
-    r"[^.;\n]{0,80}"
+    r"[^.;\n]{0,90}"
     r"(?:(?:was|were|is|are|has\s+been|have\s+been|will\s+be)\s+"
     r"(?:reserved|deferred|planned|scheduled|slated|intended|postponed|saved|set\s+aside|"
-    r"excluded|omitted|not\s+(?:reported|presented|included|performed|conducted|shown|described|provided|available))|"
+    r"pending|forthcoming|excluded|omitted|"
+    r"not\s+(?:reported|presented|included|performed|conducted|shown|described|provided|available))|"
     r"(?:will\s+be|to\s+be|is\s+being|are\s+being|was|were|are|is)\s+"
     r"(?:reported|published|presented|described|analy[sz]ed|conducted|performed)\s+"
-    r"(?:separately|elsewhere|in\s+(?:another|a\s+separate|a\s+future|a\s+subsequent|a\s+later|a\s+companion)\s+"
+    r"(?:separately|elsewhere|later|after\s+completion|once\s+follow[- ]?up|"
+    r"in\s+(?:another|a\s+separate|a\s+future|a\s+subsequent|a\s+later|a\s+companion)\s+"
     r"(?:publication|report|paper|article|manuscript|study))|"
     r"reserved\s+for\s+(?:another|a\s+separate|a\s+future|a\s+subsequent|a\s+later|a\s+companion)\s+"
     r"(?:publication|report|paper|article|manuscript|study))"
+    r"|pooling\s+(?:across|of|from)\s+[^.;\n]{0,70}"
+    r"(?:is|are|was|were|will\s+be)\s+(?:planned|deferred|reserved|scheduled|pending|postponed|"
+    r"conducted\s+(?:later|separately|after|once))"
+    r"|(?:we\s+)?(?:plan|planned|intend|intended|aim|expect|will)\s+to\s+"
+    r"(?:pool|combine|integrate)\b"
     r"|(?:reserved|deferred|postponed|set\s+aside|excluded|omitted|"
     r"(?:did|do|does)\s+not\s+(?:report|present|include|perform|conduct|pool))"
     r"\s+(?:the\s+|a\s+|an\s+)?(?:pooled|combined|integrated|joint)\s+(?:[\w-]+\s+){0,3}"
     r"(?:analys(?:is|es)|results?|outcomes?|efficacy|safety|data)"
     r"|no\s+(?:pooled|combined|integrated)\s+(?:[\w-]+\s+){0,3}"
     r"(?:analys(?:is|es)|results?|outcomes?|efficacy|safety|data)"
-    r"|(?:did|do)\s+not\s+pool\b"
+    r"|(?:did|do|does)\s+not\s+pool\b"
+    r")\b",
+    re.IGNORECASE,
+)
+
+# Intra-trial pooling across patient strata, subgroups, cohorts, arms, or centers within one study
+# (must NOT be misread as multi-trial pooling across distinct NCTs).
+_SINGLE_TRIAL_STRATA_POOLING_RE = re.compile(
+    r"\b(?:"
+    r"(?:pooled|combined|integrated)\s+(?:[\w-]+\s+){0,3}"
+    r"(?:analys(?:is|es)|data|results?|outcomes?|efficacy|safety|population|cohort)\s+"
+    r"(?:across|of|from)\s+(?:(?:all|both|the|patient|participant|subject|biomarker|risk|"
+    r"age|sex|dose|treatment|geographic|regional|clinical|histologic|molecular|baseline|study)\s+){0,3}"
+    r"(?:strata|stratum|subgroups?|subpopulations?|subcohorts?|cohorts?|arms?|groups?|"
+    r"regimens?|doses?|centers?|centres?|sites?|regions?|countries)"
+    r"|(?:we\s+)?(?:pooled|combined)\s+(?:data|results|outcomes|efficacy|safety|patients|participants)\s+"
+    r"(?:across|from|of)\s+(?:(?:all|both|the|patient|participant|biomarker|risk|age|dose|treatment|study)\s+){0,3}"
+    r"(?:strata|stratum|subgroups?|subpopulations?|subcohorts?|cohorts?|arms?|groups?|"
+    r"regimens?|doses?|centers?|centres?|sites?|regions?|countries)"
     r")\b",
     re.IGNORECASE,
 )
 
 # Affirmative evidence that multiple/pooled trials contributed results to THIS publication
-# (bare co-registration in a Trial registration footer alone does NOT satisfy this).
+# (bare co-registration in a Trial registration footer alone and intra-trial strata pooling do NOT satisfy this).
 _MULTI_TRIAL_RESULTS_EVIDENCE_RE = re.compile(
     r"\b(?:"
     r"(?:pooled|combined|integrated)\s+(?:(?:phase\s+[1234iv]+|randomi[sz]ed|efficacy|safety)\s+){0,2}"
-    r"(?:analys(?:is|es)|data|results?|outcomes?|efficacy|safety|population|cohort)|"
-    r"(?:we|here(?:in)?\s+we)\s+(?:pooled|combined|did|conducted|performed|report(?:ed)?\s+on|present(?:ed)?)\s+"
+    r"(?:analys(?:is|es)|data|results?|outcomes?|efficacy|safety|population|cohort)\s+"
+    r"(?:of|from|across)\s+(?:(?:the|two|three|four|multiple|both|all)\s+)?(?:[\w,-]+\s+){0,6}"
+    r"(?:trials|studies|NCT\d{8})"
+    r"|(?:we|here(?:in)?\s+we)\s+(?:pooled|combined|integrated)\s+"
+    r"(?:(?:data|results|outcomes|efficacy|safety)\s+(?:from|of|across)\s+)?"
+    r"(?:(?:only|solely|exclusively)\s+)?(?:(?:from|of|across)\s+)?"
+    r"(?:(?:two|three|four|multiple|both|all)\s+(?:[\w,-]+\s+){0,6}(?:trials|studies)|"
+    r"NCT\d{8}\b[^.;\n]{0,40}\bNCT\d{8}\b)"
+    r"|(?:we|here(?:in)?\s+we)\s+(?:did|conducted|performed|report(?:ed)?\s+on|present(?:ed)?)\s+"
     r"(?:(?:data|results|outcomes|efficacy)\s+(?:from|of|across)\s+)?"
-    r"(?:two|three|four|multiple|both)\s+(?:[\w,-]+\s+){0,6}(?:trials|studies)|"
-    r"(?:results|outcomes|findings|data|efficacy|safety)\s+(?:from|of|across)\s+"
-    r"(?:(?:the|two|three|four|multiple|both)\s+)?(?:[\w,-]+\s+){0,8}(?:trials|studies)|"
-    r"(?:both|all\s+(?:two|three|four))\s+(?:[\w-]+\s+){0,3}(?:trials|studies)\s+"
-    r"(?:were|enrolled|randomi[sz]ed|included|evaluated|assessed|met|achieved|showed|demonstrated|contributed)|"
-    r"composite\b[^.;\n]{0,60}\b(?:trial|study)"
+    r"(?:two|three|four|multiple|both)\s+(?:[\w,-]+\s+){0,6}(?:trials|studies)"
+    r"|(?:results|outcomes|findings|data|efficacy|safety)\s+(?:from|of|across)\s+"
+    r"(?:(?:the|two|three|four|multiple|both)\s+)?(?:[\w,-]+\s+){0,8}(?:trials|studies)"
+    r"|(?:both|all\s+(?:two|three|four))\s+(?:[\w-]+\s+){0,3}(?:trials|studies)\s+"
+    r"(?:were|enrolled|randomi[sz]ed|included|evaluated|assessed|met|achieved|showed|demonstrated|contributed)"
+    r"|composite\b[^.;\n]{0,60}\b(?:trial|study)"
     r")\b",
+    re.IGNORECASE,
+)
+
+# Plural trial/study reference used to confirm that a title-level "Pooled Analysis" actually spans
+# multiple trials rather than pooling patient strata inside one trial.
+_PLURAL_TRIALS_CUE_RE = re.compile(
+    r"\b(?:two|three|four|multiple|both|these)\s+(?:[\w,-]+\s+){0,6}(?:trials|studies)\b|"
+    r"\bcomposite\b[^.;\n]{0,60}\b(?:trial|study)\b|"
+    r"\b(?:pooled|combined|integrated)\s+(?:[\w-]+\s+){0,3}(?:analys(?:is|es)|data|results?|outcomes?|efficacy|safety)\s+"
+    r"(?:from|of|across)\s+[^.;\n]{0,40}\bNCT\d{8}\b[^.;\n]{0,30}\bNCT\d{8}\b",
     re.IGNORECASE,
 )
 
@@ -409,42 +454,84 @@ _MULTI_TRIAL_TITLE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Sentences explicitly excluding a specific NCT from the results reported in THIS publication.
+_TRIAL_COUNT_WORDS: dict[str, int] = {
+    "two": 2,
+    "2": 2,
+    "both": 2,
+    "three": 3,
+    "3": 3,
+    "four": 4,
+    "4": 4,
+}
+
+_STATED_MULTI_TRIAL_COUNT_RE = re.compile(
+    r"\b(two|three|four|both|2|3|4)\s+(?:[\w,-]+\s+){0,5}(?:trials|studies)\b",
+    re.IGNORECASE,
+)
+
+# Sentences explicitly excluding a specific NCT from contributing to or appearing in THIS report.
 _EXCLUDED_NCT_PREDICATE_RE = (
-    r"(?:(?:are|is|was|were|will|remain|remains|have|has)\s+"
-    r"(?:not\s+(?:be\s+)?(?:reported|presented|included|analy[sz]ed|evaluated|shown|described|covered|available|pooled)"
-    r"(?:\s+(?:here|in\s+this\s+(?:report|paper|article|publication|manuscript|study|analysis)))?|"
-    r"(?:be\s+|been\s+)?(?:excluded|omitted)\s+from\s+(?:this\s+(?:report|paper|article|publication|manuscript|study|analysis)|here)|"
+    r"(?:"
+    r"(?:did|do|does|could|would|should|will)\s+not\s+"
+    r"(?:contribute|provide|supply|furnish|yield|participate|enter|appear|report|present|include|pool)"
+    r"|(?:failed|unable)\s+to\s+(?:contribute|provide|supply|participate|enroll|enrol)"
+    r"|(?:contributed|provided|supplied|yielded|enrolled|enroled)\s+(?:no|zero|0)\s+"
+    r"(?:data|patients?|participants?|subjects?|results?|outcomes?|cases?|events?|observations?)"
+    r"|(?:has|have|had)\s+(?:not\s+contributed|(?:no|zero)\s+(?:data|patients?|participants?|results?|outcomes?))"
+    r"|(?:are|is|was|were|will|remain|remains|have|has)\s+"
+    r"(?:not\s+(?:be\s+)?(?:reported|presented|included|analy[sz]ed|evaluated|shown|described|covered|"
+    r"available|pooled|combined|integrated|incorporated|used|contributing|part\s+of)"
+    r"(?:\s+(?:here|in\s+this\s+(?:report|paper|article|publication|manuscript|study|analysis)|"
+    r"in\s+the\s+(?:pooled\s+|combined\s+|integrated\s+)?(?:analysis|report|dataset|cohort)))?|"
+    r"(?:be\s+|been\s+)?(?:excluded|omitted|removed|withheld|dropped|withdrawn|left\s+out)\s+from\s+"
+    r"(?:this\s+(?:report|paper|article|publication|manuscript|study|analysis)|"
+    r"the\s+(?:pooled\s+|combined\s+|integrated\s+)?(?:analysis|report|dataset|cohort)|here)|"
     r"(?:be\s+|been\s+)?(?:reported|published|presented|described|analy[sz]ed)\s+"
     r"(?:separately|elsewhere|in\s+(?:another|a\s+separate|a\s+future|a\s+subsequent|a\s+later|a\s+companion)\s+"
     r"(?:publication|report|paper|article|manuscript|study))|"
     r"(?:be\s+|been\s+)?(?:reserved|deferred|planned|scheduled|slated|postponed|pending|ongoing)\s+"
     r"(?:for\s+(?:another|a\s+separate|a\s+future|a\s+subsequent|a\s+later|a\s+companion)\s+"
-    r"(?:publication|report|paper|article|manuscript|study)|and\s+not\s+(?:reported|presented|included)))|"
-    r"not\s+(?:reported|presented|included|analy[sz]ed)\s+(?:here|in\s+this\s+(?:report|paper|article|publication|manuscript|study|analysis)))"
+    r"(?:publication|report|paper|article|manuscript|study)|and\s+not\s+(?:reported|presented|included|pooled)))|"
+    r"not\s+(?:reported|presented|included|analy[sz]ed|pooled|combined|contributing)\s+"
+    r"(?:here|in\s+this\s+(?:report|paper|article|publication|manuscript|study|analysis)|"
+    r"in\s+the\s+(?:pooled\s+|combined\s+)?analysis)"
+    r")"
 )
 
 _EXCLUDED_FROM_REPORT_AFTER_NCT_RE = re.compile(
-    r"\b(NCT\d{8})\b[^.;\n]{0,55}\b" + _EXCLUDED_NCT_PREDICATE_RE + r"\b",
+    r"\b(NCT\d{8})\b[^.;\n]{0,65}\b" + _EXCLUDED_NCT_PREDICATE_RE + r"\b",
     re.IGNORECASE,
 )
 
 _EXCLUDED_FROM_REPORT_BEFORE_NCT_RE = re.compile(
-    r"\b(?:(?:we\s+(?:did|do)\s+not|not)\s+(?:report|present|include|analy[sz]e|pool)|"
-    r"(?:excluding|omitting|without)\s+(?:(?:results|data|outcomes|findings|patients|participants)\s+(?:from|for|of)\s+)?)"
-    r"[^.;\n]{0,45}\b(NCT\d{8})\b",
+    r"\b(?:(?:we\s+(?:did|do)\s+not|did\s+not|do\s+not|not)\s+"
+    r"(?:report|present|include|analy[sz]e|pool|combine|integrate|incorporate|use)|"
+    r"(?:excluding|omitting|without|except(?:\s+for)?)\s+"
+    r"(?:(?:any\s+)?(?:results|data|outcomes|findings|patients|participants)\s+(?:from|for|of)\s+)?|"
+    r"(?:no|zero)\s+(?:results|data|outcomes|findings|patients|participants)\s+(?:from|for|of)\s+)"
+    r"[^.;\n]{0,55}\b(NCT\d{8})\b",
     re.IGNORECASE,
 )
 
-_ONLY_REPORTED_NCT_RE = re.compile(
-    r"\b(?:(?:here(?:in)?|in\s+this\s+(?:report|paper|article|publication|manuscript))\s+"
-    r"(?:we\s+)?(?:report|present|describe|include|analy[sz]e)\s+"
-    r"(?:(?:results|data|outcomes|findings)\s+)?(?:only|solely|exclusively)\s+(?:for|from|of)?\s*|"
-    r"(?:only|solely|exclusively)\s+(?:(?:results|data|outcomes|findings)\s+(?:for|from|of)\s+)?)?"
-    r"(?:(?:here(?:in)?\s+we\s+(?:report|present)|this\s+(?:report|paper|article|publication)\s+(?:reports|presents))\s+"
-    r"(?:(?:results|data|outcomes)\s+)?(?:only|solely|exclusively)\s+(?:for|from|of)\s+\(?(NCT\d{8})\b|"
-    r"(?:only|solely|exclusively)\s+(?:(?:results|data|outcomes)\s+(?:for|from|of)\s+)?\(?(NCT\d{8})\b"
-    r"[^.;\n]{0,35}\b(?:is|are|was|were)\s+(?:reported|presented|included|analy[sz]ed)\s+(?:here|in\s+this))",
+_NCT_LIST_PATTERN = r"\(?NCT\d{8}\)?(?:\s*(?:,|;|/|\band\b|&)\s*(?:\band\b\s*)?\(?NCT\d{8}\)?)*"
+
+_ONLY_REPORTED_NCT_LIST_RE = re.compile(
+    r"\b(?:"
+    r"(?:here(?:in)?\s+(?:we\s+)?|in\s+this\s+(?:report|paper|article|publication|manuscript|analysis)\s+(?:we\s+)?|"
+    r"this\s+(?:report|paper|article|publication|analysis)\s+|we\s+)"
+    r"(?:report|reports|reported|present|presents|presented|include|includes|included|"
+    r"analy[sz]e|analy[sz]es|analy[sz]ed|pool|pools|pooled|combine|combines|combined|"
+    r"integrate|integrates|integrated|evaluate|evaluates|evaluated)\s+"
+    r"(?:(?:the\s+)?(?:results|data|outcomes|findings|efficacy|safety)\s+)?"
+    r"(?:(?:from|for|of|across)\s+)?(?:only|solely|exclusively)\s+(?:(?:from|for|of|across)\s+)?"
+    r"(" + _NCT_LIST_PATTERN + r")"
+    r"|(?:restricted|limited|confined)\s+to\s+(?:(?:data|results|outcomes)\s+(?:from|for|of)\s+)?"
+    r"(" + _NCT_LIST_PATTERN + r")"
+    r"|(?:only|solely|exclusively)\s+(?:(?:results|data|outcomes|findings)\s+(?:from|for|of)\s+)?"
+    r"(" + _NCT_LIST_PATTERN + r")"
+    r"[^.;\n]{0,45}\b(?:is|are|was|were|contributed)\s+"
+    r"(?:reported|presented|included|analy[sz]ed|pooled|combined|data|results)"
+    r")",
     re.IGNORECASE,
 )
 
@@ -1001,20 +1088,29 @@ def _extract_background_nct_ids(text: str) -> set[str]:
 
 
 def _extract_excluded_from_report_nct_ids(text: str, all_ncts: list[str]) -> set[str]:
-    """Return NCT IDs explicitly excluded from the results reported in THIS publication."""
+    """Return NCT IDs explicitly excluded from contributing to or appearing in THIS publication."""
     excluded: set[str] = set()
     for sentence in _SENTENCE_SPLIT_RE.split(text):
         if not sentence:
             continue
         for m in _EXCLUDED_FROM_REPORT_AFTER_NCT_RE.finditer(sentence):
             excluded.add(m.group(1).upper())
+            # Also catch coordinated subjects before the same non-contribution predicate
+            # (e.g., "NCT00000001 and NCT00000004 did not contribute any data")
+            lead = sentence[: m.end()]
+            for nct in extract_nct_ids(lead):
+                span_after = lead[lead.upper().rfind(nct) + len(nct) : m.start()]
+                if not span_after or re.fullmatch(
+                    r"[\s,;/&()andor]*", span_after, flags=re.IGNORECASE
+                ):
+                    excluded.add(nct)
         for m in _EXCLUDED_FROM_REPORT_BEFORE_NCT_RE.finditer(sentence):
             excluded.add(m.group(1).upper())
         only_ncts: set[str] = set()
-        for m in _ONLY_REPORTED_NCT_RE.finditer(sentence):
-            nct = m.group(1) or m.group(2)
-            if nct:
-                only_ncts.add(nct.upper())
+        for m in _ONLY_REPORTED_NCT_LIST_RE.finditer(sentence):
+            list_str = m.group(1) or m.group(2) or m.group(3)
+            if list_str:
+                only_ncts.update(extract_nct_ids(list_str))
         if only_ncts:
             for other in all_ncts:
                 if other not in only_ncts:
@@ -1023,7 +1119,7 @@ def _extract_excluded_from_report_nct_ids(text: str, all_ncts: list[str]) -> set
 
 
 def _has_deferred_or_excluded_pooling(abstract_text: str) -> bool:
-    """Return True when the abstract states that a pooled/combined analysis is excluded or deferred."""
+    """Return True when the abstract states that a pooled/combined analysis is planned, deferred, or excluded."""
     return any(
         _DEFERRED_OR_EXCLUDED_POOLING_RE.search(sentence)
         for sentence in _SENTENCE_SPLIT_RE.split(abstract_text)
@@ -1034,28 +1130,83 @@ def _has_deferred_or_excluded_pooling(abstract_text: str) -> bool:
 def _has_affirmative_multi_trial_results_evidence(
     article_title: str,
     abstract_text: str,
+    *,
+    affirmative_ncts: list[str] | None = None,
+    target_nct: str | None = None,
 ) -> bool:
-    """Return True iff the article affirmatively reports results from multiple/pooled trials."""
+    """Return True iff the article affirmatively reports multi-trial pooled results that cover ``target_nct``.
+
+    Distinguishes multi-trial pooling from intra-trial pooling across patient strata/subgroups/arms,
+    rejects deferred/planned pooling, requires target-NCT membership whenever a pooling statement
+    enumerates specific NCTs, and rejects ambiguous count mismatches (e.g. "two trials" with three
+    unassigned co-registered NCTs).
+    """
     if _has_deferred_or_excluded_pooling(abstract_text):
         return False
-    if (
-        _POOLED_ROLE_RE.search(article_title)
-        or _MULTI_TRIAL_RESULTS_EVIDENCE_RE.search(article_title)
-        or _MULTI_TRIAL_TITLE_RE.search(article_title)
-    ):
-        return True
+
+    blob = f"{article_title}\n{abstract_text}"
+    has_plural_trial_context = bool(
+        _PLURAL_TRIALS_CUE_RE.search(blob) or _MULTI_TRIAL_TITLE_RE.search(article_title)
+    )
+
+    evidence_sentences: list[str] = []
+    if not _SINGLE_TRIAL_STRATA_POOLING_RE.search(article_title):
+        if _MULTI_TRIAL_RESULTS_EVIDENCE_RE.search(article_title) or _MULTI_TRIAL_TITLE_RE.search(
+            article_title
+        ):
+            evidence_sentences.append(article_title)
+        elif _POOLED_ROLE_RE.search(article_title) and has_plural_trial_context:
+            evidence_sentences.append(article_title)
+
     for sentence in _SENTENCE_SPLIT_RE.split(abstract_text):
-        if not sentence or _DEFERRED_OR_EXCLUDED_POOLING_RE.search(sentence):
+        if (
+            not sentence
+            or _DEFERRED_OR_EXCLUDED_POOLING_RE.search(sentence)
+            or _SINGLE_TRIAL_STRATA_POOLING_RE.search(sentence)
+        ):
             continue
-        for pat in (_POOLED_ROLE_RE, _MULTI_TRIAL_RESULTS_EVIDENCE_RE):
+        matched = False
+        for pat in (_MULTI_TRIAL_RESULTS_EVIDENCE_RE, _POOLED_ROLE_RE):
             for m in pat.finditer(sentence):
                 prefix = sentence[: m.start()]
                 if _PRIOR_BACKGROUND_PREFIX_RE.search(
                     prefix
                 ) and not _CURRENT_STUDY_SHIFT_RE.search(prefix):
                     continue
-                return True
-    return False
+                if pat is _POOLED_ROLE_RE and not has_plural_trial_context:
+                    continue
+                matched = True
+                break
+            if matched:
+                break
+        if matched:
+            evidence_sentences.append(sentence)
+
+    if not evidence_sentences:
+        return False
+
+    # If the article's pooling/results statements explicitly name specific NCTs, verify that
+    # target_nct is among those participating NCTs (excluding any unmentioned co-registered NCT).
+    if target_nct is not None:
+        explicitly_pooled_ncts: set[str] = set()
+        for sent in evidence_sentences:
+            explicitly_pooled_ncts.update(extract_nct_ids(sent))
+        if explicitly_pooled_ncts and target_nct.upper() not in explicitly_pooled_ncts:
+            return False
+
+    # If affirmative_ncts has > stated trial count (e.g. 3 co-registered trials, "across two trials")
+    # without enumerating all affirmative_ncts in the pooling statements, route to adjudication.
+    if affirmative_ncts and len(affirmative_ncts) > 1:
+        stated_counts: list[int] = []
+        for sent in evidence_sentences:
+            for cm in _STATED_MULTI_TRIAL_COUNT_RE.finditer(sent):
+                cnt = _TRIAL_COUNT_WORDS.get(cm.group(1).lower())
+                if cnt is not None:
+                    stated_counts.append(cnt)
+        if stated_counts and max(stated_counts) < len(affirmative_ncts):
+            return False
+
+    return True
 
 
 def _domain_tokens(texts: list[str]) -> set[str]:
@@ -1620,19 +1771,46 @@ _COHORT_KIND_NORMALIZE: dict[str, str] = {
     "subcohorts": "subcohort",
 }
 
-_SINGLE_COHORT_LABEL_RE = re.compile(
-    r"\b(?i:cohorts?|groups?|arms?|parts?|strat(?:um|a)|subgroups?|subcohorts?)\s+"
-    r"(?:[A-Z](?![a-z])|\d+[a-zA-Z]?|I{1,3}V?|"
+# Compound or simple cohort identifier token:
+#   - Compound hyphenated/underscored/slashed: A-1, A-2, A-1a, A_1, A/1, 1-A, II-A
+#     (never multi-letter lowercase English suffixes like "B-cell")
+#   - Alphanumeric: A1, B2, 1a, 2B, 1, 2
+#   - Roman numeral: I, II, III, IV, Ia, IIb
+#   - Single capital letter: A, B, C
+_COHORT_ID_CORE = (
+    r"(?:"
+    r"(?:[A-Z]|I{1,3}V?|\d+[a-zA-Z]?)(?:[-_/](?:\d+[a-zA-Z]?|I{1,3}V?|[A-Z]))+"
+    r"|[A-Z]\d+[a-zA-Z]?"
+    r"|\d+[a-zA-Z]?"
+    r"|I{1,3}V?[a-z]?"
+    r"|[A-Z]"
+    r")(?![A-Za-z0-9_/-])"
+)
+
+_COHORT_ID_SINGLE_LOWER = (
     r"[a-z](?=\s+(?:received|receiving|was|were|had|enrolled|enroled|included|assigned|"
-    r"allocated|treated|given|and|or|\)|,|;|\.|$)))"
+    r"allocated|treated|given|and|or|\)|,|;|\.|$))"
+)
+
+_COHORT_KIND_PAT = r"(?i:cohorts?|groups?|arms?|parts?|strat(?:um|a)|subgroups?|subcohorts?)"
+
+_SINGLE_COHORT_LABEL_RE = re.compile(
+    r"\b(" + _COHORT_KIND_PAT + r")\s+(" + _COHORT_ID_CORE + r"|" + _COHORT_ID_SINGLE_LOWER + r")"
 )
 
 _PLURAL_COHORT_LIST_RE = re.compile(
-    r"\b(?i:(cohorts|groups|arms|parts|strata|subgroups|subcohorts))\s+"
-    r"((?:(?:[A-Z](?![a-z])|\d+[a-zA-Z]?|I{1,3}V?)\s*,\s*)*"
-    r"(?:[A-Z](?![a-z])|\d+[a-zA-Z]?|I{1,3}V?)\s*(?:,\s*)?(?i:and|&|or)\s+"
-    r"(?:[A-Z](?![a-z])|\d+[a-zA-Z]?|I{1,3}V?))\b"
+    r"\b("
+    + _COHORT_KIND_PAT
+    + r")\s+((?:"
+    + _COHORT_ID_CORE
+    + r"\s*,\s*)*"
+    + _COHORT_ID_CORE
+    + r"\s*(?:,\s*)?(?i:and|&)\s+"
+    + _COHORT_ID_CORE
+    + r")"
 )
+
+_COHORT_ID_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_-])(" + _COHORT_ID_CORE + r")")
 
 _COHORT_SPLIT_CONNECTOR_RE = re.compile(
     r"(?:,\s*(?:while|whereas|and|but)\s+|\s+(?:while|whereas|and|but)\s+|,\s+)",
@@ -1645,36 +1823,201 @@ _ALL_COHORTS_CUE_RE = re.compile(
     re.IGNORECASE,
 )
 
+_RESPECTIVELY_RE = re.compile(r"\brespectively\b", re.IGNORECASE)
+
+_RESPECTIVELY_VERB_AFTER_COHORT_RE = re.compile(
+    r"^\s*((?:were\s+|was\s+)?"
+    r"(?:(?:randomly\s+)?(?:assigned|allocated|randomi[sz]ed)\s+(?:to\s+(?:receive\s+)?)?|"
+    r"treated\s+with|given|administered|received|receiving|"
+    r"(?:enrolled|enroled|included|comprised|consisted\s+of|had)"
+    r"(?:\s+(?:patients?|participants?|subjects?|adults?|children|women|men|individuals?)\s+with)?))"
+    r"\s+(.+?)\s*$",
+    re.IGNORECASE,
+)
+
+_RESPECTIVELY_BRIDGE_BEFORE_COHORT_RE = re.compile(
+    r"^(.+?)\s+((?:were\s+|was\s+)?"
+    r"(?:(?:randomly\s+)?(?:assigned|allocated|randomi[sz]ed)\s+to|"
+    r"(?:enrolled|enroled|included)\s+(?:in|into)|"
+    r"(?:administered|given)\s+to|in|into|to|for))\s*$",
+    re.IGNORECASE,
+)
+
+_RESPECTIVELY_LEAD_PREFIX_RE = re.compile(
+    r"^((?:(?:we|this\s+(?:trial|study))\s+)?(?:enrolled|enroled|included|assigned|allocated|"
+    r"administered|gave|treated)\s+(?:(?:patients?|participants?|subjects?|adults?|children|women|men)\s+with\s+)?|"
+    r"(?:patients?|participants?|subjects?|adults?|children|women|men)\s+with\s+)(.+)$",
+    re.IGNORECASE,
+)
+
+
+def _extract_ordered_named_cohort_spans(
+    clause: str,
+) -> list[tuple[int, int, tuple[str, str]]]:
+    """Return left-to-right ``(start, end, (kind, label))`` occurrences without double-counting."""
+    spans: list[tuple[int, int, tuple[str, str]]] = []
+    covered: list[tuple[int, int]] = []
+    for m in _PLURAL_COHORT_LIST_RE.finditer(clause):
+        kind = _COHORT_KIND_NORMALIZE[m.group(1).lower()]
+        covered.append((m.start(), m.end()))
+        for tm in _COHORT_ID_TOKEN_RE.finditer(m.group(2)):
+            spans.append((m.start(), m.end(), (kind, tm.group(1).lower())))
+    for m in _SINGLE_COHORT_LABEL_RE.finditer(clause):
+        if any(cs <= m.start() and m.end() <= ce for cs, ce in covered):
+            continue
+        kind = _COHORT_KIND_NORMALIZE.get(m.group(1).lower())
+        if kind:
+            spans.append((m.start(), m.end(), (kind, m.group(2).lower())))
+    spans.sort(key=lambda item: (item[0], item[1]))
+    return spans
+
 
 def _extract_named_cohort_labels(clause: str) -> set[tuple[str, str]]:
     """Return normalized ``(kind, label)`` pairs for named cohorts/arms/groups in ``clause``."""
-    labels: set[tuple[str, str]] = set()
-    for m in _PLURAL_COHORT_LIST_RE.finditer(clause):
-        kind = _COHORT_KIND_NORMALIZE[m.group(1).lower()]
-        for tok in re.findall(r"\b(?:[A-Z](?![a-z])|\d+[a-zA-Z]?|I{1,3}V?)\b", m.group(2)):
-            labels.add((kind, tok.lower()))
-    for m in _SINGLE_COHORT_LABEL_RE.finditer(clause):
-        parts = m.group(0).split()
-        if len(parts) == 2:
-            kind = _COHORT_KIND_NORMALIZE.get(parts[0].lower())
-            if kind:
-                labels.add((kind, parts[1].lower()))
-    return labels
+    return {lbl for _, _, lbl in _extract_ordered_named_cohort_spans(clause)}
+
+
+def _split_coordinated_list(text: str) -> list[str]:
+    """Split a coordinated list (``A and B`` or ``A, B, and C``) outside parentheses."""
+    cleaned = text.strip().rstrip(".,;:")
+    if not cleaned:
+        return []
+    parts: list[str] = []
+    depth = 0
+    buf: list[str] = []
+    i = 0
+    n = len(cleaned)
+    while i < n:
+        ch = cleaned[i]
+        if ch == "(":
+            depth += 1
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == ")":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+            i += 1
+            continue
+        if depth == 0:
+            m_sep = re.match(r"(?:,\s+and\s+|,\s+|\s+and\s+)", cleaned[i:], re.IGNORECASE)
+            if m_sep:
+                item = "".join(buf).strip()
+                if item:
+                    parts.append(item)
+                buf = []
+                i += m_sep.end()
+                continue
+        buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _expand_respectively_clause(clause: str) -> list[str] | None:
+    """Resolve an ordered ``respectively`` clause binding >=2 named cohorts into per-cohort subclauses.
+
+    Returns:
+    - ``None`` when the clause is not a multi-cohort ``respectively`` assignment (leave unchanged).
+    - A non-empty list of synthesized per-cohort subclauses when a clean 1-to-1 ordered mapping holds.
+    - ``[]`` (fail-closed) when >=2 cohorts appear with ``respectively`` but the mapping is ambiguous
+      or mismatched in arity (routing the ambiguous clause to adjudication rather than merging cohorts).
+    """
+    if not _RESPECTIVELY_RE.search(clause):
+        return None
+    spans = _extract_ordered_named_cohort_spans(clause)
+    # Deduplicate preserving order
+    ordered_cohorts: list[tuple[str, str]] = []
+    for _, _, lbl in spans:
+        if lbl not in ordered_cohorts:
+            ordered_cohorts.append(lbl)
+    if len(ordered_cohorts) < 2:
+        return None
+
+    # Verify all cohort spans form one contiguous cohort-list phrase (e.g. "Cohorts A and B" or
+    # "Cohort A and Cohort B"); if separate non-cohort words sit inside, treat as ambiguous.
+    first_start = spans[0][0]
+    last_end = max(end for _, end, _ in spans)
+    cohort_span_text = clause[first_start:last_end]
+    # Remove matched cohort expressions and conjunctions/punctuation from cohort_span_text
+    residual = _PLURAL_COHORT_LIST_RE.sub("", cohort_span_text)
+    residual = _SINGLE_COHORT_LABEL_RE.sub("", residual)
+    residual = re.sub(r"\b(?:and|&)\b|[\s,]", "", residual, flags=re.IGNORECASE)
+    if residual:
+        return []
+
+    resp_m = _RESPECTIVELY_RE.search(clause)
+    assert resp_m is not None
+    # Strip trailing ", respectively..."
+    trimmed_end = resp_m.start()
+    before_cohorts = clause[:first_start].strip()
+    after_cohorts = clause[last_end:trimmed_end].strip().rstrip(",")
+
+    # Pattern 1: Cohorts FIRST, verb + coordinated items AFTER
+    # e.g. "Cohorts A and B received carboplatin and cisplatin, respectively"
+    # e.g. "Cohorts A and B enrolled patients with lung carcinoma and ovarian carcinoma, respectively"
+    m_after = _RESPECTIVELY_VERB_AFTER_COHORT_RE.match(after_cohorts)
+    if m_after:
+        verb_phrase = m_after.group(1).strip()
+        items = _split_coordinated_list(m_after.group(2))
+        if len(items) == len(ordered_cohorts):
+            return [
+                f"{kind} {lbl.upper()} {verb_phrase} {item}"
+                for (kind, lbl), item in zip(ordered_cohorts, items, strict=True)
+            ]
+        return []
+
+    # Pattern 2: Coordinated items FIRST, bridge + Cohorts AFTER
+    # e.g. "We enrolled lung carcinoma and ovarian carcinoma in cohorts A and B, respectively"
+    # e.g. "Carboplatin and cisplatin were administered to cohorts A and B, respectively"
+    m_before = _RESPECTIVELY_BRIDGE_BEFORE_COHORT_RE.match(before_cohorts)
+    if m_before:
+        lhs_raw = m_before.group(1).strip()
+        bridge = m_before.group(2).strip()
+        lead_prefix = ""
+        m_lead = _RESPECTIVELY_LEAD_PREFIX_RE.match(lhs_raw)
+        if m_lead:
+            lead_prefix = m_lead.group(1).strip() + " "
+            lhs_items_str = m_lead.group(2).strip()
+        else:
+            lhs_items_str = lhs_raw
+        items = _split_coordinated_list(lhs_items_str)
+        if len(items) == len(ordered_cohorts):
+            return [
+                f"{lead_prefix}{item} {bridge} {kind} {lbl.upper()}"
+                for (kind, lbl), item in zip(ordered_cohorts, items, strict=True)
+            ]
+        return []
+
+    # Ambiguous multi-cohort "respectively" structure: fail closed to adjudication
+    return []
 
 
 def _split_multi_cohort_clause(clause: str) -> list[str]:
     """Split a clause binding >=2 distinct named cohorts to separate descriptions into per-cohort subclauses.
 
-    Preserves shared-cohort phrases like ``"Cohort A and Cohort B received cisplatin"`` intact
-    because no content words intervene between the two cohort labels.
+    Resolves ordered ``respectively`` mappings first, and preserves explicit shared-cohort phrases
+    like ``"Cohort A and Cohort B received cisplatin"`` intact when no content words intervene.
     """
+    resp_expanded = _expand_respectively_clause(clause)
+    if resp_expanded is not None:
+        return resp_expanded
+
     matches = list(_SINGLE_COHORT_LABEL_RE.finditer(clause))
     if len(matches) < 2:
         return [clause]
     split_points: list[int] = []
     for prev_m, next_m in zip(matches, matches[1:], strict=False):
-        prev_lbl = tuple(prev_m.group(0).lower().split())
-        next_lbl = tuple(next_m.group(0).lower().split())
+        prev_lbl = (
+            _COHORT_KIND_NORMALIZE.get(prev_m.group(1).lower(), prev_m.group(1).lower()),
+            prev_m.group(2).lower(),
+        )
+        next_lbl = (
+            _COHORT_KIND_NORMALIZE.get(next_m.group(1).lower(), next_m.group(1).lower()),
+            next_m.group(2).lower(),
+        )
         if prev_lbl == next_lbl:
             continue
         between = clause[prev_m.end() : next_m.start()]
@@ -2028,16 +2371,30 @@ def _has_pooled_report_role(article_title: str, abstract_text: str) -> bool:
     """Return True iff the article's own main analysis is a pooled multi-trial report."""
     if _has_deferred_or_excluded_pooling(abstract_text):
         return False
-    if _POOLED_ROLE_RE.search(article_title):
+    blob = f"{article_title}\n{abstract_text}"
+    has_plural_trial_context = bool(
+        _PLURAL_TRIALS_CUE_RE.search(blob) or _MULTI_TRIAL_TITLE_RE.search(article_title)
+    )
+    if (
+        not _SINGLE_TRIAL_STRATA_POOLING_RE.search(article_title)
+        and _POOLED_ROLE_RE.search(article_title)
+        and has_plural_trial_context
+    ):
         return True
     for sentence in _SENTENCE_SPLIT_RE.split(abstract_text):
-        if not sentence or _DEFERRED_OR_EXCLUDED_POOLING_RE.search(sentence):
+        if (
+            not sentence
+            or _DEFERRED_OR_EXCLUDED_POOLING_RE.search(sentence)
+            or _SINGLE_TRIAL_STRATA_POOLING_RE.search(sentence)
+        ):
             continue
         for m in _POOLED_ROLE_RE.finditer(sentence):
             prefix = sentence[: m.start()]
             if _PRIOR_BACKGROUND_PREFIX_RE.search(prefix) and not _CURRENT_STUDY_SHIFT_RE.search(
                 prefix
             ):
+                continue
+            if not has_plural_trial_context:
                 continue
             return True
     return False
@@ -2271,15 +2628,18 @@ def classify_linkage_automated(
 
     # 5. Multi-NCT pooled report: co-registration alone is INSUFFICIENT to establish pooling.
     #    Require BOTH affirmative multi-NCT binding (co-listed in one registration/self-ID group or
-    #    all in effective PubMed DataBank) AND affirmative evidence that multiple/pooled trials
-    #    contributed results to THIS publication (with no deferred/excluded pooling disclaimer).
+    #    all in effective PubMed DataBank) AND affirmative multi-trial contribution evidence covering
+    #    target_nct (with no deferred/planned/strata-only pooling or unattributed trial-count mismatch).
     if len(affirmative_ncts) > 1 and target in affirmative_ncts:
         affirmative_set = set(affirmative_ncts)
         co_reported_groups = [g for g in (reg_groups + self_id_groups) if len(g) > 1]
         all_co_registered = any(affirmative_set <= grp for grp in co_reported_groups)
         all_in_databank = bool(effective_databank) and affirmative_set <= set(effective_databank)
         has_multi_trial_results = _has_affirmative_multi_trial_results_evidence(
-            article_title, abstract_text
+            article_title,
+            abstract_text,
+            affirmative_ncts=affirmative_ncts,
+            target_nct=target,
         )
         if (all_co_registered or all_in_databank) and has_multi_trial_results:
             return (
@@ -2292,7 +2652,7 @@ def classify_linkage_automated(
             "quarantined_unresolved",
             "unresolved",
             False,
-            f"PMID {pmid} lists multiple NCTs ({', '.join(affirmative_ncts)}) without unambiguous affirmative evidence that every trial contributed results to this publication; routing to adjudication.",
+            f"PMID {pmid} lists multiple NCTs ({', '.join(affirmative_ncts)}) without unambiguous affirmative evidence that {target} and every counted trial contributed results to this publication; routing to adjudication.",
         )
 
     # If multiple NCTs appear in free text and target lacks affirmative identification, fail closed.

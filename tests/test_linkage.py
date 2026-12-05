@@ -2151,6 +2151,322 @@ def test_tenth_pass_pooling_exclusions_named_cohorts_and_exploratory_role_regres
         assert elig_pr is True and st_pr == "verified_nct_primary" and cls_pr == "primary_report"
 
 
+def test_eleventh_pass_trial_contribution_binding_and_ordered_cohort_regressions() -> None:
+    # 1a. P0 1 exact repro: co-registered NCT00000002 + NCT00000001 with generic pooling phrase,
+    #     then explicit non-contribution "NCT00000001 did not contribute any data to the analysis."
+    for non_contrib_sentence in (
+        "NCT00000001 did not contribute any data to the analysis.",
+        "NCT00000001 contributed zero participants to the reported outcomes.",
+        "No patients from NCT00000001 were included in the pooled analysis.",
+        "NCT00000001 was excluded from the pooled analysis.",
+    ):
+        for db_ncts in ([], ["NCT00000001", "NCT00000002"]):
+            st_nc, cls_nc, elig_nc, _ = classify_linkage_automated(
+                target_nct_id="NCT00000001",
+                pmid="11100001",
+                article_title="Randomized Phase 3 Clinical Trial.",
+                abstract_text=(
+                    "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+                    "We pooled outcomes across two randomized phase 3 trials. "
+                    f"{non_contrib_sentence} "
+                ),
+                pubmed_databank_ncts=db_ncts,
+                pubmed_publication_types=["Randomized Controlled Trial"],
+                ctgov_start_year=2019,
+                pub_year=2025,
+            )
+            assert elig_nc is False and st_nc == "quarantined_unresolved" and cls_nc == "unresolved"
+
+    # 1b. P0 1: Three NCTs co-registered, paper explicitly pools data from only NCT00000002 and
+    #     NCT00000003 (and variant without "only", plus count-mismatch "two trials" with 3 NCTs).
+    for subset_abs, expect_nct2_pooled in (
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled data from only NCT00000002 and NCT00000003 in this randomized phase 3 report. ",
+            True,
+        ),
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "The pooled analysis combined efficacy data from NCT00000002 and NCT00000003. ",
+            False,  # NCT00000001 not explicitly excluded, so 3rd NCT still makes pooled set unresolved
+        ),
+        (
+            "Trial registration: ClinicalTrials.gov NCT00000001, NCT00000002, and NCT00000003. "
+            "We pooled outcomes across two randomized phase 3 trials. ",
+            False,
+        ),
+    ):
+        st_1, cls_1, elig_1, _ = classify_linkage_automated(
+            target_nct_id="NCT00000001",
+            pmid="11100002",
+            article_title="Randomized Phase 3 Clinical Trial.",
+            abstract_text=subset_abs,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert elig_1 is False and st_1 == "quarantined_unresolved" and cls_1 == "unresolved"
+
+        if expect_nct2_pooled:
+            for included_nct in ("NCT00000002", "NCT00000003"):
+                st_in, cls_in, elig_in, _ = classify_linkage_automated(
+                    target_nct_id=included_nct,
+                    pmid="11100002",
+                    article_title="Randomized Phase 3 Clinical Trial.",
+                    abstract_text=subset_abs,
+                    pubmed_databank_ncts=[],
+                    pubmed_publication_types=["Randomized Controlled Trial"],
+                    ctgov_start_year=2019,
+                    pub_year=2025,
+                )
+                assert (
+                    elig_in is True
+                    and st_in == "verified_nct_pooled_or_substudy"
+                    and cls_in == "pooled_report"
+                )
+
+    # 1c. P0 1: Planned or deferred pooling MUST route co-registered NCTs to adjudication.
+    for planned_abs in (
+        "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+        "A pooled analysis across two randomized phase 3 trials is planned once follow-up completes. ",
+        "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+        "We plan to pool outcomes across both trials after study completion. ",
+        "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+        "Pooling across both trials is deferred to a future publication. ",
+    ):
+        st_pl, cls_pl, elig_pl, _ = classify_linkage_automated(
+            target_nct_id="NCT00000001",
+            pmid="11100003",
+            article_title="Randomized Phase 3 Clinical Trial.",
+            abstract_text=planned_abs,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert elig_pl is False and st_pl == "quarantined_unresolved" and cls_pl == "unresolved"
+
+    # 1d. P0 1: Pooling across patient strata/subgroups in a single trial MUST NOT establish
+    #     multi-trial pooling across co-registered NCTs, and single-trial strata pooling stays primary.
+    for strata_abs in (
+        "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+        "We evaluated pooled outcomes across biomarker strata in this randomized phase 3 trial. ",
+        "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+        "In this randomized phase 3 trial, we pooled safety data across patient subgroups and dose arms. ",
+    ):
+        st_str, cls_str, elig_str, _ = classify_linkage_automated(
+            target_nct_id="NCT00000001",
+            pmid="11100004",
+            article_title="Randomized Phase 3 Clinical Trial.",
+            abstract_text=strata_abs,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert elig_str is False and st_str == "quarantined_unresolved" and cls_str == "unresolved"
+
+    # Single-trial positive control: pooling across patient strata within one trial stays primary_report
+    st_single_str, cls_single_str, elig_single_str, _ = classify_linkage_automated(
+        target_nct_id="NCT00000002",
+        pmid="11100005",
+        article_title="Randomized Phase 3 Trial of Drug A in Severe Asthma.",
+        abstract_text=(
+            "In this randomized phase 3 trial (ClinicalTrials.gov NCT00000002), we evaluated "
+            "pooled outcomes across biomarker strata in 260 adults receiving Drug A or placebo. "
+        ),
+        pubmed_databank_ncts=["NCT00000002"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+    assert (
+        elig_single_str is True
+        and st_single_str == "verified_nct_primary"
+        and cls_single_str == "primary_report"
+    )
+
+    # Positive controls for genuine multi-trial pooling (including unambiguous "both trials")
+    # and genuine extension classification preserved.
+    for target_nct in ("NCT00000001", "NCT00000002"):
+        st_both, cls_both, elig_both, _ = classify_linkage_automated(
+            target_nct_id=target_nct,
+            pmid="11100006",
+            article_title="Randomized Phase 3 Clinical Trials of Drug A.",
+            abstract_text=(
+                "Trial registration: ClinicalTrials.gov NCT00000002 and NCT00000001. "
+                "Both trials met their primary efficacy endpoint across 640 randomized adults. "
+            ),
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert (
+            elig_both is True
+            and st_both == "verified_nct_pooled_or_substudy"
+            and cls_both == "pooled_report"
+        )
+
+    st_ext_ok, cls_ext_ok, elig_ext_ok, _ = classify_linkage_automated(
+        target_nct_id="NCT00000008",
+        pmid="11100007",
+        article_title="Open-Label Extension Outcomes of Drug A.",
+        abstract_text=(
+            "This open-label extension study (ClinicalTrials.gov NCT00000008) followed 180 "
+            "completers from the parent phase 3 trial for 52 additional weeks. "
+        ),
+        pubmed_databank_ncts=["NCT00000008"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+    assert (
+        elig_ext_ok is True
+        and st_ext_ok == "verified_nct_pooled_or_substudy"
+        and cls_ext_ok == "substudy_or_extension"
+    )
+
+    # 2a. P0 2 exact repro: ordered treatment assignment with "respectively"
+    # 2b. P0 2 reverse construction: ordered disease assignment with "respectively" + separate treatment sentences
+    # 2c. P0 2 compound cohort labels (A-1 and A-2, both separate sentences and combined with "respectively")
+    ordered_cohort_cases = (
+        (
+            "This randomized, double-blind, phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+            "Cohorts A and B received carboplatin and cisplatin, respectively. "
+        ),
+        (
+            "This randomized, double-blind, phase 3 trial enrolled 240 adults over 18 months. "
+            "Cohorts A and B enrolled patients with lung carcinoma and ovarian carcinoma, respectively. "
+            "Cohort A received carboplatin. Cohort B received cisplatin. "
+        ),
+        (
+            "This randomized, double-blind, phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled patients with lung carcinoma and ovarian carcinoma in cohorts A and B, respectively. "
+            "Cohort A received carboplatin. Cohort B received cisplatin. "
+        ),
+        (
+            "This randomized, double-blind, phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A-1 and ovarian carcinoma in cohort A-2. "
+            "Cohort A-1 received carboplatin. Cohort A-2 received cisplatin. "
+        ),
+        (
+            "This randomized, double-blind, phase 3 trial enrolled 240 adults over 18 months. "
+            "Cohorts A-1 and A-2 enrolled lung carcinoma and ovarian carcinoma, respectively. "
+            "Cohorts A-1 and A-2 received carboplatin and cisplatin, respectively. "
+        ),
+        (
+            "This randomized, double-blind, phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A/1 and ovarian carcinoma in cohort A/2. "
+            "Cohort A/1 received carboplatin. Cohort A/2 received cisplatin. "
+        ),
+    )
+    for idx, body in enumerate(ordered_cohort_cases, start=10):
+        # Mismatched ordered pairs MUST route to adjudication
+        for bad_cond, bad_tx in (
+            ("Lung Carcinoma", "Cisplatin"),
+            ("Ovarian Carcinoma", "Carboplatin"),
+        ):
+            st_bad, cls_bad, elig_bad, _ = classify_linkage_automated(
+                target_nct_id=f"NCT000000{idx}",
+                pmid=f"111000{idx}",
+                article_title="Randomized Phase 3 Platinum Chemotherapy Trial.",
+                abstract_text=body * 2,
+                pubmed_databank_ncts=[],
+                pubmed_publication_types=["Randomized Controlled Trial"],
+                ctgov_start_year=2019,
+                pub_year=2025,
+                ctgov_conditions=[bad_cond],
+                ctgov_interventions=[bad_tx],
+                ctgov_title=f"Phase 3 Trial of {bad_tx} in {bad_cond}",
+            )
+            assert (
+                elig_bad is False and st_bad == "quarantined_unresolved" and cls_bad == "unresolved"
+            )
+
+        # Correct ordered pairs MUST remain corroborated
+        for ok_cond, ok_tx in (
+            ("Lung Carcinoma", "Carboplatin"),
+            ("Ovarian Carcinoma", "Cisplatin"),
+        ):
+            st_ok, cls_ok, elig_ok, _ = classify_linkage_automated(
+                target_nct_id=f"NCT000001{idx}",
+                pmid=f"111001{idx}",
+                article_title="Randomized Phase 3 Platinum Chemotherapy Trial.",
+                abstract_text=body * 2,
+                pubmed_databank_ncts=[],
+                pubmed_publication_types=["Randomized Controlled Trial"],
+                ctgov_start_year=2019,
+                pub_year=2025,
+                ctgov_conditions=[ok_cond],
+                ctgov_interventions=[ok_tx],
+                ctgov_title=f"Phase 3 Trial of {ok_tx} in {ok_cond}",
+            )
+            assert (
+                elig_ok is True
+                and st_ok == "corroborated_metadata_primary"
+                and cls_ok == "primary_report"
+            )
+
+    # Ambiguous "respectively" mapping (3 cohorts vs 2 drugs) MUST route to adjudication
+    st_amb_resp, cls_amb_resp, elig_amb_resp, _ = classify_linkage_automated(
+        target_nct_id="NCT00000025",
+        pmid="11100025",
+        article_title="Randomized Phase 3 Platinum Chemotherapy Trial.",
+        abstract_text=(
+            "This randomized, double-blind, phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A, ovarian carcinoma in cohort B, and breast "
+            "carcinoma in cohort C. Cohorts A, B, and C received carboplatin and cisplatin, respectively. "
+            * 2
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+        ctgov_conditions=["Lung Carcinoma"],
+        ctgov_interventions=["Cisplatin"],
+        ctgov_title="Phase 3 Trial of Cisplatin in Lung Carcinoma",
+    )
+    assert (
+        elig_amb_resp is False
+        and st_amb_resp == "quarantined_unresolved"
+        and cls_amb_resp == "unresolved"
+    )
+
+    # Positive controls: explicit shared treatment ("Both cohorts received cisplatin") and
+    # ordinary single-disease multi-arm trial remain corroborated.
+    for idx, pos_body in enumerate(
+        (
+            "This randomized, double-blind, phase 3 trial enrolled 240 adults over 18 months. "
+            "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+            "Both cohorts received cisplatin over 12 cycles. ",
+            "This randomized, double-blind, phase 3 trial enrolled 240 adults with lung carcinoma "
+            "across 15 centers. Arm A received carboplatin. Arm B received cisplatin over 12 cycles. ",
+        ),
+        start=26,
+    ):
+        st_pos, cls_pos, elig_pos, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000000{idx}",
+            pmid=f"111000{idx}",
+            article_title="Randomized Phase 3 Platinum Chemotherapy Trial.",
+            abstract_text=pos_body * 2,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+            ctgov_conditions=["Lung Carcinoma"],
+            ctgov_interventions=["Cisplatin"],
+            ctgov_title="Phase 3 Trial of Cisplatin in Lung Carcinoma",
+        )
+        assert (
+            elig_pos is True
+            and st_pos == "corroborated_metadata_primary"
+            and cls_pos == "primary_report"
+        )
+
+
 def test_fail_closed_live_bytes_title_tamper_duplicates_and_gold_uniqueness() -> None:
     # 1. Missing adjudication quarantines NCT02553915
     bad_trial = _make_trial(
