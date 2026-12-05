@@ -6,14 +6,17 @@ import json
 from pathlib import Path
 
 from trial_extract_bench.audit_cli import load_jsonl_models
-from trial_extract_bench.grounding import verify_quote
 from trial_extract_bench.linkage import (
     extract_nct_ids,
     filter_eligible_gold_audits,
     filter_eligible_trials,
     load_linkage_adjudications,
 )
-from trial_extract_bench.metrics import build_legacy_snapshot_digests, evaluate_against_silver
+from trial_extract_bench.metrics import (
+    build_legacy_snapshot_digests,
+    evaluate_against_silver,
+    verify_gold_evidence_quote,
+)
 from trial_extract_bench.schema import (
     EXTRACTION_FIELDS,
     GoldAuditRecord,
@@ -279,7 +282,11 @@ def test_pinned_gold_audit_verbatim_grounding_and_codebook_integrity() -> None:
     if queue_path.exists():
         queue: list[TrialRecord] = load_jsonl_models(queue_path, TrialRecord)
         eligible_gold_trials, eligible_gold_audits = filter_eligible_gold_audits(
-            queue, audits, adjudications
+            queue,
+            audits,
+            adjudications,
+            gold_queue_ncts=set(manifest_by_nct.keys()),
+            strict=True,
         )
         assert len(eligible_gold_trials) == len(eligible_gold_audits) == len(audits) == 36
         hydrated_by_nct = {t.nct_id: t for t in queue}
@@ -297,12 +304,11 @@ def test_pinned_gold_audit_verbatim_grounding_and_codebook_integrity() -> None:
         assert audit.audit_kind == "ai_assisted_reference"
         assert len(audit.revision_history) >= 2
         assert set(audit.fields.keys()) == set(EXTRACTION_FIELDS)
-        source_text: str | None = None
+        trial: TrialRecord | None = None
         if hydrated_by_nct is not None:
             trial = hydrated_by_nct[audit.nct_id]
             assert audit.abstract_sha256 == compute_abstract_sha256(trial.abstract_text)
             assert audit.article_title_sha256 == compute_title_sha256(trial.article_title)
-            source_text = f"{trial.article_title}\n{trial.abstract_text}"
         for fname in EXTRACTION_FIELDS:
             ga = audit.fields[fname]
             if ga.field_status == "stated":
@@ -311,10 +317,13 @@ def test_pinned_gold_audit_verbatim_grounding_and_codebook_integrity() -> None:
                     strict_drift += 1
                 assert ga.gold_value is not None
                 assert ga.evidence_quote and ga.evidence_quote.strip()
-                if source_text is not None:
-                    gres = verify_quote(source_text, ga.gold_value, ga.evidence_quote)
-                    assert gres.status == "exact", (
-                        f"{audit.nct_id}.{fname} audit quote must be exact verbatim substring in title or abstract"
+                if trial is not None:
+                    quote_ok, quote_status = verify_gold_evidence_quote(
+                        trial, ga.gold_value, ga.evidence_quote
+                    )
+                    assert quote_ok, (
+                        f"{audit.nct_id}.{fname} audit quote must be exact verbatim substring "
+                        f"in title or abstract (status={quote_status})"
                     )
             elif ga.field_status == "unreported":
                 unreported_n += 1

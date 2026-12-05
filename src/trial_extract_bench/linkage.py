@@ -39,7 +39,9 @@ _REG_HEADER_FORBIDDEN_RE = re.compile(
     r"\b(?:compared|comparison|comparator|versus|vs\.?|against|unlike|contrast|"
     r"historical|external|prior|previous|earlier|preceding|parent|original|"
     r"reference|benchmark|benchmarked|matched|selected|used|utilized|served|acted|"
-    r"control|controls|borrowed|derived|drawn|obtained|excluded|excluding)\b",
+    r"control|controls|borrowed|derived|drawn|obtained|retrieved|extracted|sourced|"
+    r"acquired|collected|downloaded|imported|pulled|estimated|calculated|adapted|"
+    r"adopted|reused|leveraged|informed|cited|referenced|excluded|excluding)\b",
     re.IGNORECASE,
 )
 _REG_LIST_BETWEEN_NCTS_ALLOWED_RE = re.compile(
@@ -72,6 +74,12 @@ _COMPARISON_TARGET_PREFIX_RE = (
     + r"\b)"
 )
 
+_EXTERNAL_SOURCE_VERB_RE = (
+    r"(?:drawn|derived|borrowed|obtained|selected|taken|retrieved|extracted|sourced|"
+    r"acquired|collected|downloaded|imported|pulled|estimated|calculated|adapted|"
+    r"adopted|reused|leveraged|informed|cited|referenced)"
+)
+
 _PRIOR_STUDY_PHRASE_PATTERN = (
     r"(?:\b(?:prior|previous|earlier|preceding|parent|original|separate|external|"
     r"other|another|companion|comparator|comparison|reference|historical)\s+"
@@ -85,8 +93,15 @@ _PRIOR_STUDY_PHRASE_PATTERN = (
     r"|\b(?:compared|comparing)\s+(?:(?:[\w'.()/,-]+\s+){0,10})?(?:with|to|against)\s+"
     + _COMPARISON_TARGET_PREFIX_RE
     + r"|\b(?:unlike|in\s+contrast\s+(?:with|to)|building\s+on|companion\s+to|"
-    r"benchmarked\s+against|relative\s+to|matched\s+(?:to|with|against)|"
-    r"(?:drawn|derived|borrowed|obtained|selected|taken)\s+from)\s+"
+    r"benchmarked\s+against|relative\s+to|matched\s+(?:to|with|against))\s+"
+    + _COMPARISON_TARGET_PREFIX_RE
+    + r"|\b"
+    + _EXTERNAL_SOURCE_VERB_RE
+    + r"\s+(?:(?:[\w'.()/-]+\s+){0,8})?(?:from|in|of|via|by|using)\s+"
+    + _COMPARISON_TARGET_PREFIX_RE
+    + r"|\b(?:placebo|control|reference|historical|external|background|prior|comparator|benchmark)"
+    r"[-\s]+(?:response|rate|rates|arm|group|cohort|data|estimate|estimates|outcomes?|results?|parameters?)"
+    r"(?:\s+(?:was|were))?\s+(?:[\w-]+\s+){0,3}from\s+"
     + _COMPARISON_TARGET_PREFIX_RE
     + r"|\b(?:versus|vs\.?)\s+"
     + _COMPARISON_TARGET_PREFIX_RE
@@ -137,8 +152,10 @@ _BACKGROUND_NCT_RE = re.compile(
     r"|\b(?:unlike|compared\s+(?:(?:[\w'.()/,-]+\s+){0,10})?(?:with|to|against)|"
     r"comparison\s+(?:with|to|against)|in\s+contrast\s+(?:with|to)|building\s+on|companion\s+to|"
     r"benchmarked\s+against|relative\s+to|matched\s+(?:to|with|against)|"
+    + _EXTERNAL_SOURCE_VERB_RE
+    + r"\s+(?:(?:[\w'.()/-]+\s+){0,8})?(?:from|in|of|via|by|using)|"
     r"(?:versus|vs\.?)\s+(?:the\s+)?(?:[\w-]+\s+){0,2}(?:trial|study|cohort|controls?|clinicaltrials?\.gov)?)\s*"
-    r"(?:the\s+)?(?:clinicaltrials?\.gov\s+)?\(?(NCT\d{8})\b)",
+    r"(?:the\s+)?(?:clinicaltrials?\.gov\s+)?(?:record\s+|entry\s+|trial\s+|study\s+|identifier\s+|number\s+)?\(?(NCT\d{8})\b)",
     re.IGNORECASE,
 )
 
@@ -205,8 +222,7 @@ _SUBSTUDY_TITLE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Primary-purpose statements in abstract body (distinguishes the paper's main analysis from
-# background mentions of earlier interim cutoffs, preceding trial phases, or future rollover into an extension).
+# Strong primary-purpose substudy/extension/interim statements declaring the article's OWN main analysis.
 _SUBSTUDY_PURPOSE_RE = re.compile(
     r"\b((?:this|the\s+(?:present|current)|our)\s+(?:study|trial|report|analysis|paper|article)\s+"
     r"(?:was|is|represents?|describes?|characteri[sz]es?|evaluates?|reports?|presents?)\s+(?:the\s+|an?\s+)?"
@@ -215,12 +231,18 @@ _SUBSTUDY_PURPOSE_RE = re.compile(
     + r")?extension(?:\s+(?:study|trial|phase|period))?(?=\b)(?!\s+(?:was|were|will)\s+planned)|"
     r"(?:pre[- ]?specified\s+|planned\s+)?interim\s+(?:analysis|report)|"
     r"phase\s+2\s+component|"
-    r"substudy|sub-study|secondary\s+analysis|post[- ]hoc\s+analysis|"
+    r"(?:(?:nested|ancillary|biomarker|imaging|pharmacokinetic)\s+){0,2}(?:substudy|sub-study|ancillary\s+study)|"
+    r"secondary\s+analysis|post[- ]hoc\s+analysis|"
     r"(?:five[- ]year|5[- ]year|long[- ]term)\s+follow[- ]up)|"
     r"in\s+(?:this|the\s+(?:present|current))\s+"
     r"(?:(?:" + _EXTENSION_MODIFIER_RE + r")?extension(?:\s+(?:study|trial|phase|period))?|"
-    r"substudy|sub-study|secondary\s+analysis|post[- ]hoc\s+analysis|"
+    r"(?:(?:nested|ancillary)\s+)?(?:substudy|sub-study|ancillary\s+study)|"
+    r"secondary\s+analysis|post[- ]hoc\s+analysis|"
     r"(?:pre[- ]?specified\s+|planned\s+)?interim\s+analysis)|"
+    r"(?:(?:here(?:in)?\s+)?we\s+(?:conducted|performed|undertook|carried\s+out|designed)\s+"
+    r"(?:the\s+|an?\s+)?(?:(?:nested|ancillary|pre[- ]?specified|planned|biomarker|imaging|"
+    r"pharmacokinetic|open[- ]label|double[- ]blind|long[- ]term)\s+){0,2}"
+    r"(?:substudy|sub-study|ancillary\s+study|extension(?:\s+(?:study|trial))?|interim\s+analysis))|"
     r"enrolled\s+from\s+previous\s+trials|"
     r"(?:(?:here(?:in)?\s+)?we\s+(?:present|report|describe|evaluate)\s+(?:(?:the\s+)?results\s+(?:of|from)\s+)?|"
     r"(?:the\s+)?results\s+(?:of|from)\s+)"
@@ -228,7 +250,7 @@ _SUBSTUDY_PURPOSE_RE = re.compile(
     r"(?:(?:pre[- ]?specified|planned|first|second)\s+)?interim\s+(?:analysis|results|report)|"
     r"(?:" + _EXTENSION_MODIFIER_RE + r")?extension(?:\s+(?:study|trial|phase|period))?|"
     r"phase\s+2\s+component|"
-    r"secondary\s+analysis|post[- ]hoc\s+analysis|substudy|"
+    r"(?:(?:nested|ancillary)\s+)?(?:substudy|sub-study|ancillary\s+study)|"
     r"(?:five[- ]year|5[- ]year|long[- ]term)\s+follow[- ]up)|"
     r"(?:in\s+the\s+phase\s+2\s+component\s*,|"
     r"(?:^|(?:methods|results|objective|purpose)\s*:\s*)the\s+phase\s+2\s+component\s+"
@@ -236,6 +258,29 @@ _SUBSTUDY_PURPOSE_RE = re.compile(
     r"NCT\d{8}\s*\(part\s+a\)|"
     r"(?:this|the\s+(?:present|current)|our)\s+(?:study|trial|report|analysis)[^.;\n]{0,60}\bpart\s+a\s+only|"
     r"(?:here(?:in)?\s+)?we\s+(?:report|present|evaluate|describe)\s+(?:only\s+)?part\s+a(?:\s+only)?)\b",
+    re.IGNORECASE,
+)
+
+# Secondary/post-hoc result-clause phrasing that indicates a substudy ONLY when the article does NOT
+# report the trial's prespecified primary endpoint/outcome as its main analysis and is not additive.
+_POSTHOC_OR_SECONDARY_RESULT_RE = re.compile(
+    r"\b(?:(?:here(?:in)?\s+)?we\s+(?:present|report|describe|evaluate|conducted|performed)\s+"
+    r"(?:(?:the\s+)?results\s+(?:of|from)\s+)?|(?:the\s+)?results\s+(?:of|from)\s+)"
+    r"(?:the\s+|an?\s+)?(?:exploratory\s+)?(?:secondary\s+analysis|post[- ]hoc\s+analysis)\b",
+    re.IGNORECASE,
+)
+
+_SUPPLEMENTARY_ADDITIVE_PREFIX_RE = re.compile(
+    r"\b(?:also|additionally|in\s+addition|furthermore|moreover|alongside|together\s+with|"
+    r"as\s+well\s+as|supplemented\s+by|accompanied\s+by)\b",
+    re.IGNORECASE,
+)
+
+_PRIMARY_MAIN_ANALYSIS_RE = re.compile(
+    r"\b(?:(?:pre[- ]?specified|planned|confirmatory)\s+primary\s+(?:efficacy\s+|clinical\s+)?(?:endpoint|end\s+point|outcome|analysis)|"
+    r"(?:the\s+)?primary\s+(?:efficacy\s+)?(?:endpoint|end\s+point|outcome)\s+(?:was|were|met|achieved|improved|demonstrated|showed|reduced|increased)|"
+    r"(?:we|this\s+(?:report|paper|article|study|trial))\s+(?:report|reports|present|presents|evaluate|evaluates)\s+"
+    r"(?:the\s+)?(?:pre[- ]?specified\s+)?primary\s+(?:efficacy\s+)?(?:endpoint|end\s+point|outcome|analysis))\b",
     re.IGNORECASE,
 )
 
@@ -786,10 +831,45 @@ def _domain_tokens(texts: list[str]) -> set[str]:
 
 _CLAUSE_SPLIT_RE = re.compile(
     r"\n+|;\s*|(?<!\bvs)(?<!\bno)(?<!\bfig)(?<!\bdr)\.\s+|"
-    r",\s+(?=(?:but|however|whereas|except|excluding|without|although|while|"
+    r"(?:,\s+|\s+)(?=(?:whereas|while)\b)|"
+    r",\s+(?=(?:but|however|except|excluding|without|although|"
+    r"(?:in\s+)?(?:this|our|the\s+(?:present|current))\s+(?:trial|study|cohort)|"
+    r"current\s+(?:[\w-]+\s+){0,3}(?:patients?|participants?|subjects?|cohort)|"
+    r"enrolled\s+(?:patients?|participants?|subjects?)|"
+    r"participants?\s+in\s+(?:this|our)\s+(?:trial|study)|"
     r"and\s+(?:excluded|excluding|we\s+excluded|patients?\s+with|participants?\s+with|"
     r"none\s+of|no\s+(?:patients?|participants?|subjects?)))\b)|"
     r"\s+(?=and\s+(?:excluded|excluding|we\s+excluded)\b)",
+    re.IGNORECASE,
+)
+
+# Cues attributing a clause or span to a historical/external/comparator/prior cohort rather than
+# the current trial's enrolled population or treatment arms.
+_EXTERNAL_COHORT_CUE_RE = re.compile(
+    r"\b(?:(?:historical|external|comparator|comparison|reference|benchmark|prior|previous|earlier|"
+    r"preceding|separate|other|another|published)\s+"
+    r"(?:(?:comparator|control|clinical|randomi[sz]ed|retrospective|observational|external|historical)\s+){0,2}"
+    r"(?:cohort|cohorts|controls?|control\s+(?:arm|arms|group|groups|cohort|patients?|participants?)|"
+    r"trial|trials|study|studies|series|group|groups|arm|arms|patients?|participants?|subjects?|data|dataset|report|publication)|"
+    r"(?:historical|external)\s+(?:controls?|comparators?))\b",
+    re.IGNORECASE,
+)
+
+_CURRENT_COHORT_SHIFT_RE = re.compile(
+    r"\b(?:this\s+(?:(?:randomized|randomised|phase\s+[1234iv]+|clinical|double[- ]blind|open[- ]label)\s+){0,2}(?:trial|study|report|cohort)|"
+    r"the\s+(?:present|current)\s+(?:trial|study|report|analysis|cohort)|"
+    r"our\s+(?!prior\b|previous\b|earlier\b|preceding\b|parent\b|original\b|historical\b|external\b|comparator\b|comparison\b|reference\b)"
+    r"(?:(?:current|present|randomized|randomised|phase\s+[1234iv]+|clinical|double[- ]blind|open[- ]label)\s+){0,2}(?:trial|study|report|cohort)|"
+    r"current\s+(?:[\w-]+\s+){0,4}(?:patients?|participants?|subjects?|cohort|trial|study)|"
+    r"enrolled\s+(?:[\w-]+\s+){0,2}(?:patients?|participants?|subjects?)|"
+    r"here(?:in)?\s+we\s+(?:report|present|describe|conducted|evaluated|enrolled|randomi[sz]ed))\b",
+    re.IGNORECASE,
+)
+
+_EXTERNAL_COHORT_AFTER_RE = re.compile(
+    r"^[^.,;()]{0,45}\bin\s+(?:a|an|the)?\s*"
+    r"(?:historical|external|comparator|comparison|prior|previous|earlier|separate|reference)\s+"
+    r"(?:(?:comparator|control)\s+)?(?:cohort|trial|study|group|arm|series|controls?)\b",
     re.IGNORECASE,
 )
 
@@ -825,7 +905,13 @@ _NEGATED_VERB_BEFORE_RE = re.compile(
 _INTERVENTION_PRIOR_BEFORE_RE = re.compile(
     r"(?:\b(?:prior|previous|earlier|preceding)\s+(?:[\w-]+\s+){0,4}"
     r"|\b(?:previously\s+(?:treated|exposed|received|given|administered)|pre[- ]?treated\s+with|"
+    r"had\s+(?:previously|already)\s+(?:received|taken|used|undergone|completed|been\s+(?:treated|exposed|given))|"
     r"history\s+of|failed\s+(?:prior\s+)?)\s*(?:[\w-]+\s+){0,4}"
+    r"|\b(?:before|prior\s+to)\s+"
+    r"(?:(?:entering|enrolling\s+in|starting|initiating|beginning|joining|participating\s+in)\s+"
+    r"(?:this|the|our)\s+(?:study|trial)|(?:study|trial)\s+(?:entry|enrollment|enrolment|initiation|start)|"
+    r"enrollment|enrolment|randomi[sz]ation|screening|baseline|inclusion|entry)"
+    r"(?:,\s+|\s+)[^.,;()\n]{0,55}"
     r"|\b(?:after|following|upon|despite|subsequent\s+to)\s+"
     r"(?:(?:disease|tumor|tumour|radiographic|clinical|biochemical)\s+)?"
     r"(?:progression|relapse|recurrence|failure|intolerance|resistance|toxicity|discontinuation)\s+"
@@ -852,8 +938,16 @@ _TERM_NEGATION_AFTER_RE = re.compile(
 )
 
 _INTERVENTION_PRIOR_AFTER_RE = re.compile(
-    r"^[- ]?(?:pre[- ]?treated|refractory|resistant|intolerant|ineligible|na[iï]ve|"
-    r"exposed|experienced|failure|progression|relapse)\b",
+    r"^(?:[- ]?(?:pre[- ]?treated|refractory|resistant|intolerant|ineligible|na[iï]ve|"
+    r"exposed|experienced|failure|progression|relapse)\b|"
+    r"\s+(?:(?:[\w-]+\s+){0,4})?(?:"
+    r"(?:before|prior\s+to)\s+(?:(?:entering|enrolling\s+in|starting|initiating|beginning|joining|participating\s+in)\s+"
+    r"(?:this|the|our)\s+(?:study|trial)|(?:study|trial)\s+(?:entry|enrollment|enrolment|initiation|start)|"
+    r"enrollment|enrolment|randomi[sz]ation|screening|baseline|inclusion|entry|"
+    r"starting\s+(?:study|trial|assigned|randomi[sz]ed|investigational)\s+(?:therapy|treatment|drug))\b|"
+    r"(?:as\s+)?(?:prior|previous|earlier|first[- ]line|preceding)\s+(?:therapy|treatment|chemotherapy|regimen|line)\b|"
+    r"in\s+(?:a\s+)?(?:prior|previous|earlier)\s+(?:line|regimen|therapy|treatment|study|trial)\b|"
+    r"previously\b))",
     re.IGNORECASE,
 )
 
@@ -924,6 +1018,20 @@ def _split_article_clauses(article_title: str, abstract_text: str) -> list[tuple
     return clauses
 
 
+def _match_attributed_to_external_cohort(clause: str, match_start: int, match_end: int) -> bool:
+    """Return True when a match in ``clause`` describes a historical/external/comparator cohort."""
+    before_full = clause[:match_start]
+    ext_matches = list(_EXTERNAL_COHORT_CUE_RE.finditer(before_full))
+    if ext_matches:
+        after_last_ext = before_full[ext_matches[-1].end() :]
+        if not _CURRENT_COHORT_SHIFT_RE.search(after_last_ext):
+            return True
+    after_full = clause[match_end:]
+    if _EXTERNAL_COHORT_AFTER_RE.search(after_full):
+        return True
+    return False
+
+
 def _pattern_occurs_affirmatively_in_clause(
     pattern: re.Pattern[str],
     clause: str,
@@ -935,8 +1043,11 @@ def _pattern_occurs_affirmatively_in_clause(
     aff_matches: list[re.Match[str]] = []
     has_excl = False
     for m in pattern.finditer(clause):
+        if not is_title and _match_attributed_to_external_cohort(clause, m.start(), m.end()):
+            has_excl = True
+            continue
         before = clause[max(0, m.start() - 120) : m.start()]
-        after = clause[m.end() : min(len(clause), m.end() + 90)]
+        after = clause[m.end() : min(len(clause), m.end() + 100)]
         is_negated = bool(
             _TERM_NEGATION_BEFORE_RE.search(before)
             or _NEGATED_VERB_BEFORE_RE.search(before)
@@ -1177,15 +1288,31 @@ def _has_pooled_report_role(article_title: str, abstract_text: str) -> bool:
     return False
 
 
+def _has_primary_main_analysis_statement(abstract_text: str) -> bool:
+    """Return True when the abstract explicitly reports the trial's prespecified primary endpoint."""
+    for sentence in _SENTENCE_SPLIT_RE.split(abstract_text):
+        if not sentence:
+            continue
+        for m in _PRIMARY_MAIN_ANALYSIS_RE.finditer(sentence):
+            prefix = sentence[: m.start()]
+            if _PRIOR_BACKGROUND_PREFIX_RE.search(prefix) and not _CURRENT_STUDY_SHIFT_RE.search(
+                prefix
+            ):
+                continue
+            return True
+    return False
+
+
 def _has_substudy_or_extension_role(article_title: str, abstract_text: str) -> bool:
     """Return True iff the article's primary purpose is an interim, extension, or substudy report.
 
     Distinguishes the paper's main analysis from background references to earlier interim cutoffs,
-    preceding trial phases, passing post-hoc checks, or primary reports mentioning participants
-    later entering an extension.
+    preceding trial phases, supplementary post-hoc checks alongside a prespecified primary endpoint,
+    or primary reports mentioning participants later entering an extension.
     """
     if _SUBSTUDY_TITLE_RE.search(article_title):
         return True
+    has_primary_main = _has_primary_main_analysis_statement(abstract_text)
     for sentence in _SENTENCE_SPLIT_RE.split(abstract_text):
         if not sentence:
             continue
@@ -1197,6 +1324,16 @@ def _has_substudy_or_extension_role(article_title: str, abstract_text: str) -> b
             ):
                 continue
             return True
+        if not has_primary_main:
+            for m in _POSTHOC_OR_SECONDARY_RESULT_RE.finditer(sentence):
+                prefix = sentence[: m.start()]
+                if _PRIOR_BACKGROUND_PREFIX_RE.search(
+                    prefix
+                ) and not _CURRENT_STUDY_SHIFT_RE.search(prefix):
+                    continue
+                if _SUPPLEMENTARY_ADDITIVE_PREFIX_RE.search(prefix):
+                    continue
+                return True
     return False
 
 
@@ -1616,19 +1753,49 @@ def filter_eligible_gold_audits(
         audit = rows[0]
         trial = trial_by_nct.get(nct_id)
         adj = valid_map.get(nct_id)
-        if trial is None or adj is None:
+        if trial is None:
+            if strict:
+                raise ValueError(
+                    f"Gold audit record {nct_id} has no matching hydrated trial; refusing to score."
+                )
+            continue
+        if adj is None:
+            if strict:
+                raise ValueError(
+                    f"Gold audit record {nct_id} lacks a valid live-byte linkage adjudication; refusing to score."
+                )
             continue
         if not adj.eligible_for_gold:
+            if strict:
+                raise ValueError(
+                    f"Gold audit record {nct_id} is not eligible_for_gold ({adj.linkage_status}); refusing to score."
+                )
             continue
         actual_abs_sha = compute_abstract_sha256(trial.abstract_text)
         actual_title_sha = compute_title_sha256(trial.article_title)
         if trial.abstract_sha256 != actual_abs_sha:
+            if strict:
+                raise ValueError(
+                    f"TrialRecord {nct_id} abstract_sha256 disagrees with live abstract bytes."
+                )
             continue
         if audit.pmid != trial.pmid:
+            if strict:
+                raise ValueError(
+                    f"Stale gold audit PMID for {nct_id}: audit={audit.pmid} != trial={trial.pmid}."
+                )
             continue
         if audit.abstract_sha256 is None or audit.abstract_sha256 != actual_abs_sha:
+            if strict:
+                raise ValueError(
+                    f"Stale or missing gold audit abstract_sha256 for {nct_id} / PMID {audit.pmid}."
+                )
             continue
         if audit.article_title_sha256 is None or audit.article_title_sha256 != actual_title_sha:
+            if strict:
+                raise ValueError(
+                    f"Stale or missing gold audit article_title_sha256 for {nct_id} / PMID {audit.pmid}."
+                )
             continue
         eligible_gold_trials.append(trial)
         eligible_gold_audits.append(audit)

@@ -1253,6 +1253,244 @@ def test_seventh_pass_affirmative_linkage_pooled_and_role_regressions() -> None:
     )
 
 
+def test_eighth_pass_linkage_attribution_and_publication_role_regressions() -> None:
+    # 1. P0 #1: Current registration NCT00000002 + placebo-response estimate retrieved from
+    #    ClinicalTrials.gov NCT00000001 must NOT admit NCT00000001 as a pooled report.
+    retrieved_variants = (
+        (
+            "In this randomized phase 3 trial (ClinicalTrials.gov NCT00000002), 260 adults with "
+            "rheumatoid arthritis received Drug A versus placebo. A placebo-response estimate was "
+            "retrieved from ClinicalTrials.gov NCT00000001 for sensitivity modeling. "
+        ),
+        (
+            "This phase 3 trial (ClinicalTrials.gov NCT00000002) enrolled 260 adults receiving "
+            "Drug A; we retrieved a placebo-response estimate from ClinicalTrials.gov NCT00000001. "
+        ),
+        (
+            "In this randomized phase 3 trial (ClinicalTrials.gov NCT00000002), 260 adults received "
+            "Drug A; baseline control rates were extracted from ClinicalTrials.gov NCT00000001. "
+        ),
+    )
+    for idx, abs_body in enumerate(retrieved_variants, start=1):
+        st_cur, cls_cur, elig_cur, _ = classify_linkage_automated(
+            target_nct_id="NCT00000002",
+            pmid=f"8100000{idx}",
+            article_title="Phase 3 Trial of Drug A in Rheumatoid Arthritis.",
+            abstract_text=abs_body * 2,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert elig_cur is True and st_cur == "verified_nct_primary" and cls_cur == "primary_report"
+
+        st_ext, cls_ext, elig_ext, _ = classify_linkage_automated(
+            target_nct_id="NCT00000001",
+            pmid=f"8100000{idx}",
+            article_title="Phase 3 Trial of Drug A in Rheumatoid Arthritis.",
+            abstract_text=abs_body * 2,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2018,
+            pub_year=2025,
+        )
+        assert (
+            elig_ext is False
+            and st_ext == "quarantined_conflict"
+            and cls_ext == "conflicting_trial"
+        )
+
+    # Also reject retrieved-only NCT when no second trial is registered
+    st_ret_only, cls_ret_only, elig_ret_only, _ = classify_linkage_automated(
+        target_nct_id="NCT00000001",
+        pmid="81000009",
+        article_title="Phase 3 Trial of Drug A in Rheumatoid Arthritis.",
+        abstract_text=(
+            "In this randomized phase 3 trial of Drug A in 260 adults with rheumatoid arthritis, "
+            "a placebo-response estimate was retrieved from ClinicalTrials.gov NCT00000001. " * 2
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2018,
+        pub_year=2025,
+    )
+    assert (
+        elig_ret_only is False
+        and st_ret_only == "quarantined_unresolved"
+        and cls_ret_only == "unresolved"
+    )
+
+    # 2. P0 #2: Carboplatin study stating participants received cisplatin before entering this study
+    #    (and nearby pre-study wording variants) must NOT match a Cisplatin registration.
+    pre_study_clauses = (
+        "Participants received cisplatin before entering this study.",
+        "Before entering this study, participants received cisplatin therapy.",
+        "Eligible patients had received cisplatin prior to randomization.",
+        "Participants received cisplatin prior to enrollment.",
+    )
+    for idx, pre_clause in enumerate(pre_study_clauses, start=10):
+        abs_text = (
+            "This randomized, double-blind, phase 3 trial enrolled 240 patients with ovarian "
+            f"carcinoma assigned to carboplatin or paclitaxel. {pre_clause} " * 3
+        )
+        st_cis, cls_cis, elig_cis, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000000{idx}",
+            pmid=f"810000{idx}",
+            article_title="Randomized Phase 3 Study of Carboplatin in Ovarian Carcinoma.",
+            abstract_text=abs_text,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2018,
+            pub_year=2025,
+            ctgov_conditions=["Ovarian Carcinoma"],
+            ctgov_interventions=["Cisplatin"],
+            ctgov_title="Phase 3 Trial of Cisplatin in Ovarian Carcinoma",
+        )
+        assert elig_cis is False and st_cis == "quarantined_unresolved" and cls_cis == "unresolved"
+
+        # Positive control: genuine Carboplatin registration corroborates cleanly
+        st_carb, cls_carb, elig_carb, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000001{idx}",
+            pmid=f"810001{idx}",
+            article_title="Randomized Phase 3 Study of Carboplatin in Ovarian Carcinoma.",
+            abstract_text=abs_text,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2018,
+            pub_year=2025,
+            ctgov_conditions=["Ovarian Carcinoma"],
+            ctgov_interventions=["Carboplatin"],
+            ctgov_title="Phase 3 Trial of Carboplatin in Ovarian Carcinoma",
+        )
+        assert (
+            elig_carb is True
+            and st_carb == "corroborated_metadata_primary"
+            and cls_carb == "primary_report"
+        )
+
+    # 3. P0 #3: Historical comparator cohort had AML while current ALL participants received
+    #    vincristine -> must NOT combine cross-cohort AML + vincristine!
+    cross_cohort_abstracts = (
+        (
+            "This randomized phase 3 trial enrolled 220 patients over 18 months. "
+            "A historical comparator cohort had acute myeloid leukemia, while current acute "
+            "lymphoblastic leukemia participants received vincristine versus standard therapy. "
+        ),
+        (
+            "Compared with a historical comparator cohort of patients with acute myeloid leukemia, "
+            "participants in this randomized phase 3 trial with acute lymphoblastic leukemia "
+            "received vincristine across 220 patients. "
+        ),
+        (
+            "An external control cohort had acute myeloid leukemia and received cytarabine. "
+            "In this randomized phase 3 trial, 220 current participants with acute lymphoblastic "
+            "leukemia were randomized to vincristine or standard induction. "
+        ),
+    )
+    for idx, cross_abs in enumerate(cross_cohort_abstracts, start=20):
+        st_aml_vinc, cls_aml_vinc, elig_aml_vinc, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000000{idx}",
+            pmid=f"810000{idx}",
+            article_title="Randomized Phase 3 Trial of Vincristine.",
+            abstract_text=cross_abs * 2,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2018,
+            pub_year=2025,
+            ctgov_conditions=["Acute Myeloid Leukemia"],
+            ctgov_interventions=["Vincristine"],
+            ctgov_title="Phase 3 Trial of Vincristine in Acute Myeloid Leukemia",
+        )
+        assert (
+            elig_aml_vinc is False
+            and st_aml_vinc == "quarantined_unresolved"
+            and cls_aml_vinc == "unresolved"
+        )
+
+        # Positive control: current ALL population + vincristine corroborates cleanly
+        st_all_vinc, cls_all_vinc, elig_all_vinc, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000001{idx}",
+            pmid=f"810001{idx}",
+            article_title="Randomized Phase 3 Trial of Vincristine.",
+            abstract_text=cross_abs * 2,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2018,
+            pub_year=2025,
+            ctgov_conditions=["Acute Lymphoblastic Leukemia"],
+            ctgov_interventions=["Vincristine"],
+            ctgov_title="Phase 3 Trial of Vincristine in Acute Lymphoblastic Leukemia",
+        )
+        assert (
+            elig_all_vinc is True
+            and st_all_vinc == "corroborated_metadata_primary"
+            and cls_all_vinc == "primary_report"
+        )
+
+    # Positive control: genuine multi-trial pooling remains pooled_report
+    st_pool_gen, cls_pool_gen, elig_pool_gen, _ = classify_linkage_automated(
+        target_nct_id="NCT00000029",
+        pmid="81000029",
+        article_title="Pooled Analysis of Two Phase 3 Trials in Rheumatoid Arthritis.",
+        abstract_text=(
+            "We pooled efficacy data across two randomized phase 3 trials "
+            "(ClinicalTrials.gov NCT00000029 and NCT00000030) enrolling 740 adults. " * 2
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+    assert (
+        elig_pool_gen is True
+        and st_pool_gen == "verified_nct_pooled_or_substudy"
+        and cls_pool_gen == "pooled_report"
+    )
+
+    # 4. P1 #3: Report of prespecified primary endpoint alongside a post-hoc analysis stays primary_report
+    for idx, ph_abs in enumerate(
+        (
+            "In this randomized phase 3 trial (ClinicalTrials.gov NCT00000031), we report the "
+            "prespecified primary endpoint alongside a post-hoc analysis of subgroups in 410 adults.",
+            "In this randomized phase 3 trial (ClinicalTrials.gov NCT00000032), the prespecified "
+            "primary endpoint was met at week 24 (P<.001). We present results of a post-hoc "
+            "analysis of baseline biomarker subsets in 410 adults.",
+        ),
+        start=31,
+    ):
+        st_ph, cls_ph, elig_ph, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000000{idx}",
+            pmid=f"810000{idx}",
+            article_title="Efficacy and Safety of Drug X in Severe Asthma.",
+            abstract_text=f"{ph_abs} " * 2,
+            pubmed_databank_ncts=[f"NCT000000{idx}"],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2019,
+            pub_year=2025,
+        )
+        assert elig_ph is True and st_ph == "verified_nct_primary" and cls_ph == "primary_report"
+
+    # 5. P1 #3: "We conducted a nested substudy of this randomized trial" -> substudy_or_extension
+    st_nest, cls_nest, elig_nest, _ = classify_linkage_automated(
+        target_nct_id="NCT00000033",
+        pmid="81000033",
+        article_title="Airway Remodeling With Drug X in Severe Asthma.",
+        abstract_text=(
+            "We conducted a nested substudy of this randomized trial "
+            "(ClinicalTrials.gov NCT00000033) in 85 participants to evaluate imaging outcomes. " * 2
+        ),
+        pubmed_databank_ncts=["NCT00000033"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+    assert (
+        elig_nest is True
+        and st_nest == "verified_nct_pooled_or_substudy"
+        and cls_nest == "substudy_or_extension"
+    )
+
+
 def test_fail_closed_live_bytes_title_tamper_duplicates_and_gold_uniqueness() -> None:
     # 1. Missing adjudication quarantines NCT02553915
     bad_trial = _make_trial(

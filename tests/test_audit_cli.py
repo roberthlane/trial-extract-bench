@@ -652,3 +652,211 @@ def test_seventh_pass_gold_queue_binding_duplicates_missing_manifest_and_cli_dri
     # Now compare succeeds cleanly on the repaired gold audit
     repaired_summary = build_benchmark_report(data_dir, art_dir)
     assert repaired_summary["n_gold_audited_trials"] == 1
+
+
+def test_eighth_pass_gold_quote_validation_stale_rejection_and_off_queue_consistency(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from trial_extract_bench.compare import build_benchmark_report
+    from trial_extract_bench.metrics import evaluate_against_gold
+    from trial_extract_bench.regex_baseline import run_regex_baseline
+    from trial_extract_bench.schema import GoldFieldAudit
+
+    abstract = (
+        "This randomized, double-blind, phase 3 trial enrolled 120 patients across 2 arms "
+        "receiving oral drug or placebo for 12 weeks. " * 4
+    )
+    queued_trial = _trial("NCT00106171", "19000001", abstract, enrollment_reg=120)
+    off_queue_trial = _trial("NCT00422799", "19000002", abstract, enrollment_reg=120)
+
+    def _valid_adj(t: TrialRecord) -> TrialLinkageRecord:
+        return TrialLinkageRecord(
+            nct_id=t.nct_id,
+            pmid=t.pmid,
+            abstract_sha256=t.abstract_sha256,
+            article_title_sha256=compute_title_sha256(t.article_title),
+            linkage_status="verified_nct_primary",
+            article_class="primary_report",
+            eligible_for_silver=True,
+            eligible_for_gold=True,
+            reason="Verified primary trial.",
+        )
+
+    data_dir = tmp_path / "data"
+    art_dir = tmp_path / "artifacts"
+    data_dir.mkdir()
+    art_dir.mkdir()
+
+    (data_dir / "silver_trials_200.jsonl").write_text(
+        queued_trial.model_dump_json() + "\n" + off_queue_trial.model_dump_json() + "\n",
+        encoding="utf-8",
+    )
+    (data_dir / "silver_manifest_200.jsonl").write_text(
+        queued_trial.to_manifest().model_dump_json()
+        + "\n"
+        + off_queue_trial.to_manifest().model_dump_json()
+        + "\n",
+        encoding="utf-8",
+    )
+    gold_queue_path = data_dir / "gold_audit_queue_40.jsonl"
+    gold_man_path = data_dir / "gold_audit_queue_manifest_40.jsonl"
+    linkage_path = data_dir / "linkage_adjudication_200.jsonl"
+    gold_out_path = data_dir / "gold_audit_40.jsonl"
+
+    gold_queue_path.write_text(queued_trial.model_dump_json() + "\n", encoding="utf-8")
+    gold_man_path.write_text(queued_trial.to_manifest().model_dump_json() + "\n", encoding="utf-8")
+    linkage_path.write_text(
+        _valid_adj(queued_trial).model_dump_json()
+        + "\n"
+        + _valid_adj(off_queue_trial).model_dump_json()
+        + "\n",
+        encoding="utf-8",
+    )
+
+    preds = run_regex_baseline([queued_trial, off_queue_trial])
+    (art_dir / "regex_baseline_predictions.jsonl").write_text(
+        "\n".join(p.model_dump_json() for p in preds) + "\n", encoding="utf-8"
+    )
+
+    def _make_gold(
+        t: TrialRecord,
+        *,
+        enrollment_val: int = 120,
+        enrollment_quote: str = "120 patients",
+        enrollment_drift: bool = False,
+        phase_quote: str = "Phase 3 Study",  # exact substring of article_title
+        title_sha: str | None = None,
+    ) -> GoldAuditRecord:
+        return GoldAuditRecord(
+            nct_id=t.nct_id,
+            pmid=t.pmid,
+            abstract_sha256=t.abstract_sha256,
+            article_title_sha256=(
+                compute_title_sha256(t.article_title) if title_sha is None else title_sha
+            ),
+            auditor="Dr. Initial",
+            audited_at_utc="2026-12-02T00:00:00Z",
+            fields={
+                "enrollment_n": GoldFieldAudit(
+                    field_status="stated",
+                    gold_value=enrollment_val,
+                    stated_in_abstract=True,
+                    registry_drift=enrollment_drift,
+                    evidence_quote=enrollment_quote,
+                ),
+                "study_phase": GoldFieldAudit(
+                    field_status="stated",
+                    gold_value="PHASE3",
+                    stated_in_abstract=True,
+                    registry_drift=False,
+                    evidence_quote=phase_quote,
+                ),
+                "is_randomized": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "masking_level": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "arm_count": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "intervention_type": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+            },
+            revision_history=[
+                {
+                    "reviewer": "Dr. Initial",
+                    "timestamp_utc": "2026-12-02T00:00:00Z",
+                    "codebook_version": "codebook-v2",
+                    "summary": "Initial pass.",
+                }
+            ],
+        )
+
+    # 1. Invented quote + modified gold value + consistent drift flag MUST fail scoring AND CLI completion
+    invented_gold = _make_gold(
+        queued_trial,
+        enrollment_val=150,
+        enrollment_quote="150 fabricated participants not in text",
+        enrollment_drift=True,
+    )
+    gold_out_path.write_text(invented_gold.model_dump_json() + "\n", encoding="utf-8")
+    summary_path = art_dir / "benchmark_summary.json"
+    with pytest.raises(ValueError, match="failed exact title-or-abstract verification"):
+        evaluate_against_gold([queued_trial], [invented_gold], preds)
+    with pytest.raises(ValueError, match="failed exact title-or-abstract verification"):
+        build_benchmark_report(data_dir, art_dir)
+    assert not summary_path.exists()
+
+    # CLI does NOT count the invented-quote record as complete, and early-quit ('q') leaves it reopened
+    quit_iter = iter(["q"])
+    cli_res = run_gold_audit_session(
+        queue_path=gold_queue_path,
+        output_path=gold_out_path,
+        linkage_path=linkage_path,
+        reviewer="Dr. Reviewer",
+        input_fn=lambda _p: next(quit_iter),
+    )
+    cli_out = capsys.readouterr().out
+    assert "0/1 eligible trials" in cli_out
+    assert cli_res == []
+
+    # 2. Stale article_title_sha256 MUST fail closed at scoring (NEVER silently dropping 36 -> 35),
+    #    while CLI still reopens it cleanly for review!
+    stale_title_gold = _make_gold(queued_trial, title_sha="0" * 64)
+    gold_out_path.write_text(stale_title_gold.model_dump_json() + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="article_title_sha256"):
+        build_benchmark_report(data_dir, art_dir)
+    assert not summary_path.exists()
+    with pytest.raises(ValueError, match="article_title_sha256"):
+        evaluate_against_gold([queued_trial], [stale_title_gold], preds)
+
+    # CLI reopens the stale-title record and allows repairing it while preserving revision_history
+    repair_inputs = iter(
+        [
+            "120",
+            "120 patients",
+            "PHASE3",
+            "Phase 3 Study",  # valid verbatim title quote
+            "null",
+            "null",
+            "null",
+            "null",
+            "",
+            "Re-verified stale title digest.",
+        ]
+    )
+    repaired = run_gold_audit_session(
+        queue_path=gold_queue_path,
+        output_path=gold_out_path,
+        linkage_path=linkage_path,
+        reviewer="Dr. Reviewer",
+        input_fn=lambda _p: next(repair_inputs),
+    )
+    assert len(repaired) == 1
+    assert repaired[0].article_title_sha256 == compute_title_sha256(queued_trial.article_title)
+    assert len(repaired[0].revision_history) == 2
+
+    # Valid title-quote + exact abstract-quote record passes compare cleanly
+    ok_summary = build_benchmark_report(data_dir, art_dir)
+    assert ok_summary["n_gold_audited_trials"] == 1
+
+    # 3. Off-queue consistency: audit CLI, evaluate_against_gold, AND compare ALL reject off-queue audits
+    off_queue_gold = _make_gold(off_queue_trial)
+    gold_out_path.write_text(
+        repaired[0].model_dump_json() + "\n" + off_queue_gold.model_dump_json() + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Off-queue gold audit record"):
+        run_gold_audit_session(
+            queue_path=gold_queue_path,
+            output_path=gold_out_path,
+            linkage_path=linkage_path,
+            reviewer="Dr. Reviewer",
+            input_fn=lambda _p: "q",
+        )
+    with pytest.raises(ValueError, match="Off-queue gold audit record"):
+        build_benchmark_report(data_dir, art_dir)
+    with pytest.raises(ValueError, match="no matching verified trial"):
+        evaluate_against_gold([queued_trial], [off_queue_gold], preds)

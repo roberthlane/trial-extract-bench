@@ -81,6 +81,44 @@ def validate_supported_prediction_context(
     return (model_id, provider, prompt_version)
 
 
+def verify_gold_evidence_quote(
+    trial: TrialRecord,
+    gold_value: int | bool | str | None,
+    evidence_quote: str | None,
+) -> tuple[bool, str]:
+    """Verify one stated gold-audit quote as an exact verbatim substring of ``article_title`` or ``abstract_text``."""
+    if evidence_quote is None or not evidence_quote.strip():
+        return False, "missing_quote"
+    abs_res = verify_quote(trial.abstract_text, gold_value, evidence_quote)
+    if abs_res.status == "exact":
+        return True, "exact"
+    title_res = verify_quote(trial.article_title, gold_value, evidence_quote)
+    if title_res.status == "exact":
+        return True, "exact"
+    if abs_res.status == "normalized" or title_res.status == "normalized":
+        return False, "normalized"
+    return False, abs_res.status
+
+
+def find_gold_audit_quote_mismatches(
+    audit: GoldAuditRecord,
+    trial: TrialRecord,
+) -> list[str]:
+    """Return mismatch descriptions for any stated gold field lacking an exact verbatim title-or-abstract quote."""
+    mismatches: list[str] = []
+    for fname in EXTRACTION_FIELDS:
+        ga = audit.fields.get(fname)
+        if ga is None or ga.field_status != "stated":
+            continue
+        ok, status = verify_gold_evidence_quote(trial, ga.gold_value, ga.evidence_quote)
+        if not ok:
+            mismatches.append(
+                f"Gold audit {audit.nct_id}.{fname} stated evidence_quote failed exact "
+                f"title-or-abstract verification (status={status}, quote={ga.evidence_quote!r})"
+            )
+    return mismatches
+
+
 def expected_gold_field_registry_drift(
     field_name: str,
     ga: GoldFieldAudit,
@@ -911,7 +949,9 @@ def evaluate_against_gold(
             )
         trial = trial_by_nct.get(audit.nct_id)
         if not trial:
-            continue
+            raise ValueError(
+                f"Gold audit record {audit.nct_id} has no matching verified trial in scoring inputs."
+            )
         if audit.pmid != trial.pmid:
             raise ValueError(
                 f"Gold audit PMID mismatch for {audit.nct_id}: audit={audit.pmid} != trial={trial.pmid}"
@@ -941,6 +981,9 @@ def evaluate_against_gold(
         t_pair_silver = 0
         t_pair_n = 0
 
+        quote_mismatches = find_gold_audit_quote_mismatches(audit, trial)
+        if quote_mismatches:
+            raise ValueError(quote_mismatches[0])
         drift_mismatches = find_gold_audit_drift_mismatches(audit, trial)
         if drift_mismatches:
             raise ValueError(drift_mismatches[0])

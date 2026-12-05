@@ -6,7 +6,6 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .grounding import verify_quote
 from .schema import (
     EXTRACTION_FIELDS,
     AuditRevision,
@@ -75,7 +74,12 @@ def run_gold_audit_session(
     """
     from .fetch_data import validate_gold_queue_against_manifests
     from .linkage import index_valid_adjudications, load_linkage_adjudications
-    from .metrics import expected_gold_field_registry_drift, find_gold_audit_drift_mismatches
+    from .metrics import (
+        expected_gold_field_registry_drift,
+        find_gold_audit_drift_mismatches,
+        find_gold_audit_quote_mismatches,
+        verify_gold_evidence_quote,
+    )
 
     queue: list[TrialRecord] = load_jsonl_models(queue_path, TrialRecord)
     validate_gold_queue_against_manifests(queue_path.parent, queue, require_manifests=True)
@@ -101,6 +105,12 @@ def run_gold_audit_session(
         raise ValueError(
             f"Duplicate gold audit records found in {output_path}: {', '.join(sorted(duplicate_ncts))}"
         )
+    queue_ncts = {t.nct_id for t in queue}
+    off_queue_ncts = sorted(nct for nct in existing_by_nct if nct not in queue_ncts)
+    if off_queue_ncts:
+        raise ValueError(
+            f"Off-queue gold audit record(s) found in {output_path}: {', '.join(off_queue_ncts)}"
+        )
 
     def _is_valid_completion(rec: GoldAuditRecord, trial: TrialRecord) -> bool:
         return (
@@ -110,6 +120,7 @@ def run_gold_audit_session(
             and rec.article_title_sha256 is not None
             and rec.article_title_sha256 == compute_title_sha256(trial.article_title)
             and not find_gold_audit_drift_mismatches(rec, trial)
+            and not find_gold_audit_quote_mismatches(rec, trial)
         )
 
     valid_completed_by_nct: dict[str, GoldAuditRecord] = {
@@ -231,11 +242,10 @@ def run_gold_audit_session(
                 if not quote:
                     print("    Exact verbatim evidence quote is required for stated fields.")
                     continue
-                haystack = f"{trial.article_title}\n{trial.abstract_text}"
-                gres = verify_quote(haystack, val, quote)
-                if gres.status != "exact":
+                quote_ok, quote_status = verify_gold_evidence_quote(trial, val, quote)
+                if not quote_ok:
                     print(
-                        f"    Quote not found verbatim in title or abstract (status={gres.status}); "
+                        f"    Quote not found verbatim in title or abstract (status={quote_status}); "
                         "copy an exact substring."
                     )
                     continue
