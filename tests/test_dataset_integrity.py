@@ -15,7 +15,7 @@ from trial_extract_bench.linkage import (
 from trial_extract_bench.metrics import (
     build_legacy_snapshot_digests,
     evaluate_against_silver,
-    verify_gold_evidence_quote,
+    verify_gold_field_evidence,
 )
 from trial_extract_bench.schema import (
     EXTRACTION_FIELDS,
@@ -318,12 +318,12 @@ def test_pinned_gold_audit_verbatim_grounding_and_codebook_integrity() -> None:
                 assert ga.gold_value is not None
                 assert ga.evidence_quote and ga.evidence_quote.strip()
                 if trial is not None:
-                    quote_ok, quote_status = verify_gold_evidence_quote(
-                        trial, ga.gold_value, ga.evidence_quote
+                    ev_res = verify_gold_field_evidence(
+                        trial, fname, ga.gold_value, ga.evidence_quote
                     )
-                    assert quote_ok, (
-                        f"{audit.nct_id}.{fname} audit quote must be exact verbatim substring "
-                        f"in title or abstract (status={quote_status})"
+                    assert ev_res.ok, (
+                        f"{audit.nct_id}.{fname} audit evidence must pass verbatim and field-aware "
+                        f"checks (status={ev_res.status}): {ev_res.detail}"
                     )
             elif ga.field_status == "unreported":
                 unreported_n += 1

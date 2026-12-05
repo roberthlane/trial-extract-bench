@@ -860,3 +860,211 @@ def test_eighth_pass_gold_quote_validation_stale_rejection_and_off_queue_consist
         build_benchmark_report(data_dir, art_dir)
     with pytest.raises(ValueError, match="no matching verified trial"):
         evaluate_against_gold([queued_trial], [off_queue_gold], preds)
+
+
+def test_ninth_pass_numeric_gold_evidence_validation_and_ambiguous_review_routing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from trial_extract_bench.compare import build_benchmark_report
+    from trial_extract_bench.metrics import (
+        evaluate_against_gold,
+        find_gold_audit_evidence_review_items,
+        verify_gold_field_evidence,
+    )
+    from trial_extract_bench.regex_baseline import run_regex_baseline
+    from trial_extract_bench.schema import GoldFieldAudit
+
+    abstract = (
+        "One hundred thirteen people were randomized 1:1 to observation or immediate treatment "
+        "in this double-blind phase 3 trial. Of the 113 enrolled patients, 102 completed follow-up. "
+        * 3
+    )
+    trial = _trial("NCT00106171", "19100001", abstract, enrollment_reg=113)
+    adj = TrialLinkageRecord(
+        nct_id=trial.nct_id,
+        pmid=trial.pmid,
+        abstract_sha256=trial.abstract_sha256,
+        article_title_sha256=compute_title_sha256(trial.article_title),
+        linkage_status="verified_nct_primary",
+        article_class="primary_report",
+        eligible_for_silver=True,
+        eligible_for_gold=True,
+        reason="Verified primary trial.",
+    )
+
+    data_dir = tmp_path / "data"
+    art_dir = tmp_path / "artifacts"
+    data_dir.mkdir()
+    art_dir.mkdir()
+    (data_dir / "silver_trials_200.jsonl").write_text(
+        trial.model_dump_json() + "\n", encoding="utf-8"
+    )
+    (data_dir / "silver_manifest_200.jsonl").write_text(
+        trial.to_manifest().model_dump_json() + "\n", encoding="utf-8"
+    )
+    gold_queue_path = data_dir / "gold_audit_queue_40.jsonl"
+    gold_queue_path.write_text(trial.model_dump_json() + "\n", encoding="utf-8")
+    (data_dir / "gold_audit_queue_manifest_40.jsonl").write_text(
+        trial.to_manifest().model_dump_json() + "\n", encoding="utf-8"
+    )
+    linkage_path = data_dir / "linkage_adjudication_200.jsonl"
+    linkage_path.write_text(adj.model_dump_json() + "\n", encoding="utf-8")
+    preds = run_regex_baseline([trial])
+    (art_dir / "regex_baseline_predictions.jsonl").write_text(
+        "\n".join(p.model_dump_json() for p in preds) + "\n", encoding="utf-8"
+    )
+    gold_out_path = data_dir / "gold_audit_40.jsonl"
+
+    def _make_gold(
+        *,
+        enrollment_val: int = 113,
+        enrollment_quote: str = "One hundred thirteen people were randomized",
+        enrollment_drift: bool = False,
+        arm_val: int = 2,
+        arm_quote: str = "randomized 1:1 to observation or immediate treatment",
+        arm_drift: bool = False,
+    ) -> GoldAuditRecord:
+        return GoldAuditRecord(
+            nct_id=trial.nct_id,
+            pmid=trial.pmid,
+            abstract_sha256=trial.abstract_sha256,
+            article_title_sha256=compute_title_sha256(trial.article_title),
+            auditor="Dr. Initial",
+            audited_at_utc="2026-12-02T00:00:00Z",
+            fields={
+                "enrollment_n": GoldFieldAudit(
+                    field_status="stated",
+                    gold_value=enrollment_val,
+                    stated_in_abstract=True,
+                    registry_drift=enrollment_drift,
+                    evidence_quote=enrollment_quote,
+                ),
+                "study_phase": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "is_randomized": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "masking_level": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "arm_count": GoldFieldAudit(
+                    field_status="stated",
+                    gold_value=arm_val,
+                    stated_in_abstract=True,
+                    registry_drift=arm_drift,
+                    evidence_quote=arm_quote,
+                ),
+                "intervention_type": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+            },
+            revision_history=[
+                {
+                    "reviewer": "Dr. Initial",
+                    "timestamp_utc": "2026-12-02T00:00:00Z",
+                    "codebook_version": "codebook-v2",
+                    "summary": "Initial pass.",
+                }
+            ],
+        )
+
+    # 1. Tampering NCT00106171.enrollment_n from 113 -> 3113 and updating registry_drift=True
+    #    while leaving the quote supporting 113 MUST fail scoring AND CLI completion.
+    tampered_3113 = _make_gold(enrollment_val=3113, enrollment_drift=True)
+    gold_out_path.write_text(tampered_3113.model_dump_json() + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="numeric_mismatch"):
+        evaluate_against_gold([trial], [tampered_3113], preds)
+    with pytest.raises(ValueError, match="numeric_mismatch"):
+        build_benchmark_report(data_dir, art_dir)
+    assert not (art_dir / "benchmark_summary.json").exists()
+
+    # Audit CLI does NOT count tampered record complete, reopens it, and preserves revision_history on early quit
+    early_quit = run_gold_audit_session(
+        queue_path=gold_queue_path,
+        output_path=gold_out_path,
+        linkage_path=linkage_path,
+        reviewer="Dr. Reviewer",
+        input_fn=lambda _p: "q",
+    )
+    out_q = capsys.readouterr().out
+    assert "0/1 eligible trials" in out_q
+    assert early_quit == []
+    assert len(load_jsonl_models(gold_out_path, GoldAuditRecord)[0].revision_history) == 1
+
+    # 2. Tampering arm_count to 5 against unambiguous "1:1" ratio or using a numberless enrollment quote also fails
+    tampered_arms = _make_gold(arm_val=5, arm_drift=True)
+    with pytest.raises(ValueError, match="numeric_mismatch"):
+        evaluate_against_gold([trial], [tampered_arms], preds)
+
+    numberless_enroll = _make_gold(
+        enrollment_val=113, enrollment_quote="people were randomized", enrollment_drift=False
+    )
+    with pytest.raises(ValueError, match="numeric_unverified"):
+        evaluate_against_gold([trial], [numberless_enroll], preds)
+
+    # 3. Interactive CLI rejects 3113, rejects numberless enrollment quote, rejects arm_count=5 on 1:1,
+    #    and routes ambiguous multi-number quote ("Of the 113 enrolled patients, 102 completed follow-up.")
+    #    to human-review confirmation (first declining 'n', then confirming 'y').
+    cli_inputs = iter(
+        [
+            # enrollment_n attempt 1: 3113 contradicts "One hundred thirteen" -> rejected
+            "3113",
+            "One hundred thirteen people were randomized",
+            # enrollment_n attempt 2: numberless quote -> rejected
+            "113",
+            "people were randomized",
+            # enrollment_n attempt 3: ambiguous multi-number quote -> decline review ('n')
+            "113",
+            "Of the 113 enrolled patients, 102 completed follow-up.",
+            "n",
+            # enrollment_n attempt 4: ambiguous multi-number quote -> confirm review ('y')
+            "113",
+            "Of the 113 enrolled patients, 102 completed follow-up.",
+            "y",
+            # study_phase, is_randomized, masking_level
+            "null",
+            "null",
+            "null",
+            # arm_count attempt 1: 5 contradicts 1:1 -> rejected
+            "5",
+            "randomized 1:1 to observation or immediate treatment",
+            # arm_count attempt 2: valid unambiguous 2 on 1:1 -> accepted without review prompt
+            "2",
+            "randomized 1:1 to observation or immediate treatment",
+            # intervention_type, note, summary
+            "null",
+            "",
+            "Repaired numeric evidence with human confirmation.",
+        ]
+    )
+    repaired = run_gold_audit_session(
+        queue_path=gold_queue_path,
+        output_path=gold_out_path,
+        linkage_path=linkage_path,
+        reviewer="Dr. Reviewer",
+        input_fn=lambda _p: next(cli_inputs),
+    )
+    cli_out = capsys.readouterr().out
+    assert "numeric_mismatch" in cli_out
+    assert "numeric_unverified" in cli_out
+    assert "Ambiguous numeric evidence (numeric_ambiguous_multi)" in cli_out
+    assert "Routed back for review" in cli_out
+    assert len(repaired) == 1
+    assert repaired[0].fields["enrollment_n"].gold_value == 113
+    assert repaired[0].fields["enrollment_n"].registry_drift is False
+    assert len(repaired[0].revision_history) == 2
+
+    # Shared helper flags the ambiguous multi-number slot for human review while scoring passes cleanly
+    review_items = find_gold_audit_evidence_review_items(repaired[0], trial)
+    assert [fname for fname, _ in review_items] == ["enrollment_n"]
+    assert review_items[0][1].status == "numeric_ambiguous_multi"
+    assert (
+        verify_gold_field_evidence(
+            trial, "enrollment_n", 113, "One hundred thirteen people were randomized"
+        ).needs_human_review
+        is False
+    )
+
+    ok_summary = build_benchmark_report(data_dir, art_dir)
+    assert ok_summary["n_gold_audited_trials"] == 1

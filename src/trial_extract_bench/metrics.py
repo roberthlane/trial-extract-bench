@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import math
 import random
+import re
 from collections import Counter
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -81,6 +83,153 @@ def validate_supported_prediction_context(
     return (model_id, provider, prompt_version)
 
 
+_NUM_WORD_UNITS: dict[str, int] = {
+    "zero": 0,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+    "thirteen": 13,
+    "fourteen": 14,
+    "fifteen": 15,
+    "sixteen": 16,
+    "seventeen": 17,
+    "eighteen": 18,
+    "nineteen": 19,
+}
+_NUM_WORD_TENS: dict[str, int] = {
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "seventy": 70,
+    "eighty": 80,
+    "ninety": 90,
+}
+_NUM_WORD_SCALES: dict[str, int] = {"hundred": 100, "thousand": 1000}
+_NUM_WORD_ALL: frozenset[str] = (
+    frozenset(_NUM_WORD_UNITS) | frozenset(_NUM_WORD_TENS) | frozenset(_NUM_WORD_SCALES) | {"and"}
+)
+
+_NON_ENROLLMENT_CLEANUP_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\b\d+(?::\d+)+\b"),  # allocation ratios like 1:1, 2:1
+    re.compile(r"\b\d+\.\d+\s*%?"),  # decimals like 58.0, 79.3%
+    re.compile(r"\b\d+(?:,\d{3})*\s*%"),  # percentages like 86%
+    re.compile(r"\baged?\s*\d+\s*[-–to]+\s*\d+\b", re.IGNORECASE),  # aged 39-49
+    re.compile(
+        r"\b(?:aged?\s*)?(?:[<>≥≤]=?\s*)?\d+\s*(?:[-–]\s*\d+\s*)?years?\s+of\s+age\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:[<>≥≤]=?\s*)?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*[-–]?\s*"
+        r"(?:years?|months?|weeks?|days?|hours?)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b\d+(?:,\d{3})*(?:/\d+)?\s*"
+        r"(?:mg|mcg|ug|µg|μg|g/d|g/day|mg/day|mg/m2|g|ml|iu|q\d+h)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\bphase\s+(?:[1-4](?:/[1-4])?|i{1,3}v?)\b", re.IGNORECASE),
+    re.compile(r"\b\d+-[a-z]{3,}\b", re.IGNORECASE),  # chemical isotopes like 18-fluorodeoxyglucose
+    re.compile(r"\b(?:cohort|group|arm)\s+\d+[a-z]?\b", re.IGNORECASE),
+)
+
+_ARABIC_INT_RE = re.compile(r"(?<![A-Za-z0-9.])(\d{1,3}(?:,\d{3})+|\d+)(?![A-Za-z0-9.])")
+_EXPLICIT_N_EQ_RE = re.compile(r"\bn\s*=\s*(\d{1,3}(?:,\d{3})+|\d+)\b", re.IGNORECASE)
+_PER_GROUP_N_RE = re.compile(
+    r"(?:\bn\s*=\s*)?(\d{1,3}(?:,\d{3})+|\d+)\s+(?:per|in\s+each)\s+"
+    r"(?:[\w-]+\s+){0,2}(?:group|arm|cohort)\b",
+    re.IGNORECASE,
+)
+_SINGLE_ARM_RE = re.compile(r"\b(?:single|one|1)[- ]arm\b", re.IGNORECASE)
+_ALLOC_RATIO_RE = re.compile(r"\b(\d+(?::\d+)+)\b")
+_EXPLICIT_ARM_COUNT_RE = re.compile(
+    r"\b([a-z0-9-]+)\s+(?:(?:different|treatment|study|dose|active|experimental|"
+    r"intervention|parallel)\s+){0,2}(?:arms?|groups?|regimens?|therapies|cohorts?|periods?)\b",
+    re.IGNORECASE,
+)
+_HYPHEN_ARM_COUNT_RE = re.compile(
+    r"\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+)[- ](?:arm|group|period)\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class GoldEvidenceCheckResult:
+    """Result of shared verbatim + field-aware evidence validation for one stated gold field."""
+
+    ok: bool
+    status: str
+    needs_human_review: bool = False
+    detail: str | None = None
+
+
+def _strip_non_enrollment_numbers(text: str) -> str:
+    cleaned = text
+    for pat in _NON_ENROLLMENT_CLEANUP_PATTERNS:
+        cleaned = pat.sub(" ", cleaned)
+    return cleaned
+
+
+def _extract_english_number_words(text: str) -> list[int]:
+    """Parse contiguous English cardinal number phrases (e.g., ``One hundred thirteen`` -> ``113``)."""
+    tokens = re.findall(r"[a-z]+", text.lower().replace("-", " "))
+    results: list[int] = []
+    i = 0
+    n = len(tokens)
+    while i < n:
+        if tokens[i] not in _NUM_WORD_ALL or tokens[i] == "and":
+            i += 1
+            continue
+        j = i
+        total = 0
+        current = 0
+        consumed = False
+        while j < n and tokens[j] in _NUM_WORD_ALL:
+            w = tokens[j]
+            if w == "and":
+                if (
+                    not consumed
+                    or j + 1 >= n
+                    or tokens[j + 1] not in (_NUM_WORD_UNITS.keys() | _NUM_WORD_TENS.keys())
+                ):
+                    break
+                j += 1
+                continue
+            if w in _NUM_WORD_UNITS:
+                current += _NUM_WORD_UNITS[w]
+                consumed = True
+            elif w in _NUM_WORD_TENS:
+                current += _NUM_WORD_TENS[w]
+                consumed = True
+            elif w == "hundred":
+                current = (current or 1) * 100
+                consumed = True
+            elif w == "thousand":
+                total += (current or 1) * 1000
+                current = 0
+                consumed = True
+            j += 1
+        if consumed:
+            results.append(total + current)
+        i = max(i + 1, j)
+    return results
+
+
+def _extract_arabic_integers(text: str) -> list[int]:
+    return [int(m.group(1).replace(",", "")) for m in _ARABIC_INT_RE.finditer(text)]
+
+
 def verify_gold_evidence_quote(
     trial: TrialRecord,
     gold_value: int | bool | str | None,
@@ -100,23 +249,211 @@ def verify_gold_evidence_quote(
     return False, abs_res.status
 
 
-def find_gold_audit_quote_mismatches(
+def verify_gold_field_evidence(
+    trial: TrialRecord,
+    field_name: str,
+    gold_value: int | bool | str | None,
+    evidence_quote: str | None,
+) -> GoldEvidenceCheckResult:
+    """Run shared verbatim substring AND field-aware numeric evidence checks for one stated gold field.
+
+    - Enforces exact verbatim substring presence in ``article_title`` or ``abstract_text``.
+    - For ``enrollment_n`` (int), verifies that ``gold_value`` is supported by Arabic integers,
+      spelled-out English cardinals, explicit ``n = X`` sums, participant-count sums, or
+      ``per group/arm/cohort`` multiples after removing dosages, percentages, decimals, ratios,
+      age ranges, and time durations; flags multi-number/implicit-arithmetic quotes for human review.
+    - For ``arm_count`` (int), rejects contradictions against unambiguous ``single-arm``,
+      ``N arms/groups/regimens/periods``, or allocation-ratio cues (e.g. ``1:1``, ``1:1:1``), and
+      routes prose-enumerated treatment lists without an explicit count/ratio to human review.
+    - For categorical/boolean fields, verifies exact verbatim substring presence; semantic
+      entailment remains a human judgment under ``docs/AUDIT_CODEBOOK.md``.
+    """
+    quote_ok, quote_status = verify_gold_evidence_quote(trial, gold_value, evidence_quote)
+    if not quote_ok:
+        return GoldEvidenceCheckResult(
+            ok=False,
+            status=quote_status,
+            needs_human_review=True,
+            detail=f"evidence_quote failed exact title-or-abstract verification (status={quote_status})",
+        )
+    assert evidence_quote is not None
+
+    if (
+        field_name == "enrollment_n"
+        and isinstance(gold_value, int)
+        and not isinstance(gold_value, bool)
+    ):
+        cleaned = _strip_non_enrollment_numbers(evidence_quote)
+        for m in _PER_GROUP_N_RE.finditer(cleaned):
+            per_n = int(m.group(1).replace(",", ""))
+            if (
+                per_n > 0
+                and gold_value > per_n
+                and gold_value % per_n == 0
+                and 2 <= gold_value // per_n <= 10
+            ):
+                return GoldEvidenceCheckResult(
+                    ok=True,
+                    status="numeric_ambiguous_per_group",
+                    needs_human_review=True,
+                    detail=(
+                        f"Quote states {per_n} per group/arm/cohort ({gold_value // per_n}x = {gold_value}); "
+                        "confirm group multiplier by human review under codebook-v2 Rule 3.1."
+                    ),
+                )
+        all_nums = _extract_arabic_integers(cleaned) + _extract_english_number_words(cleaned)
+        if not all_nums:
+            return GoldEvidenceCheckResult(
+                ok=False,
+                status="numeric_unverified",
+                needs_human_review=True,
+                detail=(
+                    f"enrollment_n={gold_value} quote contains no numeric enrollment evidence; "
+                    "copy a verbatim quote stating the participant count."
+                ),
+            )
+        distinct = sorted(set(all_nums))
+        if gold_value in distinct:
+            if len(distinct) == 1:
+                return GoldEvidenceCheckResult(
+                    ok=True, status="unambiguous_numeric", needs_human_review=False
+                )
+            return GoldEvidenceCheckResult(
+                ok=True,
+                status="numeric_ambiguous_multi",
+                needs_human_review=True,
+                detail=(
+                    f"Quote contains multiple candidate enrollment numbers {distinct}; "
+                    f"confirm enrollment_n={gold_value} represents total enrollment under codebook-v2 Rule 3.1."
+                ),
+            )
+        explicit_ns = [
+            int(m.group(1).replace(",", "")) for m in _EXPLICIT_N_EQ_RE.finditer(cleaned)
+        ]
+        if len(explicit_ns) >= 2 and sum(explicit_ns) == gold_value:
+            return GoldEvidenceCheckResult(
+                ok=True, status="unambiguous_numeric_sum", needs_human_review=False
+            )
+        if len(all_nums) >= 2 and sum(all_nums) == gold_value:
+            return GoldEvidenceCheckResult(
+                ok=True,
+                status="numeric_ambiguous_sum",
+                needs_human_review=True,
+                detail=(
+                    f"enrollment_n={gold_value} equals the sum of quote numbers {all_nums}; "
+                    "confirm additive cohort counts by human review under codebook-v2 Rule 3.1."
+                ),
+            )
+        return GoldEvidenceCheckResult(
+            ok=False,
+            status="numeric_mismatch",
+            needs_human_review=True,
+            detail=(
+                f"enrollment_n={gold_value} contradicts unambiguous numeric quote evidence "
+                f"(extracted numbers: {distinct})."
+            ),
+        )
+
+    if (
+        field_name == "arm_count"
+        and isinstance(gold_value, int)
+        and not isinstance(gold_value, bool)
+    ):
+        explicit_counts: set[int] = set()
+        if _SINGLE_ARM_RE.search(evidence_quote):
+            explicit_counts.add(1)
+        for m in _ALLOC_RATIO_RE.finditer(evidence_quote):
+            parts = m.group(1).split(":")
+            if all(int(p) <= 10 for p in parts):
+                explicit_counts.add(len(parts))
+        for m in _EXPLICIT_ARM_COUNT_RE.finditer(evidence_quote):
+            tok = m.group(1).lower()
+            if tok.isdigit():
+                explicit_counts.add(int(tok))
+            elif tok in _NUM_WORD_UNITS:
+                explicit_counts.add(_NUM_WORD_UNITS[tok])
+        for m in _HYPHEN_ARM_COUNT_RE.finditer(evidence_quote):
+            tok = m.group(1).lower()
+            explicit_counts.add(int(tok) if tok.isdigit() else _NUM_WORD_UNITS[tok])
+        if explicit_counts:
+            if gold_value in explicit_counts:
+                if len(explicit_counts) == 1:
+                    return GoldEvidenceCheckResult(
+                        ok=True, status="unambiguous_numeric", needs_human_review=False
+                    )
+                return GoldEvidenceCheckResult(
+                    ok=True,
+                    status="numeric_ambiguous_multi",
+                    needs_human_review=True,
+                    detail=(
+                        f"Quote contains multiple explicit arm-count cues {sorted(explicit_counts)}; "
+                        f"confirm arm_count={gold_value} by human review under codebook-v2 Rule 3.5."
+                    ),
+                )
+            return GoldEvidenceCheckResult(
+                ok=False,
+                status="numeric_mismatch",
+                needs_human_review=True,
+                detail=(
+                    f"arm_count={gold_value} contradicts unambiguous arm-count/ratio evidence "
+                    f"in quote (extracted counts: {sorted(explicit_counts)})."
+                ),
+            )
+        return GoldEvidenceCheckResult(
+            ok=True,
+            status="arm_count_prose_review",
+            needs_human_review=True,
+            detail=(
+                f"arm_count={gold_value} quote enumerates arms in prose without an explicit count or "
+                "allocation ratio; confirm arm count by human review under codebook-v2 Rule 3.5."
+            ),
+        )
+
+    return GoldEvidenceCheckResult(ok=True, status="exact", needs_human_review=False)
+
+
+def find_gold_audit_evidence_mismatches(
     audit: GoldAuditRecord,
     trial: TrialRecord,
 ) -> list[str]:
-    """Return mismatch descriptions for any stated gold field lacking an exact verbatim title-or-abstract quote."""
+    """Return mismatch descriptions for any stated gold field failing verbatim or numeric evidence checks."""
     mismatches: list[str] = []
     for fname in EXTRACTION_FIELDS:
         ga = audit.fields.get(fname)
         if ga is None or ga.field_status != "stated":
             continue
-        ok, status = verify_gold_evidence_quote(trial, ga.gold_value, ga.evidence_quote)
-        if not ok:
+        res = verify_gold_field_evidence(trial, fname, ga.gold_value, ga.evidence_quote)
+        if not res.ok:
             mismatches.append(
-                f"Gold audit {audit.nct_id}.{fname} stated evidence_quote failed exact "
-                f"title-or-abstract verification (status={status}, quote={ga.evidence_quote!r})"
+                f"Gold audit {audit.nct_id}.{fname} stated evidence check failed "
+                f"(status={res.status}, gold_value={ga.gold_value!r}, quote={ga.evidence_quote!r}): "
+                f"{res.detail}"
             )
     return mismatches
+
+
+def find_gold_audit_evidence_review_items(
+    audit: GoldAuditRecord,
+    trial: TrialRecord,
+) -> list[tuple[str, GoldEvidenceCheckResult]]:
+    """Return ``(field_name, result)`` pairs for stated fields whose verbatim evidence requires human review."""
+    items: list[tuple[str, GoldEvidenceCheckResult]] = []
+    for fname in EXTRACTION_FIELDS:
+        ga = audit.fields.get(fname)
+        if ga is None or ga.field_status != "stated":
+            continue
+        res = verify_gold_field_evidence(trial, fname, ga.gold_value, ga.evidence_quote)
+        if res.ok and res.needs_human_review:
+            items.append((fname, res))
+    return items
+
+
+def find_gold_audit_quote_mismatches(
+    audit: GoldAuditRecord,
+    trial: TrialRecord,
+) -> list[str]:
+    """Backwards-compatible alias running full verbatim + field-aware gold evidence checks."""
+    return find_gold_audit_evidence_mismatches(audit, trial)
 
 
 def expected_gold_field_registry_drift(

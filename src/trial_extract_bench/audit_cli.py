@@ -77,8 +77,8 @@ def run_gold_audit_session(
     from .metrics import (
         expected_gold_field_registry_drift,
         find_gold_audit_drift_mismatches,
-        find_gold_audit_quote_mismatches,
-        verify_gold_evidence_quote,
+        find_gold_audit_evidence_mismatches,
+        verify_gold_field_evidence,
     )
 
     queue: list[TrialRecord] = load_jsonl_models(queue_path, TrialRecord)
@@ -120,7 +120,7 @@ def run_gold_audit_session(
             and rec.article_title_sha256 is not None
             and rec.article_title_sha256 == compute_title_sha256(trial.article_title)
             and not find_gold_audit_drift_mismatches(rec, trial)
-            and not find_gold_audit_quote_mismatches(rec, trial)
+            and not find_gold_audit_evidence_mismatches(rec, trial)
         )
 
     valid_completed_by_nct: dict[str, GoldAuditRecord] = {
@@ -242,13 +242,30 @@ def run_gold_audit_session(
                 if not quote:
                     print("    Exact verbatim evidence quote is required for stated fields.")
                     continue
-                quote_ok, quote_status = verify_gold_evidence_quote(trial, val, quote)
-                if not quote_ok:
-                    print(
-                        f"    Quote not found verbatim in title or abstract (status={quote_status}); "
-                        "copy an exact substring."
-                    )
+                ev = verify_gold_field_evidence(trial, fname, val, quote)
+                if not ev.ok:
+                    if ev.status in ("missing_quote", "normalized", "ungrounded"):
+                        print(
+                            f"    Quote not found verbatim in title or abstract (status={ev.status}); "
+                            "copy an exact substring."
+                        )
+                    else:
+                        print(f"    Evidence check failed (status={ev.status}): {ev.detail}")
                     continue
+                if ev.needs_human_review:
+                    print(f"    Ambiguous numeric evidence ({ev.status}): {ev.detail}")
+                    confirm = (
+                        input_fn(
+                            f"    Confirm human judgment for {fname}={val} with this quote? (y/n) -> "
+                        )
+                        .strip()
+                        .lower()
+                    )
+                    if confirm not in ("y", "yes"):
+                        print(
+                            "    Routed back for review; re-enter value, mark 'ambiguous', or supply a tighter quote."
+                        )
+                        continue
                 draft_field = GoldFieldAudit(
                     field_status="stated",
                     gold_value=val,
