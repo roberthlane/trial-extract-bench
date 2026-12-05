@@ -523,6 +523,9 @@ _MULTI_TRIAL_RESULTS_EVIDENCE_RE = re.compile(
     r"(?:(?:the|two|three|four|multiple|both)\s+)?(?:[\w,-]+\s+){0,8}(?:trials|studies)"
     r"|(?:both|all\s+(?:two|three|four))\s+(?:[\w-]+\s+){0,3}(?:trials|studies)\s+"
     r"(?:were|enrolled|randomi[sz]ed|included|evaluated|assessed|met|achieved|showed|demonstrated|contributed)"
+    r"|NCT\d{8}\b[^.;\n]{0,40}\bNCT\d{8}\b[^.;\n]{0,30}\b"
+    r"(?:(?:were|are|have\s+been)\s+(?:jointly\s+)?(?:pooled|combined|integrated|merged|analy[sz]ed\s+together)|"
+    r"contributed\s+(?:[\w-]+\s+){0,3}(?:data|results|outcomes|patients|participants))"
     r"|composite\b[^.;\n]{0,60}\b(?:trial|study)"
     r")\b",
     re.IGNORECASE,
@@ -1006,6 +1009,7 @@ _AFTER_NCT_PRIOR_RE = re.compile(
     r"(?:only\s+|solely\s+|strictly\s+)?(?:for|of|as)\s+(?:the\s+|our\s+|a\s+|an\s+)?"
     r"(?:(?:prior|previous|earlier|preceding|parent|original|historical|external|comparator|"
     r"comparison|reference|benchmark)\b|"
+    r"(?:point|basis|source)\s+of\s+(?:comparison|reference|context)\b|"
     r"(?:(?:separate|future|planned|ongoing|subsequent|long[- ]term|open[- ]label|safety|companion)\s+){0,2}"
     r"(?:follow[- ]?up|extension|continuation|rollover|companion|separate)\s+(?:study|trial|cohort)\b)|"
     r"(?:is|was|will\s+be)?\s*(?:separately\s+registered|registered\s+separately)\b|"
@@ -1147,34 +1151,264 @@ _COORDINATED_NCT_FOLLOW_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Affirmative pooling/contribution predicate lead-in whose immediate argument list names
+# contributing trials (e.g. "pooled efficacy data from NCT2 and NCT3",
+# "pooled analysis of drug A versus placebo across NCT2 and NCT3",
+# "pooled efficacy data from two randomized trials (NCT2 and NCT3)").
+_POOLING_CONTRIB_LEAD_RE = re.compile(
+    r"\b(?:"
+    r"(?:pooled|combined|integrated|merged)\s+"
+    r"(?:(?:the|all|both|our|efficacy|safety|clinical|patient[- ]?level|individual[- ]?patient|"
+    r"phase\s+[1234iv]+(?:[ab]|/[1234iv]+)?|randomi[sz]ed|double[- ]blind|open[- ]label|"
+    r"trial|study|primary|secondary|long[- ]?term|outcomes?|results?|data|findings|analys(?:is|es)|"
+    r"population|cohort)\s+){0,6}"
+    r"(?:(?:of|for)\s+(?:[\w-]+\s+){1,5}?(?:(?:versus|vs\.?)\s+[\w-]+\s+)?(?:across|in|from)\s+|"
+    r"(?:from|of|across|in)\s+)"
+    r"|(?:pooling|combining|integrating|merging)\s+"
+    r"(?:(?:the|all|both|efficacy|safety|patient[- ]?level|trial|study|outcomes?|results?|data|findings)\s+){0,5}"
+    r"(?:(?:from|of|across|in)\s+)?"
+    r"|(?:pooled|combined|integrated|merged)\s+"
+    r"|(?:outcomes?|results?|data|findings|efficacy|safety)\s+(?:from|of|across)\s+"
+    r")"
+    r"(?:(?:only|solely|exclusively)\s+)?"
+    r"(?:(?:the|these|both|all|two|three|four|multiple)\s+)?"
+    r"(?:(?:randomi[sz]ed|double[- ]blind|open[- ]label|multicenter|multicentre|pivotal|"
+    r"companion|identical|parallel|replicated|clinical|phase\s+[1234iv]+(?:[ab]|/[1234iv]+)?)\s+){0,5}"
+    r"(?:(trials?|studies|cohorts?)\s*)?"
+    r"(?:clinicaltrials?\.gov\s*)?(?:[:,-]\s*)?",
+    re.IGNORECASE,
+)
 
-def _classify_nct_occurrences_in_clause(role_clause: str) -> tuple[set[str], set[str]]:
-    """Resolve each NCT occurrence in ``role_clause`` by character span into contributor vs comparator roles.
+_TIGHT_CONTRIB_FIRST_ITEM_RE = re.compile(
+    r"^(?:(?:[A-Z][A-Za-z0-9-]{1,18}(?:\s+[0-9IVX]{1,4})?)\s*(?:,\s*|\(\s*))?"
+    r"(?:clinicaltrials?\.gov\s+)?\(?(NCT\d{8})\)?",
+    re.IGNORECASE,
+)
 
-    Returns ``(non_comparator_ncts, comparator_ncts)``. Tracking roles per occurrence ensures:
-    - An embedded comparator (e.g. ``"(external benchmark: NCT00000001)"`` or inline
-      ``"benchmarked against NCT00000001"``) is never miscounted as a pooled contributor.
-    - A trial that appears both as an affirmative contributor and in a separate/parenthetical
-      comparison (e.g. against its own interim analysis) retains its contributor occurrence.
+_TIGHT_CONTRIB_NEXT_ITEM_RE = re.compile(
+    r"^\s*(?:,\s*(?:and\s+)?|;\s*(?:and\s+)?|\s+and\s+|\s*&\s*|/\s*)"
+    r"(?:(?:[A-Z][A-Za-z0-9-]{1,18}(?:\s+[0-9IVX]{1,4})?)\s*(?:,\s*|\(\s*))?"
+    r"(?:clinicaltrials?\.gov\s+)?\(?(NCT\d{8})\)?",
+    re.IGNORECASE,
+)
+
+# Passive or active pooling predicate directly following a tight contributor subject list
+# (e.g. "NCT00000002 and NCT00000003 were pooled", "NCT00000002 and NCT00000003 contributed data").
+_POOLING_SUBJECT_PREDICATE_RE = re.compile(
+    r"\b(?:"
+    r"(?:were|are|have\s+been)\s+(?:jointly\s+)?(?:pooled|combined|integrated|merged|"
+    r"analy[sz]ed\s+together|included\s+in\s+(?:this|the)\s+(?:pooled|combined|integrated))"
+    r"|contributed\s+(?:(?:efficacy|safety|clinical|patient|participant|outcome)\s+){0,3}"
+    r"(?:data|results|outcomes|patients|participants|subjects)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_PURE_CONTRIB_ID_ALLOWED_WORDS: frozenset[str] = frozenset(
+    {
+        "and",
+        "or",
+        "clinicaltrials",
+        "gov",
+        "trial",
+        "trials",
+        "study",
+        "studies",
+        "number",
+        "numbers",
+        "id",
+        "ids",
+        "identifier",
+        "identifiers",
+        "registration",
+        "registrations",
+        "both",
+        "all",
+    }
+)
+
+
+def _find_top_level_parentheticals(text: str) -> list[tuple[int, int, int, int]]:
+    """Return ``(outer_start, outer_end, inner_start, inner_end)`` for balanced ``(...)`` / ``[...]``."""
+    results: list[tuple[int, int, int, int]] = []
+    stack: list[tuple[str, int]] = []
+    pairs = {"(": ")", "[": "]"}
+    closers = {")": "(", "]": "["}
+    for i, ch in enumerate(text):
+        if ch in pairs:
+            stack.append((ch, i))
+        elif ch in closers:
+            if stack and stack[-1][0] == closers[ch]:
+                _, start = stack.pop()
+                if not stack:
+                    results.append((start, i + 1, start + 1, i))
+    return results
+
+
+def _split_top_level_semicolons(text: str, base_offset: int) -> list[tuple[int, int, str]]:
+    """Split ``text`` on ``;`` only at nesting depth 0, returning ``(abs_start, abs_end, part)``."""
+    parts: list[tuple[int, int, str]] = []
+    depth = 0
+    seg_start = 0
+    for i, ch in enumerate(text):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+        elif ch == ";" and depth == 0:
+            parts.append((base_offset + seg_start, base_offset + i, text[seg_start:i]))
+            seg_start = i + 1
+    parts.append((base_offset + seg_start, base_offset + len(text), text[seg_start:]))
+    return parts
+
+
+def _is_pure_contributor_id_segment(segment: str) -> bool:
+    """Return True iff ``segment`` is strictly an appositive list of trial IDs / short acronyms."""
+    if not _NCT_RE.search(segment):
+        return False
+    if (
+        _PAREN_NON_CONTRIBUTOR_CUE_RE.search(segment)
+        or _BACKGROUND_NCT_RE.search(segment)
+        or _EXCLUDED_FROM_REPORT_BEFORE_NCT_RE.search(segment)
+        or _EXCLUDED_FROM_REPORT_AFTER_NCT_RE.search(segment)
+    ):
+        return False
+    # Strip NCT IDs, ClinicalTrials.gov, and short uppercase/mixed-case trial acronyms (e.g. SOLO-1, reSURFACE 1)
+    cleaned = _NCT_RE.sub(" ", segment)
+    cleaned = re.sub(r"\bclinicaltrials\.gov\b", " ", cleaned, flags=re.IGNORECASE)
+    for tok in re.findall(r"[A-Za-z][A-Za-z0-9'-]*", cleaned):
+        low = tok.lower()
+        if low in _PURE_CONTRIB_ID_ALLOWED_WORDS:
+            continue
+        # Allow short trial acronyms containing at least one uppercase letter (e.g. SOLO, ARISE, reSURFACE)
+        if any(ch.isupper() for ch in tok) and len(tok) <= 18:
+            continue
+        return False
+    return True
+
+
+def _extract_explicit_pooled_contributor_spans(
+    role_clause: str,
+    comparator_spans: set[tuple[int, int]],
+) -> set[tuple[int, int]]:
+    """Return character spans of NCT occurrences positively bound to a pooling/contribution predicate.
+
+    Requires affirmative syntactic binding (direct coordinated argument of a pooling predicate,
+    pure-ID appositive parenthetical immediately after a plural-trials pooling noun phrase, or a
+    tight subject list immediately preceding a passive/active pooling predicate). Unrecognized
+    mentions elsewhere in the clause are NOT included and remain unresolved.
+    """
+    if _COMPARATOR_CLAUSE_START_RE.search(role_clause) and not _CURRENT_STUDY_SHIFT_RE.search(
+        role_clause
+    ):
+        return set()
+
+    contributor_spans: set[tuple[int, int]] = set()
+    top_parens = _find_top_level_parentheticals(role_clause)
+    paren_by_start = {
+        outer_s: (outer_s, outer_e, in_s, in_e) for outer_s, outer_e, in_s, in_e in top_parens
+    }
+
+    # Shape 1: Post-predicate direct NCT list or immediately following pure-ID parenthetical.
+    for lm in _POOLING_CONTRIB_LEAD_RE.finditer(role_clause):
+        prefix = role_clause[: lm.start()]
+        if _PRIOR_BACKGROUND_PREFIX_RE.search(prefix) and not _CURRENT_STUDY_SHIFT_RE.search(
+            prefix
+        ):
+            continue
+        cursor = lm.end()
+        tail = role_clause[cursor:]
+
+        # Shape 1a: Direct tight NCT list right after the pooling predicate lead-in.
+        fm = _TIGHT_CONTRIB_FIRST_ITEM_RE.match(tail)
+        if fm:
+            span = (cursor + fm.start(1), cursor + fm.end(1))
+            if span not in comparator_spans:
+                contributor_spans.add(span)
+            cursor += fm.end()
+            while True:
+                nm = _TIGHT_CONTRIB_NEXT_ITEM_RE.match(role_clause[cursor:])
+                if not nm:
+                    break
+                nspan = (cursor + nm.start(1), cursor + nm.end(1))
+                if nspan not in comparator_spans:
+                    contributor_spans.add(nspan)
+                cursor += nm.end()
+            continue
+
+        # Shape 1b: Plural-trials noun phrase followed immediately by an appositive pure-ID parenthetical
+        # (e.g. "We pooled efficacy data from two randomized trials (NCT2 and NCT3; external benchmark: NCT1)").
+        if lm.group(1):
+            ws = re.match(r"^\s*", role_clause[cursor:])
+            p_start = cursor + (ws.end() if ws else 0)
+            paren = paren_by_start.get(p_start)
+            if paren is not None:
+                _, _, in_s, in_e = paren
+                for p_abs_s, _, part in _split_top_level_semicolons(role_clause[in_s:in_e], in_s):
+                    if _is_pure_contributor_id_segment(part):
+                        for nm in _NCT_RE.finditer(part):
+                            span = (p_abs_s + nm.start(), p_abs_s + nm.end())
+                            if span not in comparator_spans:
+                                contributor_spans.add(span)
+
+    # Shape 2: Tight subject NCT list immediately preceding a passive/active pooling predicate.
+    for pm in _POOLING_SUBJECT_PREDICATE_RE.finditer(role_clause):
+        before = role_clause[: pm.start()].rstrip()
+        if not before:
+            continue
+        # Walk backwards over a contiguous coordinated NCT list right before the predicate.
+        cand_matches = list(_NCT_RE.finditer(before))
+        if not cand_matches:
+            continue
+        last = cand_matches[-1]
+        gap_to_pred = before[last.end() :].strip()
+        if gap_to_pred and not re.fullmatch(
+            r"\)?(?:\s*(?:trials?|studies|cohorts?))?", gap_to_pred, flags=re.IGNORECASE
+        ):
+            continue
+        subj_spans: list[tuple[int, int]] = [(last.start(), last.end())]
+        prev_start = last.start()
+        for prev_m in reversed(cand_matches[:-1]):
+            between = before[prev_m.end() : prev_start]
+            if not re.fullmatch(
+                r"\)?\s*(?:,|;|/|\band\b|&)\s*(?:\band\b\s*)?\(?",
+                between,
+                flags=re.IGNORECASE,
+            ):
+                break
+            subj_spans.append((prev_m.start(), prev_m.end()))
+            prev_start = prev_m.start()
+        for span in subj_spans:
+            if span not in comparator_spans:
+                contributor_spans.add(span)
+
+    return contributor_spans
+
+
+def _classify_nct_occurrences_in_clause(
+    role_clause: str,
+) -> tuple[set[str], set[str], set[str]]:
+    """Resolve each NCT occurrence in ``role_clause`` into ``(contributors, comparators, unresolved)``.
+
+    Distinguishes three occurrence roles by character span:
+    - ``contributor``: positively bound to an affirmative pooling/contribution predicate.
+    - ``comparator``: explicitly governed by a comparator, external-benchmark, prior-study,
+      or non-reporting cue (including nested balanced parentheticals).
+    - ``unresolved``: any remaining mention that lacks positive contributor binding and falls
+      outside recognized comparator patterns (never admitted as a contributor).
     """
     all_matches = list(_NCT_RE.finditer(role_clause))
     if not all_matches:
-        return set(), set()
+        return set(), set(), set()
 
     comparator_spans: set[tuple[int, int]] = set()
     masked_chars = list(role_clause)
 
-    # 1. Inspect parenthetical segments first (splitting on ";" inside parentheses so mixed
-    #    parentheticals like "(NCT2 and NCT3; external benchmark: NCT1)" preserve each sub-part).
-    for pm in _PAREN_SEGMENT_RE.finditer(role_clause):
-        inner_grp = 1 if pm.group(1) is not None else 2
-        inner = pm.group(inner_grp)
-        inner_base = pm.start(inner_grp)
-        seg_pos = 0
-        for part in inner.split(";"):
-            part_start = inner_base + seg_pos
-            part_end = part_start + len(part)
-            seg_pos += len(part) + 1
+    # 1. Inspect balanced top-level parenthetical/bracketed segments (handles nested parens such as
+    #    "(using only aggregate outcomes as a reference value (NCT00000001))").
+    for _, _, inner_base, inner_end in _find_top_level_parentheticals(role_clause):
+        inner = role_clause[inner_base:inner_end]
+        for part_start, part_end, part in _split_top_level_semicolons(inner, inner_base):
             if (
                 _PAREN_NON_CONTRIBUTOR_CUE_RE.search(part)
                 or _BACKGROUND_NCT_RE.search(part)
@@ -1228,15 +1462,22 @@ def _classify_nct_occurrences_in_clause(role_clause: str) -> tuple[set[str], set
         ):
             comparator_spans.add(span)
 
-    non_comparator_ncts: set[str] = set()
+    # 5. Positive-evidence binding for explicit pooling contributors (never defaults unrecognized mentions).
+    contributor_spans = _extract_explicit_pooled_contributor_spans(role_clause, comparator_spans)
+
+    contributor_ncts: set[str] = set()
     comparator_ncts: set[str] = set()
+    unresolved_ncts: set[str] = set()
     for nm in all_matches:
         nct = nm.group(0).upper()
-        if (nm.start(), nm.end()) in comparator_spans:
+        span = (nm.start(), nm.end())
+        if span in comparator_spans:
             comparator_ncts.add(nct)
+        elif span in contributor_spans:
+            contributor_ncts.add(nct)
         else:
-            non_comparator_ncts.add(nct)
-    return non_comparator_ncts, comparator_ncts
+            unresolved_ncts.add(nct)
+    return contributor_ncts, comparator_ncts, unresolved_ncts
 
 
 def _extract_background_nct_ids(text: str) -> set[str]:
@@ -1246,7 +1487,7 @@ def _extract_background_nct_ids(text: str) -> set[str]:
         if not sentence:
             continue
         for role_clause in _split_pooling_role_clauses(sentence):
-            _, comp_ncts = _classify_nct_occurrences_in_clause(role_clause)
+            _, comp_ncts, _ = _classify_nct_occurrences_in_clause(role_clause)
             found.update(comp_ncts)
             for clause in _REGISTRATION_CLAUSE_RE.finditer(role_clause):
                 prefix = role_clause[: clause.start()]
@@ -1319,15 +1560,16 @@ def _collect_affirmative_pooling_evidence(
     abstract_text: str,
     *,
     excluded_report_ncts: set[str] | None = None,
-) -> tuple[list[str], set[str]]:
-    """Collect affirmative multi-trial pooling clauses and occurrence-level contributing NCTs.
+) -> tuple[list[str], set[str], set[str], set[str]]:
+    """Collect affirmative multi-trial pooling clauses and occurrence-level NCT role sets.
 
-    Each NCT occurrence inside a pooling clause is resolved individually (including parentheticals
-    and inline comparisons), so embedded comparators are excluded while genuine pooled contributors
-    retain participation even if compared elsewhere in the article.
+    Returns ``(evidence_clauses, contributor_ncts, comparator_ncts, unresolved_ncts)``.
+    Only NCT occurrences positively bound to a pooling/contribution predicate enter
+    ``contributor_ncts``; unrecognized mentions enter ``unresolved_ncts`` and are never
+    treated as contributors.
     """
     if _has_deferred_or_excluded_pooling(abstract_text):
-        return [], set()
+        return [], set(), set(), set()
 
     excl = set(excluded_report_ncts or set())
     blob = f"{article_title}\n{abstract_text}"
@@ -1373,13 +1615,22 @@ def _collect_affirmative_pooling_evidence(
                 evidence_clauses.append(clause)
 
     explicitly_pooled_ncts: set[str] = set()
+    comparator_in_pooling_ncts: set[str] = set()
+    unresolved_in_pooling_ncts: set[str] = set()
     for clause in evidence_clauses:
-        contrib_ncts, _ = _classify_nct_occurrences_in_clause(clause)
+        contrib_ncts, comp_ncts, unres_ncts = _classify_nct_occurrences_in_clause(clause)
         for nct in contrib_ncts:
             if nct not in excl:
                 explicitly_pooled_ncts.add(nct)
+        comparator_in_pooling_ncts.update(comp_ncts)
+        unresolved_in_pooling_ncts.update(unres_ncts)
 
-    return evidence_clauses, explicitly_pooled_ncts
+    return (
+        evidence_clauses,
+        explicitly_pooled_ncts,
+        comparator_in_pooling_ncts,
+        unresolved_in_pooling_ncts,
+    )
 
 
 def _has_affirmative_multi_trial_results_evidence(
@@ -1394,11 +1645,16 @@ def _has_affirmative_multi_trial_results_evidence(
     """Return True iff the article affirmatively reports multi-trial pooled results that cover ``target_nct``.
 
     Distinguishes multi-trial pooling from intra-trial pooling across patient strata/subgroups/arms,
-    rejects deferred/planned pooling, resolves each NCT occurrence's role within pooling clauses
-    (excluding embedded/parenthetical comparators without erasing a genuine contributor that is
-    also compared elsewhere in the article), and rejects ambiguous trial-count mismatches.
+    rejects deferred/planned pooling, requires positive contributor binding when NCTs appear in
+    pooling clauses (routing comparators and unresolved mentions to adjudication without erasing a
+    genuine contributor that is also compared elsewhere), and rejects trial-count mismatches.
     """
-    evidence_clauses, explicitly_pooled_ncts = _collect_affirmative_pooling_evidence(
+    (
+        evidence_clauses,
+        explicitly_pooled_ncts,
+        comparator_in_pooling_ncts,
+        unresolved_in_pooling_ncts,
+    ) = _collect_affirmative_pooling_evidence(
         article_title,
         abstract_text,
         excluded_report_ncts=excluded_report_ncts,
@@ -1411,16 +1667,23 @@ def _has_affirmative_multi_trial_results_evidence(
     if target_nct is not None:
         target_up = target_nct.upper()
         if explicitly_pooled_ncts:
-            # Explicit contributors are named in pooling clauses: require affirmative occurrence
-            # participation for target_nct (and at least two pooled contributors if multiple NCTs
-            # are registered, so a single pooled NCT + comparator cannot auto-admit as pooled).
+            # Explicit contributors are positively bound in pooling clauses: require target_nct
+            # to be among those bound contributors (and at least two contributors when multiple
+            # trials are registered).
             if target_up not in explicitly_pooled_ncts:
                 return False
             if affirmative_ncts and len(affirmative_ncts) > 1 and len(explicitly_pooled_ncts) < 2:
                 return False
+        elif unresolved_in_pooling_ncts or comparator_in_pooling_ncts:
+            # Pooling clauses named NCTs, yet none had affirmative contributor binding:
+            # route unresolved/comparator-only mentions to adjudication rather than guessing.
+            if target_up in unresolved_in_pooling_ncts or target_up in comparator_in_pooling_ncts:
+                return False
+            if target_up in bg_ncts:
+                return False
         else:
-            # No NCTs named directly in the pooling clause (e.g. "pooled across both trials"):
-            # a trial that appears in background/comparator context outside registration cannot
+            # No NCTs named directly in any pooling clause (e.g. "pooled across both trials"):
+            # a trial appearing in background/comparator context outside registration cannot
             # be auto-admitted as an implicit pooled contributor.
             if target_up in bg_ncts:
                 return False
@@ -1502,6 +1765,53 @@ _RESPECTIVELY_CONSTRAINING_TAIL_RE = re.compile(
     re.IGNORECASE,
 )
 
+_DISCOURSE_ADVERB_PAREN = (
+    r"(?:(?:however|though|nevertheless|nonetheless|instead|meanwhile|"
+    r"moreover|furthermore|indeed|therefore|in\s+contrast|by\s+contrast|"
+    r"for\s+example|in\s+addition|in\s+particular)\s*,\s+)?"
+)
+
+# Finite clause predicate cues used to keep predicate-less leading qualifiers (e.g. "Before
+# enrollment", "In a prior phase 2 study", "No patients in cohorts A and B") attached to the
+# clause they modify when an intervening discourse marker like ", however," appears.
+_FINITE_CLAUSE_PREDICATE_RE = re.compile(
+    r"\b(?:received|enrolled|enroled|included|excluded|assigned|allocated|randomi[sz]ed|"
+    r"treated|administered|given|took|used|underwent|completed|withdrew|discontinued|"
+    r"had|have|has|were|was|are|is|did|do|does|showed|demonstrated|achieved|met|"
+    r"improved|reported|presented|evaluated|assessed|compared|pooled|combined|failed|progressed)\b",
+    re.IGNORECASE,
+)
+
+# Parenthetical discourse adverb immediately followed by a verb/auxiliary without a new subject
+# (e.g. "Patients who had received cisplatin, however, were excluded").
+_DISCOURSE_ADVERB_VERB_CONT_RE = re.compile(
+    r"^(?:however|though|nevertheless|nonetheless|instead|meanwhile|moreover|furthermore|"
+    r"indeed|therefore)\s*,\s+(?:were|was|are|is|had|have|has|did|do|does|received|enrolled|"
+    r"enroled|included|excluded|assigned|allocated|randomi[sz]ed|treated|administered|given|"
+    r"completed|withdrew|discontinued)\b",
+    re.IGNORECASE,
+)
+
+_LEADING_SUBORDINATE_CLAUSE_RE = re.compile(
+    r"^(?:before|after|when|whenever|while|whereas|although|though|even\s+if|even\s+though|"
+    r"if|unless|once|until|since|because|provided\s+that|assuming\s+that)\b",
+    re.IGNORECASE,
+)
+
+_PARENTHETICAL_DISCOURSE_START_RE = re.compile(
+    r"^(?:however|though|nevertheless|nonetheless|instead|meanwhile|moreover|furthermore|"
+    r"indeed|therefore)\s*,",
+    re.IGNORECASE,
+)
+
+# Subordinating conditional/contrastive leading clause in ``before_cohorts`` whose scope cannot
+# be safely reduced to an affirmative in-trial assignment unless explicitly recognized.
+_SUBORDINATING_LEADING_CLAUSE_RE = re.compile(
+    r"^(?:if|when|whenever|unless|although|though|even\s+if|even\s+though|whereas|while|"
+    r"once|until|provided\s+that|assuming\s+that)\b",
+    re.IGNORECASE,
+)
+
 # Cues attributing a clause or span to a historical/external/comparator/prior cohort rather than
 # the current trial's enrolled population or treatment arms.
 _EXTERNAL_COHORT_CUE_RE = re.compile(
@@ -1542,8 +1852,10 @@ _TERM_NEGATION_BEFORE_RE = re.compile(
     r"resistant\s+to|instead\s+of|rather\s+than|unlike|other\s+than|absent|lacking|"
     r"avoiding|avoided|omitting|omitted|withholding|withheld|discontinuing|discontinued|"
     r"free\s+of|sparing)\s+(?:[\w-]+\s+){0,4}|"
-    r"\b(?:none\s+of|neither\s+of|none\s+(?:received|had|were|was|took|used|underwent|tolerated|completed))\b[^.,;()\n]{0,80}|"
-    r"\bno\s+(?:patients?|participants?|subjects?|adults?|children|individuals?|arms?|groups?)\b[^.,;()\n]{0,60}|"
+    r"\b(?:none\s+of|neither\s+of|none\s+(?:received|had|were|was|took|used|underwent|tolerated|completed))\b"
+    r"(?:,\s*" + _DISCOURSE_ADVERB_PAREN + r"|[^.,;()\n]){0,80}|"
+    r"\bno\s+(?:patients?|participants?|subjects?|adults?|children|individuals?|arms?|groups?)\b"
+    r"(?:,\s*" + _DISCOURSE_ADVERB_PAREN + r"|[^.,;()\n]){0,70}|"
     r"\b(?:0|zero)\s*(?:%|percent)?\s+(?:of\s+)?(?:patients?|participants?|subjects?)\b[^.,;()\n]{0,45}|"
     r"\b(?:exclusion\s+(?:criteria|criterion|of)|we\s+excluded|were\s+excluded\s+if|"
     r"excluded\s+(?:if|patients?|participants?|subjects?|adults?|children|individuals?|were|those|included|with))"
@@ -1573,12 +1885,14 @@ _INTERVENTION_PRIOR_BEFORE_RE = re.compile(
     r"must\s+have\s+(?:received|taken|used|undergone|failed|progressed|completed)|"
     r"having\s+(?:received|failed|progressed|undergone|completed)|"
     r"history\s+of|failed\s+(?:prior\s+)?)\s*(?:[\w-]+\s+){0,4}"
-    r"|\b(?:historically|previously|formerly)\b(?:,\s+|\s+)[^.,;()\n]{0,55}"
+    r"|\b(?:historically|previously|formerly)\b(?:,\s+|\s+)"
+    + _DISCOURSE_ADVERB_PAREN
+    + r"[^.,;()\n]{0,65}"
     r"|\b(?:before|prior\s+to)\s+"
     r"(?:(?:entering|enrolling\s+in|starting|initiating|beginning|joining|participating\s+in)\s+"
     r"(?:this|the|our)\s+(?:study|trial)|(?:study|trial)\s+(?:entry|enrollment|enrolment|initiation|start)|"
     r"enrollment|enrolment|randomi[sz]ation|screening|baseline|inclusion|entry)"
-    r"(?:,\s+|\s+)[^.,;()\n]{0,55}"
+    r"(?:,\s+|\s+)" + _DISCOURSE_ADVERB_PAREN + r"[^.,;()\n]{0,65}"
     r"|\b(?:(?:eligibility|inclusion)\s+criteri(?:on|a)|to\s+be\s+eligible|"
     r"(?:were|was|are|is)\s+eligible\s+if|eligible\s+(?:for\s+(?:enrollment|enrolment|inclusion|entry|the\s+(?:study|trial)|this\s+(?:study|trial))|if))"
     r"[^.;()\n]{0,75}"
@@ -1698,7 +2012,7 @@ _SUBTYPE_COMPETITORS: dict[str, tuple[re.Pattern[str], ...]] = {
 
 
 def _split_article_clauses(article_title: str, abstract_text: str) -> list[tuple[bool, str]]:
-    """Return ``(is_title, clause_text)`` pairs while keeping trailing scope qualifiers attached."""
+    """Return ``(is_title, clause_text)`` pairs while keeping leading and trailing qualifiers attached."""
     clauses: list[tuple[bool, str]] = []
     if article_title.strip():
         clauses.append((True, article_title.strip()))
@@ -1711,6 +2025,21 @@ def _split_article_clauses(article_title: str, abstract_text: str) -> list[tuple
             frag = raw_frag.strip()
             if not frag:
                 continue
+            # Preserve predicate-less leading qualifiers (e.g. "Before enrollment, however, cohorts A..."),
+            # dependent subordinating leading clauses across parenthetical discourse markers
+            # (e.g. "When prior therapy failed, however, cohorts A...", "Before patients received X, however, ..."),
+            # and parenthetical discourse-adverb continuations without a new subject.
+            is_leading_qualifier_continuation = bool(
+                merged
+                and (
+                    not _FINITE_CLAUSE_PREDICATE_RE.search(merged[-1])
+                    or _DISCOURSE_ADVERB_VERB_CONT_RE.search(frag)
+                    or (
+                        _LEADING_SUBORDINATE_CLAUSE_RE.search(merged[-1])
+                        and _PARENTHETICAL_DISCOURSE_START_RE.search(frag)
+                    )
+                )
+            )
             is_trailing_qualifier = bool(
                 merged
                 and _TRAILING_SCOPE_QUALIFIER_RE.search(frag)
@@ -1720,7 +2049,7 @@ def _split_article_clauses(article_title: str, abstract_text: str) -> list[tuple
                     and not _QUALIFIER_NEG_OR_PRIOR_CUE_RE.search(frag)
                 )
             )
-            if is_trailing_qualifier:
+            if is_leading_qualifier_continuation or is_trailing_qualifier:
                 merged[-1] = f"{merged[-1]}, {frag}"
             else:
                 merged.append(frag)
@@ -1960,6 +2289,16 @@ _POPULATION_GENERIC_MODIFIERS: frozenset[str] = frozenset(
         "before",
         "while",
         "whereas",
+        "however",
+        "though",
+        "nevertheless",
+        "nonetheless",
+        "therefore",
+        "moreover",
+        "furthermore",
+        "meanwhile",
+        "instead",
+        "indeed",
         "under",
         "over",
         "between",
@@ -2167,10 +2506,12 @@ _RESPECTIVELY_LEAD_PREFIX_RE = re.compile(
 )
 
 # Leading adverbial/prepositional context separated by a comma before Pattern 2 item lists
-# (e.g. "Before enrollment, cisplatin and carboplatin were administered to cohorts A and B, respectively").
+# (e.g. "Before enrollment, however, cisplatin and carboplatin were administered to cohorts A and B, respectively").
 _RESPECTIVELY_ADVERBIAL_LEAD_RE = re.compile(
     r"^((?:(?:before|prior\s+to|after|following|during|upon|despite|unlike|in|at|on|without|among)\b[^,.;\n]{1,70}|"
-    r"(?:previously|historically|formerly|earlier|initially))\s*,\s+)(.+)$",
+    r"(?:previously|historically|formerly|earlier|initially))\s*,\s+"
+    + _DISCOURSE_ADVERB_PAREN
+    + r")(.+)$",
     re.IGNORECASE,
 )
 
@@ -2300,6 +2641,12 @@ def _expand_respectively_clause(clause: str) -> list[str] | None:
     trimmed_end = resp_m.start()
     before_cohorts = clause[:first_start].strip()
     after_cohorts = clause[last_end:trimmed_end].strip().rstrip(",")
+    after_cohorts = re.sub(
+        r"^,\s*" + _DISCOURSE_ADVERB_PAREN,
+        "",
+        after_cohorts,
+        flags=re.IGNORECASE,
+    ).strip()
     after_respectively = clause[resp_m.end() :].lstrip(" ,:—–-").strip()
     if after_respectively and _RESPECTIVELY_CONSTRAINING_TAIL_RE.search(after_respectively):
         tail_probe = f" {after_respectively}"
@@ -2317,7 +2664,14 @@ def _expand_respectively_clause(clause: str) -> list[str] | None:
     # e.g. "Cohorts A and B enrolled patients with lung carcinoma and ovarian carcinoma, respectively"
     m_after = _RESPECTIVELY_VERB_AFTER_COHORT_RE.match(after_cohorts)
     if m_after:
-        if before_cohorts and _UNSCOPABLE_LEADING_CLAUSE_RE.search(before_cohorts):
+        if before_cohorts and (
+            _UNSCOPABLE_LEADING_CLAUSE_RE.search(before_cohorts)
+            or _SUBORDINATING_LEADING_CLAUSE_RE.search(before_cohorts)
+            or (
+                _LEADING_SUBORDINATE_CLAUSE_RE.search(before_cohorts)
+                and _FINITE_CLAUSE_PREDICATE_RE.search(before_cohorts)
+            )
+        ):
             return []
         verb_phrase = m_after.group(1).strip()
         items = _split_coordinated_list(m_after.group(2))
@@ -2887,7 +3241,7 @@ def classify_linkage_automated(
     # Exclude PubMed DataBank accessions that appear in prose strictly as background/comparator
     # citations (with no registration, self-ID, or affirmative pooled-contributor occurrence) or
     # are explicitly excluded from this report's results.
-    _, pooled_contributor_ncts = _collect_affirmative_pooling_evidence(
+    _, pooled_contributor_ncts, _, _ = _collect_affirmative_pooling_evidence(
         article_title,
         abstract_text,
         excluded_report_ncts=excluded_report_ncts,
