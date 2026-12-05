@@ -419,8 +419,51 @@ _DEFERRED_OR_EXCLUDED_POOLING_RE = re.compile(
     r"(?:analys(?:is|es)|results?|outcomes?|efficacy|safety|data)"
     r"|no\s+(?:pooled|combined|integrated)\s+(?:[\w-]+\s+){0,3}"
     r"(?:analys(?:is|es)|results?|outcomes?|efficacy|safety|data)"
-    r"|(?:did|do|does)\s+not\s+pool\b"
+    r"|(?:did|do|does|have|has|had|were|was|are|is)\s+(?:not|never)\s+(?:yet\s+)?"
+    r"(?:pool|pooled|combine|combined|integrate|integrated|merge|merged)\b"
+    r"|(?:never|not|neither|nor)\s+(?:pooled|combined|integrated|merged)\b"
+    r"|(?:refrain(?:ed|s)?\s+from|avoid(?:ed|s)?|declin(?:ed|es)?\s+to|"
+    r"(?:chos(?:e|en)|decid(?:ed|es)?|opt(?:ed|s)?|elect(?:ed|s)?)\s+not\s+to|"
+    r"without|instead\s+of|rather\s+than)\s+"
+    r"(?:pooling|combining|integrating|merging|pool|combine|integrate|(?:a\s+)?pooled)\b"
+    r"|\bunpooled\b"
     r")\b",
+    re.IGNORECASE,
+)
+
+# Conditional, counterfactual, or modal sentences hypothesizing pooling rather than reporting it
+# (e.g. "If outcomes from NCT1 and NCT2 were pooled, power would increase").
+_HYPOTHETICAL_POOLING_SENTENCE_RE = re.compile(
+    r"(?:^\s*(?:if|unless|suppos(?:e|ing)|assum(?:e|ing)|in\s+the\s+event\s+that|"
+    r"whether|had|were|should)\b[^.;\n]{0,140}"
+    r"\b(?:pool(?:ed|ing)?|combin(?:ed|ing)|integrat(?:ed|ing)|merged)\b|"
+    r"\bif\b[^.;\n]{0,100}\b(?:pool(?:ed|ing)?|combin(?:ed|ing)|integrat(?:ed|ing)|merged)\b|"
+    r"\b(?:would|could|might|should)\s+(?:be\s+)?"
+    r"(?:pooled|combined|integrated|merged|pool|combine|integrate)\b|"
+    r"\bwere\s+to\s+be\s+(?:pooled|combined|integrated|merged)\b)",
+    re.IGNORECASE,
+)
+
+# Explicit statements that results/findings are reported separately or per individual trial
+# rather than pooled (deliberately excluding "a separate comparison").
+_SEPARATE_NOT_POOLED_REPORT_RE = re.compile(
+    r"\b(?:"
+    r"(?:findings|results|outcomes|data|trials|studies|analyses)\s+"
+    r"(?:are|were|have\s+been)\s+(?:presented|reported|analy[sz]ed|evaluated|described|kept)\s+"
+    r"(?:separately|individually|independently|unpooled)\b|"
+    r"(?:present|presents|presented|report|reports|reported|analy[sz]e|analy[sz]es|analy[sz]ed)\s+"
+    r"(?:only\s+)?(?:separate|individual[- ]trial|trial[- ]by[- ]trial|unpooled|single[- ]trial)\s+"
+    r"(?:results|outcomes|findings|data|analyses)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+# Local negation or irrealis cues immediately governing a pooling predicate.
+_LOCAL_POOLING_NEGATION_OR_IRREALIS_RE = re.compile(
+    r"\b(?:never|not|no|without|neither|nor|cannot|can't|couldn't|didn't|don't|doesn't|"
+    r"haven't|hasn't|hadn't|weren't|wasn't|unable\s+to|failed\s+to|refrain(?:ed|s)?\s+from|"
+    r"avoid(?:ed|s)?|declin(?:ed|es)?\s+to|instead\s+of|rather\s+than|"
+    r"if|unless|whether|would|could|might|should)\b",
     re.IGNORECASE,
 )
 
@@ -1287,17 +1330,30 @@ def _is_pure_contributor_id_segment(segment: str) -> bool:
     return True
 
 
+def _sentence_denies_or_hypothesizes_pooling(sentence: str) -> bool:
+    """Return True when ``sentence`` negates, defers, or hypothesizes pooling instead of reporting it."""
+    return bool(
+        _DEFERRED_OR_EXCLUDED_POOLING_RE.search(sentence)
+        or _HYPOTHETICAL_POOLING_SENTENCE_RE.search(sentence)
+        or _SEPARATE_NOT_POOLED_REPORT_RE.search(sentence)
+        or _SINGLE_TRIAL_ONLY_REPORT_RE.search(sentence)
+    )
+
+
 def _extract_explicit_pooled_contributor_spans(
     role_clause: str,
     comparator_spans: set[tuple[int, int]],
 ) -> set[tuple[int, int]]:
-    """Return character spans of NCT occurrences positively bound to a pooling/contribution predicate.
+    """Return character spans of NCT occurrences positively bound to an affirmed pooling predicate.
 
-    Requires affirmative syntactic binding (direct coordinated argument of a pooling predicate,
-    pure-ID appositive parenthetical immediately after a plural-trials pooling noun phrase, or a
-    tight subject list immediately preceding a passive/active pooling predicate). Unrecognized
-    mentions elsewhere in the clause are NOT included and remain unresolved.
+    Verifies that pooling is affirmatively stated (not negated, deferred, or hypothetical) before
+    binding contributor IDs. Requires affirmative syntactic binding (direct coordinated argument of
+    a pooling predicate, pure-ID appositive parenthetical immediately after a plural-trials pooling
+    noun phrase, or a tight subject list immediately preceding a passive/active pooling predicate).
+    Unrecognized mentions elsewhere in the clause are NOT included and remain unresolved.
     """
+    if _sentence_denies_or_hypothesizes_pooling(role_clause):
+        return set()
     if _COMPARATOR_CLAUSE_START_RE.search(role_clause) and not _CURRENT_STUDY_SHIFT_RE.search(
         role_clause
     ):
@@ -1315,6 +1371,9 @@ def _extract_explicit_pooled_contributor_spans(
         if _PRIOR_BACKGROUND_PREFIX_RE.search(prefix) and not _CURRENT_STUDY_SHIFT_RE.search(
             prefix
         ):
+            continue
+        local_prefix = role_clause[max(0, lm.start() - 50) : lm.start()]
+        if _LOCAL_POOLING_NEGATION_OR_IRREALIS_RE.search(local_prefix):
             continue
         cursor = lm.end()
         tail = role_clause[cursor:]
@@ -1355,6 +1414,8 @@ def _extract_explicit_pooled_contributor_spans(
     for pm in _POOLING_SUBJECT_PREDICATE_RE.finditer(role_clause):
         before = role_clause[: pm.start()].rstrip()
         if not before:
+            continue
+        if _LOCAL_POOLING_NEGATION_OR_IRREALIS_RE.search(before[max(0, len(before) - 60) :]):
             continue
         # Walk backwards over a contiguous coordinated NCT list right before the predicate.
         cand_matches = list(_NCT_RE.finditer(before))
@@ -1519,7 +1580,16 @@ def _extract_excluded_from_report_nct_ids(text: str, all_ncts: list[str]) -> set
                 ):
                     excluded.add(nct)
         for m in _EXCLUDED_FROM_REPORT_BEFORE_NCT_RE.finditer(sentence):
-            excluded.add(m.group(1).upper())
+            # Capture every NCT inside the negated/excluded object span plus any coordinated followers
+            # (e.g. "We did not combine efficacy data from NCT00000001 and NCT00000002").
+            excluded.update(extract_nct_ids(m.group(0)))
+            cursor = m.end()
+            while True:
+                fm = _COORDINATED_NCT_FOLLOW_RE.match(sentence[cursor:])
+                if not fm:
+                    break
+                excluded.add(fm.group(1).upper())
+                cursor += fm.end()
         only_ncts: set[str] = set()
         for m in _ONLY_REPORTED_NCT_LIST_RE.finditer(sentence):
             list_str = m.group(1) or m.group(2) or m.group(3)
@@ -1546,9 +1616,10 @@ def _split_pooling_role_clauses(sentence: str) -> list[str]:
 
 
 def _has_deferred_or_excluded_pooling(abstract_text: str) -> bool:
-    """Return True when the abstract states that a pooled/combined analysis is planned, deferred, or excluded."""
+    """Return True when the abstract denies, defers, plans, or disclaims pooling (or reports trials separately)."""
     return any(
         _DEFERRED_OR_EXCLUDED_POOLING_RE.search(sentence)
+        or _SEPARATE_NOT_POOLED_REPORT_RE.search(sentence)
         or _SINGLE_TRIAL_ONLY_REPORT_RE.search(sentence)
         for sentence in _SENTENCE_SPLIT_RE.split(abstract_text)
         if sentence
@@ -1589,8 +1660,7 @@ def _collect_affirmative_pooling_evidence(
     for sentence in _SENTENCE_SPLIT_RE.split(abstract_text):
         if (
             not sentence
-            or _DEFERRED_OR_EXCLUDED_POOLING_RE.search(sentence)
-            or _SINGLE_TRIAL_ONLY_REPORT_RE.search(sentence)
+            or _sentence_denies_or_hypothesizes_pooling(sentence)
             or _SINGLE_TRIAL_STRATA_POOLING_RE.search(sentence)
         ):
             continue
@@ -1888,9 +1958,22 @@ _INTERVENTION_PRIOR_BEFORE_RE = re.compile(
     r"|\b(?:historically|previously|formerly)\b(?:,\s+|\s+)"
     + _DISCOURSE_ADVERB_PAREN
     + r"[^.,;()\n]{0,65}"
+    r"|\b(?:outside(?:\s+of)?\s+(?:this|the|our)\s+"
+    r"(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+(?:[ab]|/[1234iv]+)?|current|present)\s+){0,2}"
+    r"(?:trial|study|protocol|intervention|study\s+protocol|trial\s+protocol)|"
+    r"off[- ]?(?:study|trial|protocol)|"
+    r"(?:as\s+)?non[- ]?(?:study|trial|protocol)\s+(?:therapy|treatment|care|medication|regimen)|"
+    r"in\s+routine\s+(?:clinical\s+)?(?:care|practice)|"
+    r"(?:independent(?:ly)?\s+of|separate(?:ly)?\s+from|apart\s+from)\s+(?:this|the|our)\s+(?:trial|study|protocol))"
+    r"(?:,\s+|\s+)" + _DISCOURSE_ADVERB_PAREN + r"[^.,;()\n]{0,65}"
     r"|\b(?:before|prior\s+to)\s+"
     r"(?:(?:entering|enrolling\s+in|starting|initiating|beginning|joining|participating\s+in)\s+"
-    r"(?:this|the|our)\s+(?:study|trial)|(?:study|trial)\s+(?:entry|enrollment|enrolment|initiation|start)|"
+    r"(?:this|the|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+)\s+){0,2}(?:study|trial)|"
+    r"(?:this|the|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+)\s+){0,2}(?:study|trial)\s+"
+    r"(?:began|started|commenced|initiated|opened|launched|enrolled|was\s+(?:started|initiated|launched|opened))|"
+    r"(?:the\s+)?(?:start|beginning|initiation|commencement|onset|launch|opening)\s+of\s+"
+    r"(?:this|the|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+)\s+){0,2}(?:study|trial)|"
+    r"(?:study|trial|treatment|protocol)\s+(?:entry|enrollment|enrolment|initiation|start|beginning|commencement|randomi[sz]ation|baseline)|"
     r"enrollment|enrolment|randomi[sz]ation|screening|baseline|inclusion|entry)"
     r"(?:,\s+|\s+)" + _DISCOURSE_ADVERB_PAREN + r"[^.,;()\n]{0,65}"
     r"|\b(?:(?:eligibility|inclusion)\s+criteri(?:on|a)|to\s+be\s+eligible|"
@@ -1943,10 +2026,17 @@ _INTERVENTION_PRIOR_AFTER_RE = re.compile(
     r"(?:administered|given|received|used|prescribed|initiated|started|completed)\b|"
     r"(?:,\s*|\s+)(?:\(?\s*)(?:(?:[\w',()-]+\s+){0,12})?(?:"
     r"(?:before|prior\s+to)\s+(?:(?:entering|enrolling\s+in|starting|initiating|beginning|joining|participating\s+in)\s+"
-    r"(?:this|the|our)\s+(?:study|trial)|(?:study|trial)\s+(?:entry|enrollment|enrolment|initiation|start)|"
+    r"(?:this|the|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+)\s+){0,2}(?:study|trial)|"
+    r"(?:this|the|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+)\s+){0,2}(?:study|trial)\s+"
+    r"(?:began|started|commenced|initiated|opened|launched|enrolled|was\s+(?:started|initiated|launched|opened))|"
+    r"(?:the\s+)?(?:start|beginning|initiation|commencement|onset|launch|opening)\s+of\s+"
+    r"(?:this|the|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+)\s+){0,2}(?:study|trial)|"
+    r"(?:study|trial|treatment|protocol)\s+(?:entry|enrollment|enrolment|initiation|start|beginning|commencement|randomi[sz]ation|baseline)|"
     r"enrollment|enrolment|randomi[sz]ation|screening|baseline|inclusion|entry|"
     r"starting\s+(?:study|trial|assigned|randomi[sz]ed|investigational)\s+(?:therapy|treatment|drug))\b|"
-    r"outside\s+(?:this|the|our)\s+(?:study|trial)\b|"
+    r"outside(?:\s+of)?\s+(?:this|the|our)\s+"
+    r"(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+)\s+){0,2}(?:study|trial|protocol|intervention)\b|"
+    r"off[- ]?(?:study|trial|protocol)\b|"
     r"(?:as\s+(?:a\s+|an\s+)?)?(?:prior|previous|earlier|first[- ]line|preceding|baseline|pre[- ]?study)\s+"
     r"(?:therapy|treatment|chemotherapy|regimen|line|eligibility\s+requirement)\b|"
     r"in\s+(?:a\s+|an\s+|the\s+)?(?:prior|previous|earlier|preceding|historical|external|separate)\s+"
@@ -2287,6 +2377,13 @@ _POPULATION_GENERIC_MODIFIERS: frozenset[str] = frozenset(
         "during",
         "after",
         "before",
+        "outside",
+        "off",
+        "began",
+        "started",
+        "commenced",
+        "launched",
+        "opened",
         "while",
         "whereas",
         "however",
@@ -2508,8 +2605,10 @@ _RESPECTIVELY_LEAD_PREFIX_RE = re.compile(
 # Leading adverbial/prepositional context separated by a comma before Pattern 2 item lists
 # (e.g. "Before enrollment, however, cisplatin and carboplatin were administered to cohorts A and B, respectively").
 _RESPECTIVELY_ADVERBIAL_LEAD_RE = re.compile(
-    r"^((?:(?:before|prior\s+to|after|following|during|upon|despite|unlike|in|at|on|without|among)\b[^,.;\n]{1,70}|"
-    r"(?:previously|historically|formerly|earlier|initially))\s*,\s+"
+    r"^((?:(?:before|prior\s+to|after|following|during|upon|despite|unlike|outside(?:\s+of)?|"
+    r"off[- ]?(?:study|trial|protocol)|apart\s+from|independent(?:ly)?\s+of|separate(?:ly)?\s+from|"
+    r"in|at|on|without|among)\b[^,.;\n]{1,70}|"
+    r"(?:previously|historically|formerly|earlier|initially|off[- ]?(?:study|trial|protocol)))\s*,\s+"
     + _DISCOURSE_ADVERB_PAREN
     + r")(.+)$",
     re.IGNORECASE,
