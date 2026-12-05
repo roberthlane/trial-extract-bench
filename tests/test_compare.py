@@ -340,3 +340,174 @@ def test_fifth_pass_manifest_consumption_mixed_identity_hosted_regex_and_duplica
                 dry_run=True,
             )
         )
+
+
+def test_ninth_pass_provenance_audit_count_derived_for_partial_complete_and_empty_runs(
+    tmp_path: Path,
+) -> None:
+    import json
+
+    from trial_extract_bench.audit_cli import load_jsonl_models
+    from trial_extract_bench.regex_baseline import run_regex_baseline
+    from trial_extract_bench.schema import GoldAuditRecord, GoldFieldAudit
+
+    repo_root = Path(__file__).resolve().parents[1]
+    committed_summary = json.loads(
+        (repo_root / "artifacts" / "benchmark_summary.json").read_text(encoding="utf-8")
+    )
+    assert committed_summary["n_gold_audited_trials"] == 36
+    assert (
+        "The 36-trial reference audit is an AI-assisted reference audit under codebook-v2."
+        in committed_summary["methodology"]["audit_provenance_scope"]
+    )
+
+    # Synthetic 2-trial run: verify complete (2), partial (1), and empty (0) provenance strings
+    base = _trial()
+    t1 = base.model_copy(update={"nct_id": "NCT00009001", "pmid": "99000001"})
+    t2 = base.model_copy(update={"nct_id": "NCT00009002", "pmid": "99000002"})
+
+    def _mk_adj(t: TrialRecord) -> TrialLinkageRecord:
+        return TrialLinkageRecord(
+            nct_id=t.nct_id,
+            pmid=t.pmid,
+            abstract_sha256=t.abstract_sha256,
+            article_title_sha256=compute_title_sha256(t.article_title),
+            linkage_status="verified_nct_primary",
+            article_class="primary_report",
+            eligible_for_silver=True,
+            eligible_for_gold=True,
+            reason="Verified primary trial.",
+        )
+
+    data_dir = tmp_path / "data"
+    art_dir = tmp_path / "artifacts"
+    data_dir.mkdir()
+    art_dir.mkdir()
+    (data_dir / "silver_trials_200.jsonl").write_text(
+        t1.model_dump_json() + "\n" + t2.model_dump_json() + "\n", encoding="utf-8"
+    )
+    (data_dir / "silver_manifest_200.jsonl").write_text(
+        t1.to_manifest().model_dump_json() + "\n" + t2.to_manifest().model_dump_json() + "\n",
+        encoding="utf-8",
+    )
+    (data_dir / "gold_audit_queue_40.jsonl").write_text(
+        t1.model_dump_json() + "\n" + t2.model_dump_json() + "\n", encoding="utf-8"
+    )
+    (data_dir / "gold_audit_queue_manifest_40.jsonl").write_text(
+        t1.to_manifest().model_dump_json() + "\n" + t2.to_manifest().model_dump_json() + "\n",
+        encoding="utf-8",
+    )
+    (data_dir / "linkage_adjudication_200.jsonl").write_text(
+        _mk_adj(t1).model_dump_json() + "\n" + _mk_adj(t2).model_dump_json() + "\n",
+        encoding="utf-8",
+    )
+    preds = run_regex_baseline([t1, t2])
+    (art_dir / "regex_baseline_predictions.jsonl").write_text(
+        "\n".join(p.model_dump_json() for p in preds) + "\n", encoding="utf-8"
+    )
+
+    def _gold_for(t: TrialRecord) -> GoldAuditRecord:
+        return GoldAuditRecord(
+            nct_id=t.nct_id,
+            pmid=t.pmid,
+            abstract_sha256=t.abstract_sha256,
+            article_title_sha256=compute_title_sha256(t.article_title),
+            auditor="Dr. Test",
+            audited_at_utc="2026-12-02T00:00:00Z",
+            fields={
+                "enrollment_n": GoldFieldAudit(
+                    field_status="stated",
+                    gold_value=205,
+                    stated_in_abstract=True,
+                    registry_drift=True,
+                    evidence_quote="205 patients",
+                ),
+                "study_phase": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "is_randomized": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "masking_level": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "arm_count": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+                "intervention_type": GoldFieldAudit(
+                    field_status="unreported", gold_value=None, stated_in_abstract=False
+                ),
+            },
+            revision_history=[
+                {
+                    "reviewer": "Dr. Test",
+                    "timestamp_utc": "2026-12-02T00:00:00Z",
+                    "codebook_version": "codebook-v2",
+                    "summary": "Initial pass.",
+                }
+            ],
+        )
+
+    g1 = _gold_for(t1)
+    g2 = _gold_for(t2)
+
+    # Complete run (2/2)
+    (data_dir / "gold_audit_40.jsonl").write_text(
+        g1.model_dump_json() + "\n" + g2.model_dump_json() + "\n", encoding="utf-8"
+    )
+    complete = build_benchmark_report(data_dir, art_dir)
+    assert complete["n_gold_audited_trials"] == 2
+    assert complete["methodology"]["audit_provenance_scope"].startswith(
+        "The 2-trial reference audit is an AI-assisted reference audit under codebook-v2."
+    )
+
+    # Partial run (1/2)
+    (data_dir / "gold_audit_40.jsonl").write_text(g1.model_dump_json() + "\n", encoding="utf-8")
+    partial = build_benchmark_report(data_dir, art_dir)
+    assert partial["n_gold_audited_trials"] == 1
+    assert partial["methodology"]["audit_provenance_scope"].startswith(
+        "The 1-trial reference audit is an AI-assisted reference audit under codebook-v2."
+    )
+    assert "36-trial" not in partial["methodology"]["audit_provenance_scope"]
+
+    # Empty gold audit (0/2)
+    (data_dir / "gold_audit_40.jsonl").unlink()
+    empty = build_benchmark_report(data_dir, art_dir)
+    assert empty["n_gold_audited_trials"] == 0
+    assert (
+        empty["methodology"]["audit_provenance_scope"]
+        == "No completed reference audit records were scored in this run."
+    )
+
+    # When hydrated locally, verify removing 1 of 36 committed audits yields "The 35-trial reference audit..."
+    real_data = repo_root / "data"
+    if (real_data / "silver_trials_200.jsonl").exists():
+        import shutil
+
+        scratch_data = tmp_path / "real_35_data"
+        scratch_art = tmp_path / "real_35_art"
+        scratch_data.mkdir()
+        scratch_art.mkdir()
+        for fname in (
+            "silver_trials_200.jsonl",
+            "silver_manifest_200.jsonl",
+            "gold_audit_queue_40.jsonl",
+            "gold_audit_queue_manifest_40.jsonl",
+            "linkage_adjudication_200.jsonl",
+        ):
+            shutil.copy2(real_data / fname, scratch_data / fname)
+        real_audits = load_jsonl_models(real_data / "gold_audit_40.jsonl", GoldAuditRecord)
+        assert len(real_audits) == 36
+        (scratch_data / "gold_audit_40.jsonl").write_text(
+            "\n".join(a.model_dump_json() for a in real_audits[:35]) + "\n", encoding="utf-8"
+        )
+        shutil.copy2(
+            repo_root / "artifacts" / "regex_baseline_predictions.jsonl",
+            scratch_art / "regex_baseline_predictions.jsonl",
+        )
+        partial_35 = build_benchmark_report(scratch_data, scratch_art)
+        assert partial_35["n_gold_audited_trials"] == 35
+        assert partial_35["methodology"]["audit_provenance_scope"].startswith(
+            "The 35-trial reference audit is an AI-assisted reference audit under codebook-v2."
+        )
+        assert "36-trial" not in partial_35["methodology"]["audit_provenance_scope"]

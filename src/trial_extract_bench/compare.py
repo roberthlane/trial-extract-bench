@@ -1075,10 +1075,13 @@ def build_benchmark_report(
                 "measure agreement after coarsening DOUBLE_BLIND and TRIPLE_OR_QUADRUPLE_BLIND into DOUBLE_PLUS_BLIND."
             ),
             "audit_provenance_scope": (
-                "The 36-trial reference audit is an AI-assisted reference audit under codebook-v2. "
+                f"The {len(gold_audits)}-trial reference audit is an AI-assisted reference audit under "
+                f"{gold_audits[0].codebook_version}. "
                 "Model-output blindness applies only to the initial first pass (2026-12-02T17:52:48Z); "
                 "later codebook revisions occurred after model predictions existed in the repository "
                 "and are logged in revision_history (no independently sealed blindness transcript is retained)."
+                if gold_audits
+                else "No completed reference audit records were scored in this run."
             ),
             "cost_basis": (
                 "Spend is aggregated strictly by recorded row-level cost_source so an OpenRouter "
