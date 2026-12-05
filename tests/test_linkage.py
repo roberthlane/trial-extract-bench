@@ -1005,6 +1005,254 @@ def test_sixth_pass_affirmative_linkage_registration_and_role_regressions() -> N
     )
 
 
+def test_seventh_pass_affirmative_linkage_pooled_and_role_regressions() -> None:
+    # 1. P0 #1: Comparison-only NCT must NOT be accepted as the primary trial
+    st_cmp_only, cls_cmp_only, elig_cmp_only, _ = classify_linkage_automated(
+        target_nct_id="NCT00000001",
+        pmid="71000001",
+        article_title="Randomized Phase 3 Study of Drug A in Severe Asthma.",
+        abstract_text=(
+            "This phase 3 trial enrolled 220 adults with severe asthma receiving Drug A over 24 weeks. "
+            "Outcomes were compared against ClinicalTrials.gov NCT00000001 for benchmark efficacy. "
+            * 3
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2018,
+        pub_year=2025,
+    )
+    assert elig_cmp_only is False and st_cmp_only == "quarantined_unresolved"
+    assert cls_cmp_only == "unresolved"
+
+    # Even if PubMed DataBank scraped the comparison-only NCT from the abstract, reject it
+    st_cmp_db, _, elig_cmp_db, _ = classify_linkage_automated(
+        target_nct_id="NCT00000001",
+        pmid="71000002",
+        article_title="Randomized Phase 3 Study of Drug A in Severe Asthma.",
+        abstract_text=(
+            "In this phase 3 study of Drug A in 220 severe asthma patients, exacerbation rates were "
+            "compared with comparator ClinicalTrials.gov NCT00000001. " * 3
+        ),
+        pubmed_databank_ncts=["NCT00000001"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2018,
+        pub_year=2025,
+    )
+    assert elig_cmp_db is False and st_cmp_db == "quarantined_unresolved"
+
+    # 2. P0 #1: Current registration + comparator NCT must stay primary_report (NOT pooled!)
+    #    for the current trial, and quarantine the comparator NCT as conflicting_trial
+    cur_and_cmp_abs = (
+        "This randomized phase 3 trial (ClinicalTrials.gov NCT00000002) enrolled 240 adults with "
+        "severe asthma receiving Drug A versus placebo and compared outcomes against "
+        "ClinicalTrials.gov NCT00000001 over 24 weeks. " * 3
+    )
+    st_cur, cls_cur, elig_cur, _ = classify_linkage_automated(
+        target_nct_id="NCT00000002",
+        pmid="71000003",
+        article_title="Phase 3 Trial of Drug A in Severe Asthma.",
+        abstract_text=cur_and_cmp_abs,
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+    assert elig_cur is True and st_cur == "verified_nct_primary" and cls_cur == "primary_report"
+
+    st_cmp_neg, cls_cmp_neg, elig_cmp_neg, _ = classify_linkage_automated(
+        target_nct_id="NCT00000001",
+        pmid="71000003",
+        article_title="Phase 3 Trial of Drug A in Severe Asthma.",
+        abstract_text=cur_and_cmp_abs,
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2018,
+        pub_year=2025,
+    )
+    assert (
+        elig_cmp_neg is False
+        and st_cmp_neg == "quarantined_conflict"
+        and cls_cmp_neg == "conflicting_trial"
+    )
+
+    # Pooled report requires affirmative evidence for EVERY reported study (unverified extra NCT routes to adjudication)
+    st_pool_unv, cls_pool_unv, elig_pool_unv, _ = classify_linkage_automated(
+        target_nct_id="NCT00000002",
+        pmid="71000004",
+        article_title="Pooled Analysis of Two Phase 3 Asthma Trials.",
+        abstract_text=(
+            "This pooled analysis of two phase 3 trials (ClinicalTrials.gov NCT00000002) evaluated "
+            "Drug A across 600 adults; NCT00000099 is also noted in the background discussion. " * 3
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+    assert (
+        elig_pool_unv is False
+        and st_pool_unv == "quarantined_unresolved"
+        and cls_pool_unv == "unresolved"
+    )
+
+    # Positive control: genuine multi-NCT pooled registration with affirmative evidence for both trials
+    st_pool_ok, cls_pool_ok, elig_pool_ok, _ = classify_linkage_automated(
+        target_nct_id="NCT00000002",
+        pmid="71000005",
+        article_title="Pooled Analysis of Two Phase 3 Asthma Trials.",
+        abstract_text=(
+            "We pooled efficacy outcomes across two randomized phase 3 trials "
+            "(ClinicalTrials.gov NCT00000002 and NCT00000003) enrolling 800 asthma patients. " * 3
+        ),
+        pubmed_databank_ncts=[],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+    assert (
+        elig_pool_ok is True
+        and st_pool_ok == "verified_nct_pooled_or_substudy"
+        and cls_pool_ok == "pooled_report"
+    )
+
+    # 3. P0 #1: Carboplatin reports mentioning "None of the participants received cisplatin",
+    #    "none received cisplatin", or "after progression on cisplatin" must NOT match Cisplatin
+    for idx, cisplatin_clause in enumerate(
+        (
+            "None of the participants received cisplatin during the study period.",
+            "Enrolled cohorts received carboplatin or paclitaxel; none received cisplatin.",
+            "Patients with ovarian carcinoma were enrolled after progression on cisplatin and randomized to carboplatin.",
+        ),
+        start=6,
+    ):
+        st_cis, cls_cis, elig_cis, _ = classify_linkage_automated(
+            target_nct_id=f"NCT0000001{idx}",
+            pmid=f"7100000{idx}",
+            article_title="Randomized Phase 3 Trial of Carboplatin in Ovarian Carcinoma.",
+            abstract_text=(
+                "This randomized, double-blind, phase 3 trial enrolled 260 patients with metastatic "
+                f"ovarian carcinoma receiving carboplatin versus standard therapy. {cisplatin_clause} "
+                * 3
+            ),
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2018,
+            pub_year=2025,
+            ctgov_conditions=["Ovarian Carcinoma"],
+            ctgov_interventions=["Cisplatin"],
+            ctgov_title="Phase 3 Trial of Cisplatin in Ovarian Carcinoma",
+        )
+        assert elig_cis is False and st_cis == "quarantined_unresolved" and cls_cis == "unresolved"
+
+    # 4. P0 #1: Type 1 diabetes trial explicitly excluding Type 2 patients must NOT match Type 2 registration
+    for idx, excl_text in enumerate(
+        (
+            "This randomized phase 3 trial enrolled 300 adults with type 1 diabetes (excluding patients with type 2 diabetes) receiving insulin degludec versus insulin glargine.",
+            "This randomized phase 3 trial enrolled 300 adults with type 1 diabetes, and patients with type 2 diabetes were excluded, comparing insulin degludec versus insulin glargine.",
+            "Patients with type 2 diabetes were not eligible for this randomized phase 3 type 1 diabetes trial comparing insulin degludec versus insulin glargine across 300 adults.",
+        ),
+        start=10,
+    ):
+        st_t2, cls_t2, elig_t2, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000000{idx}",
+            pmid=f"710000{idx}",
+            article_title="Randomized Phase 3 Trial of Insulin Degludec in Type 1 Diabetes.",
+            abstract_text=f"{excl_text} " * 3,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2018,
+            pub_year=2025,
+            ctgov_conditions=["Type 2 Diabetes"],
+            ctgov_interventions=["Insulin Degludec"],
+            ctgov_title="Phase 3 Trial of Insulin Degludec in Type 2 Diabetes",
+        )
+        assert elig_t2 is False and st_t2 == "quarantined_unresolved" and cls_t2 == "unresolved"
+
+        # Positive control: the SAME abstract corroborates a genuine Type 1 Diabetes registration
+        st_t1, cls_t1, elig_t1, _ = classify_linkage_automated(
+            target_nct_id=f"NCT000001{idx}",
+            pmid=f"710001{idx}",
+            article_title="Randomized Phase 3 Trial of Insulin Degludec in Type 1 Diabetes.",
+            abstract_text=f"{excl_text} " * 3,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=["Randomized Controlled Trial"],
+            ctgov_start_year=2018,
+            pub_year=2025,
+            ctgov_conditions=["Type 1 Diabetes"],
+            ctgov_interventions=["Insulin Degludec"],
+            ctgov_title="Phase 3 Trial of Insulin Degludec in Type 1 Diabetes",
+        )
+        assert (
+            elig_t1 is True
+            and st_t1 == "corroborated_metadata_primary"
+            and cls_t1 == "primary_report"
+        )
+
+    # 5. P1 #4: Generic title + "The present study was an extension of the initial randomized trial" -> substudy_or_extension
+    st_ext_gen, cls_ext_gen, elig_ext_gen, _ = classify_linkage_automated(
+        target_nct_id="NCT00000020",
+        pmid="71000020",
+        article_title="Long-Term Outcomes of Drug Z in Psoriasis.",
+        abstract_text=(
+            "The present study was an extension of the initial randomized trial "
+            "(ClinicalTrials.gov NCT00000020) enrolling 210 responders to assess durable remission. "
+            * 3
+        ),
+        pubmed_databank_ncts=["NCT00000020"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2019,
+        pub_year=2025,
+    )
+    assert (
+        elig_ext_gen is True
+        and st_ext_gen == "verified_nct_pooled_or_substudy"
+        and cls_ext_gen == "substudy_or_extension"
+    )
+
+    # 6. P1 #4: "The phase 3 primary analysis followed the phase 2 component" must remain primary_report
+    st_p3_main, cls_p3_main, elig_p3_main, _ = classify_linkage_automated(
+        target_nct_id="NCT00000021",
+        pmid="71000021",
+        article_title="Phase 3 Efficacy of Molnupiravir in Nonhospitalized Adults.",
+        abstract_text=(
+            "In this randomized, double-blind, placebo-controlled trial "
+            "(ClinicalTrials.gov NCT00000021), 1,433 adults were assigned 1:1 to active therapy or "
+            "placebo. The phase 3 primary analysis followed the phase 2 component and demonstrated a "
+            "significant reduction in hospitalization or death at day 29. " * 2
+        ),
+        pubmed_databank_ncts=["NCT00000021"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2020,
+        pub_year=2025,
+    )
+    assert (
+        elig_p3_main is True
+        and st_p3_main == "verified_nct_primary"
+        and cls_p3_main == "primary_report"
+    )
+
+    # Positive control: when the phase 2 component IS the main analysis, classify as substudy_or_extension
+    st_p2_sub, cls_p2_sub, elig_p2_sub, _ = classify_linkage_automated(
+        target_nct_id="NCT00000022",
+        pmid="71000022",
+        article_title="Phase 2/3 Trial of Drug X in Nonhospitalized Adults.",
+        abstract_text=(
+            "RESULTS: The phase 2 component randomly assigned 302 participants to Drug X or placebo "
+            "(ClinicalTrials.gov NCT00000022). Baseline characteristics were balanced across groups. "
+            * 3
+        ),
+        pubmed_databank_ncts=["NCT00000022"],
+        pubmed_publication_types=["Randomized Controlled Trial"],
+        ctgov_start_year=2020,
+        pub_year=2025,
+    )
+    assert (
+        elig_p2_sub is True
+        and st_p2_sub == "verified_nct_pooled_or_substudy"
+        and cls_p2_sub == "substudy_or_extension"
+    )
+
+
 def test_fail_closed_live_bytes_title_tamper_duplicates_and_gold_uniqueness() -> None:
     # 1. Missing adjudication quarantines NCT02553915
     bad_trial = _make_trial(

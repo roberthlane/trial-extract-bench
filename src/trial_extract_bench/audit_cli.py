@@ -75,6 +75,7 @@ def run_gold_audit_session(
     """
     from .fetch_data import validate_gold_queue_against_manifests
     from .linkage import index_valid_adjudications, load_linkage_adjudications
+    from .metrics import expected_gold_field_registry_drift, find_gold_audit_drift_mismatches
 
     queue: list[TrialRecord] = load_jsonl_models(queue_path, TrialRecord)
     validate_gold_queue_against_manifests(queue_path.parent, queue, require_manifests=True)
@@ -108,6 +109,7 @@ def run_gold_audit_session(
             and rec.abstract_sha256 == compute_abstract_sha256(trial.abstract_text)
             and rec.article_title_sha256 is not None
             and rec.article_title_sha256 == compute_title_sha256(trial.article_title)
+            and not find_gold_audit_drift_mismatches(rec, trial)
         )
 
     valid_completed_by_nct: dict[str, GoldAuditRecord] = {
@@ -139,7 +141,9 @@ def run_gold_audit_session(
         if trial.nct_id in existing_by_nct and trial.nct_id not in valid_completed_by_nct
     )
     stale_suffix = (
-        f"; {stale_prior_count} stale/digestless awaiting re-audit" if stale_prior_count else ""
+        f"; {stale_prior_count} stale/drift-mismatched awaiting re-audit"
+        if stale_prior_count
+        else ""
     )
     print(
         f"Gold audit progress: {len(valid_completed_by_nct)}/{len(eligible_queue)} eligible trials "
@@ -170,7 +174,6 @@ def run_gold_audit_session(
         audited_fields: dict[str, GoldFieldAudit] = {}
         aborted = False
         for fname in EXTRACTION_FIELDS:
-            reg_val = getattr(trial.registry_labels, fname)
             while True:
                 raw = input_fn(f"  {fname} (value / null / ambiguous / q) -> ").strip()
                 if raw.lower() == "q":
@@ -236,12 +239,19 @@ def run_gold_audit_session(
                         "copy an exact substring."
                     )
                     continue
-                audited_fields[fname] = GoldFieldAudit(
+                draft_field = GoldFieldAudit(
                     field_status="stated",
                     gold_value=val,
                     stated_in_abstract=True,
-                    registry_drift=(reg_val is not None and val != reg_val),
+                    registry_drift=False,
                     evidence_quote=quote,
+                )
+                audited_fields[fname] = draft_field.model_copy(
+                    update={
+                        "registry_drift": expected_gold_field_registry_drift(
+                            fname, draft_field, trial
+                        )
+                    }
                 )
                 break
             if aborted:

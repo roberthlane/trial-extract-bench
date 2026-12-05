@@ -798,6 +798,150 @@ def test_sixth_pass_context_filenames_alternate_prompt_and_multi_provider_compar
         bad_alt_path.unlink()
 
 
+def test_seventh_pass_collision_free_context_ids_and_runner_preflight_rejection(
+    tmp_path: Path,
+) -> None:
+    trial = _sample_trial()
+    data_dir = tmp_path / "data"
+    art_dir = tmp_path / "artifacts"
+    data_dir.mkdir()
+    art_dir.mkdir()
+
+    (data_dir / "silver_trials_200.jsonl").write_text(
+        trial.model_dump_json() + "\n", encoding="utf-8"
+    )
+    (data_dir / "silver_manifest_200.jsonl").write_text(
+        trial.to_manifest().model_dump_json() + "\n", encoding="utf-8"
+    )
+    adj = TrialLinkageRecord(
+        nct_id=trial.nct_id,
+        pmid=trial.pmid,
+        abstract_sha256=compute_abstract_sha256(trial.abstract_text),
+        article_title_sha256=compute_title_sha256(trial.article_title),
+        linkage_status="verified_nct_primary",
+        article_class="primary_report",
+        eligible_for_silver=True,
+        eligible_for_gold=True,
+        reason="Verified primary report.",
+    )
+    (data_dir / "linkage_adjudication_200.jsonl").write_text(
+        adj.model_dump_json() + "\n", encoding="utf-8"
+    )
+
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps(SAMPLE_PAYLOAD)}}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 50, "cost": 0.0005},
+            },
+        )
+
+    # P1 #3: Hosted rules-v1 request MUST be rejected pre-flight BEFORE any HTTP call or cache write
+    bad_hosted_spec = ModelSpec(
+        alias="hosted-bad-rules",
+        model_id="openai/gpt-4.1-mini",
+        provider="openrouter",
+        tier="frontier",
+        env_var="OPENROUTER_API_KEY",
+        input_usd_per_1m=0.40,
+        output_usd_per_1m=1.60,
+    )
+    bad_cache_path = prediction_file_for(
+        art_dir, bad_hosted_spec.alias, spec=bad_hosted_spec, prompt_version="rules-v1"
+    )
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(ValueError, match="Unsupported prompt_version 'rules-v1'"):
+            run_model_benchmark(
+                bad_hosted_spec,
+                [trial],
+                art_dir,
+                api_key="k",
+                sleep_s=0,
+                expected_prompt_version="rules-v1",
+                client=client,
+            )
+        with pytest.raises(ValueError, match="Unsupported prompt_version 'rules-v1'"):
+            invoke_model_once(
+                client,
+                bad_hosted_spec,
+                "k",
+                trial,
+                prompt_version="rules-v1",
+            )
+        assert calls == 0
+        assert not bad_cache_path.exists()
+
+        # P0 #2: Seven-context comparison including two tuples whose naive display labels collide:
+        #   ("audit-x", "openrouter", "x (openai, y")
+        #   ("audit-x (openrouter, x", "openai", "y")
+        seven_contexts: list[tuple[str, str, str, str]] = [
+            ("colliding-a", "audit-x", "openrouter", "x (openai, y"),
+            ("colliding-b", "audit-x (openrouter, x", "openai", "y"),
+            ("ctx-3", "model-alpha", "openai", PROMPT_VERSION),
+            ("ctx-4", "model-beta", "openrouter", PROMPT_VERSION),
+            ("ctx-5", "model-beta", "openai", PROMPT_VERSION),
+            ("ctx-6", "model-gamma", "openrouter", "extract-audit-v2"),
+            ("ctx-7", "model-delta", "openai", PROMPT_VERSION),
+        ]
+        for alias, mid, prov, pv in seven_contexts:
+            spec = ModelSpec(
+                alias=alias,
+                model_id=mid,
+                provider=prov,  # type: ignore[arg-type]
+                tier="frontier",
+                env_var="OPENROUTER_API_KEY" if prov == "openrouter" else "OPENAI_API_KEY",
+                input_usd_per_1m=0.40,
+                output_usd_per_1m=1.60,
+            )
+            res = run_model_benchmark(
+                spec,
+                [trial],
+                art_dir,
+                api_key="k",
+                sleep_s=0,
+                expected_prompt_version=pv,
+                client=client,
+            )
+            assert len(res) == 1
+
+        assert calls == 7
+
+    summary = build_benchmark_report(data_dir, art_dir)
+    assert summary["models_evaluated"] == 7
+    assert len(summary["leaderboard"]) == 7
+
+    # Every context has a distinct unambiguous context_id AND distinct report_key
+    context_ids = [row["context_id"] for row in summary["leaderboard"]]
+    report_keys = [row["report_key"] for row in summary["leaderboard"]]
+    display_labels = [row["display_label"] for row in summary["leaderboard"]]
+    assert len(set(context_ids)) == 7
+    assert len(set(report_keys)) == 7
+    # Display labels remain separate from identity (the two colliding tuples share their raw display label)
+    assert display_labels.count("audit-x (openrouter, x (openai, y)") == 2
+
+    # All C(7, 2) = 21 pairwise comparisons must be emitted with 21 unique context-ID pairs
+    pairwise = summary["pairwise_comparisons"]
+    assert len(pairwise) == 21
+    pair_ids = {(row["model_a_id"], row["model_b_id"]) for row in pairwise}
+    pair_keys = {(row["model_a"], row["model_b"]) for row in pairwise}
+    assert len(pair_ids) == 21
+    assert len(pair_keys) == 21
+
+    # Inspectable cases retain all 7 distinct contexts in both model_outputs and model_outputs_by_context_id
+    case0 = summary["inspectable_cases"][0]
+    assert set(case0["model_outputs"].keys()) == set(report_keys)
+    assert set(case0["model_outputs_by_context_id"].keys()) == set(context_ids)
+
+    # Markdown report reflects all 21 pairs and distinct unambiguous labels
+    md = (art_dir / "BENCHMARK_REPORT.md").read_text(encoding="utf-8")
+    assert "21 Pairs" in md
+
+
 def test_dry_run_estimator_and_dotenv_loader(tmp_path: Path, monkeypatch) -> None:
     est = estimate_dry_run_cost(MODEL_PRESETS["claude-sonnet"], [_sample_trial()])
     assert est["n_trials"] == 1 and est["est_total_cost_usd"] > 0

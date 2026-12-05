@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import random
 from collections import Counter
@@ -13,6 +14,7 @@ from .prompts import PROMPT_VERSION, compute_input_sha256
 from .schema import (
     EXTRACTION_FIELDS,
     GoldAuditRecord,
+    GoldFieldAudit,
     ModelPredictionRecord,
     TrialLinkageRecord,
     TrialRecord,
@@ -30,6 +32,87 @@ STAT_SEED = 20261202
 LEGACY_SNAPSHOT_CUTOFF_UTC = "2026-12-02T22:20:00Z"
 LEGACY_SNAPSHOT_CUTOFF_DT = datetime(2026, 12, 2, 22, 20, 0, tzinfo=UTC)
 LEGACY_SNAPSHOT_PROMPT_VERSIONS: frozenset[str] = frozenset({"extract-v1", "rules-v1"})
+
+
+PredictionContext = tuple[str, str, str]  # (model_id, provider, prompt_version)
+
+
+def format_context_id(ctx: PredictionContext) -> str:
+    """Return a mathematically injective string identifier for ``(model_id, provider, prompt_version)``."""
+    return json.dumps([ctx[0], ctx[1], ctx[2]], separators=(",", ":"), ensure_ascii=False)
+
+
+def validate_supported_prediction_context(
+    model_id: str,
+    provider: str,
+    prompt_version: str,
+    *,
+    source_label: str,
+    predictions: list[ModelPredictionRecord] | None = None,
+) -> PredictionContext:
+    """Shared context validation rejecting empty or unsupported ``(model_id, provider, prompt_version)`` tuples.
+
+    Used identically by both inference runners (pre-flight before any API request or cache write)
+    and comparison/scoring pipelines.
+    """
+    if not model_id.strip() or not provider.strip() or not prompt_version.strip():
+        raise ValueError(
+            f"Empty model_id, provider, or prompt_version in {source_label}: "
+            f"({model_id!r}, {provider!r}, {prompt_version!r})"
+        )
+    if provider == "deterministic-python" and prompt_version != "rules-v1":
+        raise ValueError(
+            f"Unsupported prompt_version '{prompt_version}' for deterministic-python in "
+            f"{source_label}; expected 'rules-v1'."
+        )
+    if provider != "deterministic-python" and prompt_version == "rules-v1":
+        raise ValueError(
+            f"Unsupported prompt_version 'rules-v1' for hosted provider '{provider}' in {source_label}."
+        )
+    if (
+        predictions is not None
+        and prompt_version not in LEGACY_SNAPSHOT_PROMPT_VERSIONS
+        and any(p.input_sha256 is None for p in predictions)
+    ):
+        raise ValueError(
+            f"Unsupported alternate prompt_version '{prompt_version}' without input_sha256 in "
+            f"{source_label}; non-legacy prompt contexts require full input-v1 fingerprints."
+        )
+    return (model_id, provider, prompt_version)
+
+
+def expected_gold_field_registry_drift(
+    field_name: str,
+    ga: GoldFieldAudit,
+    trial: TrialRecord,
+) -> bool:
+    """Return the canonical expected ``registry_drift`` flag for one audited field against verified silver labels."""
+    reg_truth = getattr(trial.registry_labels, field_name)
+    return (
+        ga.field_status == "stated"
+        and reg_truth is not None
+        and not field_matches(field_name, reg_truth, ga.gold_value)
+    )
+
+
+def find_gold_audit_drift_mismatches(
+    audit: GoldAuditRecord,
+    trial: TrialRecord,
+) -> list[str]:
+    """Return human-readable mismatch descriptions for any stored ``registry_drift`` flag that disagrees with verified silver labels."""
+    mismatches: list[str] = []
+    for fname in EXTRACTION_FIELDS:
+        ga = audit.fields.get(fname)
+        if ga is None:
+            continue
+        expected_drift = expected_gold_field_registry_drift(fname, ga, trial)
+        if ga.registry_drift != expected_drift:
+            reg_truth = getattr(trial.registry_labels, fname)
+            mismatches.append(
+                f"Gold audit {audit.nct_id}.{fname} stored registry_drift={ga.registry_drift} "
+                f"disagrees with verified silver label ({reg_truth!r} vs gold {ga.gold_value!r})"
+            )
+    return mismatches
 
 
 def default_expected_prompt_version(provider: str, model_id: str) -> str:
@@ -769,6 +852,7 @@ def evaluate_against_gold(
     expected_model_id: str | None = None,
     expected_provider: str | None = None,
     expected_prompt_version: str | None = None,
+    gold_queue_ncts: set[str] | None = None,
 ) -> dict[str, Any]:
     """Evaluate predictions on the codebook-governed reference audit with paired silver delta & τ curve."""
     eff_model_id = expected_model_id or (predictions[0].model_id if predictions else None)
@@ -821,6 +905,10 @@ def evaluate_against_gold(
         if audit.nct_id in seen_audit_ncts:
             raise ValueError(f"Duplicate gold audit record for {audit.nct_id}")
         seen_audit_ncts.add(audit.nct_id)
+        if gold_queue_ncts is not None and audit.nct_id not in gold_queue_ncts:
+            raise ValueError(
+                f"Off-queue gold audit record {audit.nct_id} is not present in the committed gold queue manifest."
+            )
         trial = trial_by_nct.get(audit.nct_id)
         if not trial:
             continue
@@ -853,23 +941,17 @@ def evaluate_against_gold(
         t_pair_silver = 0
         t_pair_n = 0
 
+        drift_mismatches = find_gold_audit_drift_mismatches(audit, trial)
+        if drift_mismatches:
+            raise ValueError(drift_mismatches[0])
+
         for fname in EXTRACTION_FIELDS:
             ga = audit.fields.get(fname)
             if not ga:
                 continue
             total_fields += 1
             reg_truth = getattr(trial.registry_labels, fname)
-            expected_drift = (
-                ga.field_status == "stated"
-                and reg_truth is not None
-                and not field_matches(fname, reg_truth, ga.gold_value)
-            )
-            if ga.registry_drift != expected_drift:
-                raise ValueError(
-                    f"Gold audit {audit.nct_id}.{fname} stored registry_drift={ga.registry_drift} "
-                    f"disagrees with verified silver label ({reg_truth!r} vs gold {ga.gold_value!r})"
-                )
-            if expected_drift:
+            if expected_gold_field_registry_drift(fname, ga, trial):
                 drift_total += 1
 
             if pred_rec is None:

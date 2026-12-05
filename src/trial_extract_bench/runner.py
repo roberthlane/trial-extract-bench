@@ -23,6 +23,7 @@ from .metrics import (
     default_expected_prompt_version,
     index_matched_predictions,
     validate_single_prediction_identity,
+    validate_supported_prediction_context,
 )
 from .prompts import (
     PROMPT_VERSION,
@@ -269,6 +270,12 @@ def invoke_model_once(
     prompt_version: str = PROMPT_VERSION,
 ) -> ModelPredictionRecord:
     """Invoke one provider API with exponential backoff and return a strict ModelPredictionRecord."""
+    validate_supported_prediction_context(
+        spec.model_id,
+        spec.provider,
+        prompt_version,
+        source_label=f"runner:{spec.alias}",
+    )
     actual_abs_sha = compute_abstract_sha256(trial.abstract_text)
     if trial.abstract_sha256 != actual_abs_sha:
         raise ValueError(
@@ -436,6 +443,12 @@ def run_model_benchmark(
     BEFORE touching any cached prediction file or invoking a model provider. Non-canonical model,
     provider, or prompt overrides write into isolated context-scoped cache files.
     """
+    validate_supported_prediction_context(
+        spec.model_id,
+        spec.provider,
+        expected_prompt_version,
+        source_label=f"runner:{spec.alias}",
+    )
     target_trials = trials[:limit] if limit is not None else trials
 
     # Pre-flight input validation BEFORE reading/rewriting cache or sending any provider request.
