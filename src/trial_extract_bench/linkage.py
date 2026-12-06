@@ -675,7 +675,7 @@ _AFFIRMATIVE_POOLING_EXECUTION_RE = re.compile(
     r"was\s+(?:superior|non[- ]?inferior|associated|higher|lower|greater)|"
     r"were\s+(?:enrolled|randomi[sz]ed|assigned|allocated|treated|evaluated|assessed|improved|reduced|similar))\b"
     r"|was\s+(?:superior|non[- ]?inferior|associated|higher|lower|greater|similar|comparable|consistent|maintained|sustained|improved|reduced|observed)"
-    r"[^.;\n]{0,160}\b(?:across|in)\s+(?:both|all|two|three|four|the\s+(?:two|three|four))\s+(?:[\w,-]+\s+){0,4}(?:trials|studies)\b"
+    r"[^.;\n]{0,220}\b(?:across|in)\s+(?:both|all|two|three|four|the\s+(?:two|three|four))\s+(?:[\w,-]+\s+){0,4}(?:trials|studies)\b"
     r"|composite\b[^.;\n]{0,60}\b(?:trial|study)\b"
     r")",
     re.IGNORECASE,
@@ -980,13 +980,24 @@ _EXCLUDED_NCT_PREDICATE_RE = (
     r"(?:contribute|provide|supply|furnish|yield|participate|enter|appear|report|present|include|pool)"
     r"|(?:failed|unable)\s+to\s+(?:contribute|provide|supply|participate|enroll|enrol)"
     r"|(?:contributed|provided|supplied|yielded|enrolled|enroled)\s+(?:no|zero|0)\s+"
-    r"(?:data|patients?|participants?|subjects?|results?|outcomes?|cases?|events?|observations?)"
-    r"|(?:has|have|had)\s+(?:not\s+contributed|(?:no|zero)\s+(?:data|patients?|participants?|results?|outcomes?))"
-    r"|(?:are|is|was|were|will|remain|remains|have|has)\s+"
-    r"(?:not\s+(?:be\s+)?(?:reported|presented|included|analy[sz]ed|evaluated|shown|described|covered|"
-    r"available|pooled|combined|integrated|incorporated|used|contributing|part\s+of)"
-    r"(?:\s+(?:here|in\s+this\s+(?:report|paper|article|publication|manuscript|study|analysis)|"
+    r"(?:(?:available|evaluable|reportable|efficacy|safety|clinical|outcome)\s+){0,2}"
+    r"(?:data|patients?|participants?|subjects?|results?|outcomes?|cases?|events?|observations?|findings)"
+    r"|(?:has|have|had)\s+(?:not\s+(?:yet\s+)?(?:contributed|reported|matured|completed)|"
+    r"(?:no|zero)\s+(?:(?:available|evaluable|reportable|efficacy|safety|clinical)\s+){0,2}"
+    r"(?:data|patients?|participants?|results?|outcomes?|findings))"
+    r"|(?:lacks?|lacked)\s+(?:(?:available|evaluable|reportable|efficacy|safety|clinical)\s+){0,2}"
+    r"(?:data|results?|outcomes?|findings)"
+    r"|(?:are|is|was|were|will|remain|remains|remained|have|has)\s+(?:still\s+)?"
+    r"(?:not\s+(?:yet\s+)?(?:be\s+|been\s+)?(?:reported|presented|included|analy[sz]ed|evaluated|"
+    r"shown|described|covered|available|mature|matured|complete|completed|pooled|combined|integrated|"
+    r"incorporated|used|contributing|part\s+of)"
+    r"(?:\s+(?:here|yet|in\s+this\s+(?:report|paper|article|publication|manuscript|study|analysis)|"
     r"in\s+the\s+(?:pooled\s+|combined\s+|integrated\s+)?(?:analysis|report|dataset|cohort)))?|"
+    r"(?:unavailable|unreported|missing|absent|pending|forthcoming|recruiting|enrolling|enroling|"
+    r"ongoing(?:\s+(?:without\s+(?:results|outcomes|data)|with\s+no\s+(?:results|outcomes|data)|"
+    r"and\s+not\s+(?:yet\s+)?(?:completed|reported)))?)(?:\s+(?:here|yet|at\s+this\s+time|"
+    r"for\s+this\s+(?:report|paper|article|publication|manuscript|analysis)|"
+    r"in\s+this\s+(?:report|paper|article|publication|manuscript|study|analysis)))?|"
     r"(?:be\s+|been\s+)?(?:excluded|omitted|removed|withheld|dropped|withdrawn|left\s+out)\s+from\s+"
     r"(?:this\s+(?:report|paper|article|publication|manuscript|study|analysis)|"
     r"the\s+(?:pooled\s+|combined\s+|integrated\s+)?(?:analysis|report|dataset|cohort)|here)|"
@@ -996,7 +1007,7 @@ _EXCLUDED_NCT_PREDICATE_RE = (
     r"(?:be\s+|been\s+)?(?:reserved|deferred|planned|scheduled|slated|postponed|pending|ongoing)\s+"
     r"(?:for\s+(?:another|a\s+separate|a\s+future|a\s+subsequent|a\s+later|a\s+companion)\s+"
     r"(?:publication|report|paper|article|manuscript|study)|and\s+not\s+(?:reported|presented|included|pooled)))|"
-    r"not\s+(?:reported|presented|included|analy[sz]ed|pooled|combined|contributing)\s+"
+    r"not\s+(?:yet\s+)?(?:reported|presented|included|analy[sz]ed|pooled|combined|contributing|available)\s+"
     r"(?:here|in\s+this\s+(?:report|paper|article|publication|manuscript|study|analysis)|"
     r"in\s+the\s+(?:pooled\s+|combined\s+)?analysis)"
     r")"
@@ -1012,29 +1023,69 @@ _EXCLUDED_FROM_REPORT_BEFORE_NCT_RE = re.compile(
     r"(?:report|present|include|analy[sz]e|pool|combine|integrate|incorporate|use)|"
     r"(?:excluding|omitting|without|except(?:\s+for)?)\s+"
     r"(?:(?:any\s+)?(?:results|data|outcomes|findings|patients|participants)\s+(?:from|for|of)\s+)?|"
-    r"(?:no|zero)\s+(?:results|data|outcomes|findings|patients|participants)\s+(?:from|for|of)\s+)"
+    r"(?:no|zero)\s+(?:(?:available|evaluable|efficacy|safety)\s+){0,2}"
+    r"(?:results|data|outcomes|findings|patients|participants)\s+"
+    r"(?:(?:are|is|were|was|remain|remains)\s+(?:yet\s+)?available\s+)?(?:from|for|of)\s+|"
+    r"(?:results|data|outcomes|findings)\s+(?:are|is|were|was|remain|remains)\s+(?:still\s+)?"
+    r"(?:unavailable|unreported|missing|not\s+(?:yet\s+)?available|pending|forthcoming)\s+(?:for|from|of)\s+)"
     r"[^.;\n]{0,55}\b(NCT\d{8})\b",
     re.IGNORECASE,
 )
 
 _NCT_LIST_PATTERN = r"\(?NCT\d{8}\)?(?:\s*(?:,|;|/|\band\b|&)\s*(?:\band\b\s*)?\(?NCT\d{8}\)?)*"
 
+_REPORT_OUTCOME_NP_OPT = (
+    r"(?:(?:the|primary|secondary|final|updated|clinical|efficacy|safety|survival|"
+    r"outcome|patient|trial|study)\s+){0,3}"
+    r"(?:results?|data|outcomes?|findings|endpoints?|efficacy|safety)\s+"
+)
+
 _ONLY_REPORTED_NCT_LIST_RE = re.compile(
     r"\b(?:"
-    r"(?:here(?:in)?\s+(?:we\s+)?|in\s+this\s+(?:report|paper|article|publication|manuscript|analysis)\s+(?:we\s+)?|"
-    r"this\s+(?:report|paper|article|publication|analysis)\s+|we\s+)"
+    r"(?:here(?:in)?\s+(?:we\s+)?|"
+    r"in\s+(?:this|the\s+(?:present|current))\s+(?:report|paper|article|publication|manuscript|study|analysis)\s+(?:we\s+)?|"
+    r"(?:this|the\s+(?:present|current)|our)\s+(?:report|paper|article|publication|manuscript|study|analysis)\s+|"
+    r"we\s+)"
     r"(?:report|reports|reported|present|presents|presented|include|includes|included|"
     r"analy[sz]e|analy[sz]es|analy[sz]ed|pool|pools|pooled|combine|combines|combined|"
-    r"integrate|integrates|integrated|evaluate|evaluates|evaluated)\s+"
-    r"(?:(?:the\s+)?(?:results|data|outcomes|findings|efficacy|safety)\s+)?"
-    r"(?:(?:from|for|of|across)\s+)?(?:only|solely|exclusively)\s+(?:(?:from|for|of|across)\s+)?"
+    r"integrate|integrates|integrated|evaluate|evaluates|evaluated|assess|assesses|assessed|"
+    r"examine|examines|examined)\s+"
+    r"(?:" + _REPORT_OUTCOME_NP_OPT + r")?"
+    r"(?:(?:(?:from|for|of|across)\s+)?(?:only|solely|exclusively)\s+(?:(?:from|for|of|across)\s+)?"
     r"(" + _NCT_LIST_PATTERN + r")"
-    r"|(?:restricted|limited|confined)\s+to\s+(?:(?:data|results|outcomes)\s+(?:from|for|of)\s+)?"
+    r"|(?:from|for|of|across)\s+(" + _NCT_LIST_PATTERN + r")\s+(?:only|alone)\b)"
+    r"|(?:results?|data|outcomes?|findings|efficacy|safety)\s+"
+    r"(?:are|is|were|was)\s+(?:available|reported|presented|analy[sz]ed|included|evaluated)\s+"
+    r"(?:(?:only|solely|exclusively)\s+(?:for|from|of)\s+(" + _NCT_LIST_PATTERN + r")"
+    r"|(?:for|from|of)\s+(" + _NCT_LIST_PATTERN + r")\s+(?:only|alone)\b)"
+    r"|(?:restricted|limited|confined)\s+to\s+(?:(?:"
+    + _REPORT_OUTCOME_NP_OPT
+    + r")?(?:from|for|of)\s+)?"
     r"(" + _NCT_LIST_PATTERN + r")"
-    r"|(?:only|solely|exclusively)\s+(?:(?:results|data|outcomes|findings)\s+(?:from|for|of)\s+)?"
+    r"|(?:only|solely|exclusively)\s+(?:(?:" + _REPORT_OUTCOME_NP_OPT + r")?(?:from|for|of)\s+)?"
     r"(" + _NCT_LIST_PATTERN + r")"
-    r"[^.;\n]{0,45}\b(?:is|are|was|were|contributed)\s+"
-    r"(?:reported|presented|included|analy[sz]ed|pooled|combined|data|results)"
+    r"[^.;\n]{0,45}\b(?:is|are|was|were|contributed|supplied|provided|yielded)\s+"
+    r"(?:reported|presented|included|analy[sz]ed|pooled|combined|data|results?|outcomes?|efficacy|safety)"
+    r")",
+    re.IGNORECASE,
+)
+
+# Prose clauses attributing analysis/outcomes/results directly to specific NCT(s) outside
+# registration footers (used to prevent implicit fallback from admitting an unmentioned trial
+# when the abstract restricts prose attribution to a proper subset of registered NCTs).
+_PROSE_REPORTED_NCT_RE = re.compile(
+    r"\b(?:"
+    r"(?:here(?:in)?\s+(?:we\s+)?|"
+    r"in\s+(?:this|the\s+(?:present|current))\s+(?:report|paper|article|publication|manuscript|study|analysis)\s+(?:we\s+)?|"
+    r"(?:this|the\s+(?:present|current)|our)\s+(?:report|paper|article|publication|manuscript|study|analysis)\s+|"
+    r"we\s+)"
+    r"(?:report|reports|reported|present|presents|presented|analy[sz]e|analy[sz]es|analy[sz]ed|"
+    r"evaluate|evaluates|evaluated|assess|assesses|assessed|examine|examines|examined)\s+"
+    r"(?:" + _REPORT_OUTCOME_NP_OPT + r")?"
+    r"(?:from|for|of)\s+(" + _NCT_LIST_PATTERN + r")"
+    r"|(?:results?|data|outcomes?|findings|efficacy|safety)\s+(?:from|for|of)\s+"
+    r"(" + _NCT_LIST_PATTERN + r")\s+"
+    r"(?:are|is|were|was|showed|demonstrated|indicated|confirmed|revealed|met|achieved|improved|reduced)\b"
     r")",
     re.IGNORECASE,
 )
@@ -1984,7 +2035,7 @@ def _extract_excluded_from_report_nct_ids(text: str, all_ncts: list[str]) -> set
                     cursor += fm.end()
             only_ncts: set[str] = set()
             for m in _ONLY_REPORTED_NCT_LIST_RE.finditer(role_clause):
-                list_str = m.group(1) or m.group(2) or m.group(3)
+                list_str = next((g for g in m.groups() if g), None)
                 if list_str:
                     only_ncts.update(extract_nct_ids(list_str))
             if only_ncts:
@@ -2164,6 +2215,56 @@ def _separate_reporting_vetoes_pooling(
     return False
 
 
+def _title_has_candidate_multi_trial_cue(
+    article_title: str,
+    *,
+    has_plural_trial_context: bool,
+) -> bool:
+    """Return True when ``article_title`` signals candidate multi-trial or pooled reporting.
+
+    Title wording identifies candidate evidence and plural-trial context only; it never
+    establishes an executed pooled analysis or trial contribution without affirmative
+    abstract evidence.
+    """
+    if not article_title.strip():
+        return False
+    if _SINGLE_TRIAL_STRATA_POOLING_RE.search(
+        article_title
+    ) or _sentence_denies_or_hypothesizes_pooling(article_title):
+        return False
+    if _MULTI_TRIAL_RESULTS_EVIDENCE_RE.search(article_title) or _MULTI_TRIAL_TITLE_RE.search(
+        article_title
+    ):
+        return True
+    return bool(_POOLED_ROLE_RE.search(article_title) and has_plural_trial_context)
+
+
+def _extract_prose_reported_nct_ids(
+    abstract_text: str,
+    *,
+    background_ncts: set[str] | None = None,
+    excluded_report_ncts: set[str] | None = None,
+) -> set[str]:
+    """Return NCT IDs explicitly named in non-registration results/analysis prose clauses."""
+    bg = set(background_ncts or set())
+    excl = set(excluded_report_ncts or set())
+    reported: set[str] = set()
+    for sentence in _SENTENCE_SPLIT_RE.split(abstract_text):
+        if not sentence or _REGISTRATION_CLAUSE_RE.search(sentence):
+            continue
+        for role_clause in _split_pooling_role_clauses(sentence):
+            if _COMPARATOR_CLAUSE_START_RE.search(role_clause):
+                continue
+            for m in _PROSE_REPORTED_NCT_RE.finditer(role_clause):
+                list_str = next((g for g in m.groups() if g), None)
+                if not list_str:
+                    continue
+                for nct in extract_nct_ids(list_str):
+                    if nct not in bg and nct not in excl:
+                        reported.add(nct)
+    return reported
+
+
 def _collect_affirmative_pooling_evidence(
     article_title: str,
     abstract_text: str,
@@ -2173,10 +2274,13 @@ def _collect_affirmative_pooling_evidence(
     """Collect affirmative executed multi-trial pooling clauses and occurrence-level NCT role sets.
 
     Returns ``(evidence_clauses, contributor_ncts, comparator_ncts, unresolved_ncts, rejected_ncts)``.
-    Only clauses that affirmatively state pooling occurred (never abandoned, considered-only,
-    negated, deferred, or hypothetical statements) enter ``evidence_clauses``, and only NCT
-    occurrences positively bound to an affirmed pooling predicate enter ``contributor_ncts``.
-    Title cues and implicit fallback cannot re-admit pooling mentions rejected in the abstract.
+    Enforces a shared admission rule across title-based and implicit fallback paths:
+    - Title wording and registration identify candidate multi-trial context only.
+    - At least one abstract clause must affirmatively state that an executed pooled/multi-trial
+      analysis occurred in THIS report (never abandoned, considered-only, negated, deferred,
+      prospective, hypothetical, or title-only).
+    - Only NCT occurrences positively bound to an affirmed abstract pooling predicate enter
+      ``contributor_ncts``.
     """
     if _has_deferred_or_excluded_pooling(abstract_text):
         return [], set(), set(), set(), set()
@@ -2187,20 +2291,8 @@ def _collect_affirmative_pooling_evidence(
         _PLURAL_TRIALS_CUE_RE.search(blob) or _MULTI_TRIAL_TITLE_RE.search(article_title)
     )
 
-    title_evidence_clauses: list[str] = []
-    if not _SINGLE_TRIAL_STRATA_POOLING_RE.search(
-        article_title
-    ) and not _sentence_denies_or_hypothesizes_pooling(article_title):
-        if _MULTI_TRIAL_RESULTS_EVIDENCE_RE.search(article_title) or _MULTI_TRIAL_TITLE_RE.search(
-            article_title
-        ):
-            title_evidence_clauses.append(article_title)
-        elif _POOLED_ROLE_RE.search(article_title) and has_plural_trial_context:
-            title_evidence_clauses.append(article_title)
-
     abstract_evidence_clauses: list[str] = []
     rejected_pooling_ncts: set[str] = set()
-    has_rejected_abstract_pooling = False
     for sentence in _SENTENCE_SPLIT_RE.split(abstract_text):
         if not sentence or _SINGLE_TRIAL_STRATA_POOLING_RE.search(sentence):
             continue
@@ -2208,7 +2300,6 @@ def _collect_affirmative_pooling_evidence(
             if _MULTI_TRIAL_RESULTS_EVIDENCE_RE.search(sentence) or (
                 _POOLED_ROLE_RE.search(sentence) and has_plural_trial_context
             ):
-                has_rejected_abstract_pooling = True
                 rejected_pooling_ncts.update(extract_nct_ids(sentence))
             continue
         for clause in _split_pooling_role_clauses(sentence):
@@ -2237,29 +2328,22 @@ def _collect_affirmative_pooling_evidence(
             elif not _OBJECTIVE_INFINITIVE_HEADER_RE.search(clause) and (
                 _EXPLICIT_POOLING_TERM_RE.search(clause) or _NCT_RE.search(clause)
             ):
-                has_rejected_abstract_pooling = True
                 rejected_pooling_ncts.update(extract_nct_ids(clause))
 
-    # Do not let a pooling title cue rescue an abstract whose only pooling mention failed execution.
-    if has_rejected_abstract_pooling and not abstract_evidence_clauses:
-        title_evidence_clauses = []
-
-    tagged_evidence: list[tuple[bool, str]] = [(True, c) for c in title_evidence_clauses] + [
-        (False, c) for c in abstract_evidence_clauses
-    ]
-    evidence_clauses = [c for _, c in tagged_evidence]
-    if not evidence_clauses:
+    # Shared admission rule: a title cue alone never establishes an executed pooled report
+    # without affirmative pooling/multi-trial execution evidence in the abstract.
+    if not abstract_evidence_clauses:
         return [], set(), set(), set(), rejected_pooling_ncts
 
-    if _separate_reporting_vetoes_pooling(abstract_text, evidence_clauses):
+    if _separate_reporting_vetoes_pooling(abstract_text, abstract_evidence_clauses):
         return [], set(), set(), set(), rejected_pooling_ncts
 
     explicitly_pooled_ncts: set[str] = set()
     comparator_in_pooling_ncts: set[str] = set()
     unresolved_in_pooling_ncts: set[str] = set()
-    for is_title_clause, clause in tagged_evidence:
+    for clause in abstract_evidence_clauses:
         contrib_ncts, comp_ncts, unres_ncts = _classify_nct_occurrences_in_clause(
-            clause, is_title=is_title_clause
+            clause, is_title=False
         )
         for nct in contrib_ncts:
             if nct not in excl:
@@ -2268,7 +2352,7 @@ def _collect_affirmative_pooling_evidence(
         unresolved_in_pooling_ncts.update(unres_ncts)
 
     return (
-        evidence_clauses,
+        abstract_evidence_clauses,
         explicitly_pooled_ncts,
         comparator_in_pooling_ncts,
         unresolved_in_pooling_ncts,
@@ -2288,10 +2372,11 @@ def _has_affirmative_multi_trial_results_evidence(
     """Return True iff the article affirmatively reports multi-trial pooled results that cover ``target_nct``.
 
     Distinguishes multi-trial pooling from intra-trial pooling across patient strata/subgroups/arms,
-    rejects deferred/planned/abandoned/non-executed pooling, requires positive contributor binding
-    when NCTs appear in pooling clauses (routing comparators, unresolved mentions, and rejected
-    pooling mentions to adjudication without erasing a genuine contributor that is also compared
-    elsewhere), and rejects trial-count mismatches.
+    requires affirmative abstract execution evidence (rejecting title-only cues and deferred,
+    planned, abandoned, or non-executed pooling), requires positive contributor binding when NCTs
+    appear in pooling clauses (routing comparators, unresolved mentions, asymmetric subset prose
+    attributions, and rejected pooling mentions to adjudication without erasing a genuine
+    contributor that is also compared elsewhere), and rejects trial-count mismatches.
     """
     (
         evidence_clauses,
@@ -2308,9 +2393,12 @@ def _has_affirmative_multi_trial_results_evidence(
         return False
 
     bg_ncts = set(background_ncts or set())
+    excl_ncts = set(excluded_report_ncts or set())
 
     if target_nct is not None:
         target_up = target_nct.upper()
+        if target_up in excl_ncts:
+            return False
         if explicitly_pooled_ncts:
             # Explicit contributors are positively bound in pooling clauses: require target_nct
             # to be among those bound contributors (and at least two contributors when multiple
@@ -2333,15 +2421,30 @@ def _has_affirmative_multi_trial_results_evidence(
         else:
             # No NCTs named directly in any pooling clause (e.g. "pooled across both trials"):
             # a trial appearing in background/comparator context or a rejected pooling clause
-            # cannot be auto-admitted via implicit contributor fallback.
+            # cannot be auto-admitted via implicit contributor fallback. Likewise, if non-registration
+            # prose attributes reported data/outcomes only to a proper subset of registered trials,
+            # do not assume an unmentioned trial contributed.
             if target_up in bg_ncts or target_up in rejected_pooling_ncts:
                 return False
+            prose_reported = _extract_prose_reported_nct_ids(
+                abstract_text,
+                background_ncts=bg_ncts,
+                excluded_report_ncts=excl_ncts,
+            )
+            if prose_reported:
+                if target_up not in prose_reported:
+                    return False
+                if affirmative_ncts and len(affirmative_ncts) > 1 and len(prose_reported) < 2:
+                    return False
 
     # If affirmative_ncts (or explicitly pooled contributors) exceeds stated trial count without
     # unambiguous binding, route to adjudication.
     if affirmative_ncts and len(affirmative_ncts) > 1:
+        count_clauses = list(evidence_clauses)
+        if _title_has_candidate_multi_trial_cue(article_title, has_plural_trial_context=True):
+            count_clauses.append(article_title)
         stated_counts: list[int] = []
-        for clause in evidence_clauses:
+        for clause in count_clauses:
             for cm in _STATED_MULTI_TRIAL_COUNT_RE.finditer(clause):
                 cnt = _TRIAL_COUNT_WORDS.get(cm.group(1).lower())
                 if cnt is not None:
@@ -2772,41 +2875,92 @@ _SUBTYPE_COMPETITORS: dict[str, tuple[re.Pattern[str], ...]] = {
 }
 
 
+_TX_NOUN_PAT = (
+    r"(?:treatments?|therap(?:y|ies)|agents?|drugs?|regimens?|medications?|"
+    r"interventions?|compounds?|chemotherap(?:y|ies)|exposures?|administrations?|courses?)"
+)
+
 # Anaphoric back-references in a following clause/sentence (across ";" or ".") that qualify the
 # temporal, spatial, or study-period scope of the immediately preceding treatment assignment
 # (e.g. "these treatments were confined to the period after both cohorts had finished the trial").
 _ANAPHORIC_TX_QUALIFIER_START_RE = re.compile(
     r"^(?:(?:however|though|nevertheless|nonetheless|specifically|notably|importantly),?\s+)?"
-    r"(?:(?:neither|none|both|each|all)\s+of\s+(?:these|those|the(?:\s+(?:two|three|aforementioned|preceding|foregoing|latter|above|prior|subsequent))?|which)\s*"
-    r"(?:(?:(?:two|three|study|prior|subsequent|latter)\s+)?"
-    r"(?:treatments?|therap(?:y|ies)|agents?|drugs?|regimens?|medications?|interventions?|exposures?|administrations?|courses?))?"
+    r"(?:(?:neither|none|both|each|all)\s+of\s+(?:these|those|the(?:\s+(?:two|three|aforementioned|preceding|foregoing|latter|above|prior|subsequent))?|them|which)\s*"
+    r"(?:(?:(?:two|three|study|prior|subsequent|latter)\s+)?" + _TX_NOUN_PAT + r")?"
     r"|(?:these|those|this|that|both|such|all\s+such|neither|none|"
     r"the\s+(?:two|three|aforementioned|preceding|foregoing|latter|above|same))\s+"
     r"(?:(?:two|three|study|prior|subsequent|latter)\s+)?"
-    r"(?:treatments?|therap(?:y|ies)|agents?|drugs?|regimens?|medications?|interventions?|exposures?|administrations?|courses?)"
-    r"|(?:(?:the\s+)?(?:use|administration|receipt|delivery|timing|provision)\s+of\s+"
-    r"(?:these|those|this|that|both|such)\s+"
-    r"(?:treatments?|therap(?:y|ies)|agents?|drugs?|regimens?|medications?|interventions?))"
+    + _TX_NOUN_PAT
+    + r"|(?:(?:the\s+)?(?:use|administration|receipt|delivery|timing|provision)\s+of\s+"
+    r"(?:these|those|this|that|both|such|either|neither)\s+" + _TX_NOUN_PAT + r")"
     r"|(?:their|its)\s+(?:use|administration|receipt|delivery|timing|provision)"
     r"|(?:they|it|both|neither|none)\s+(?:were|was|is|are|occurred|took\s+place|happened))\b",
     re.IGNORECASE,
 )
 
-# Explicit study-membership or treatment-role exclusions (e.g. "Neither of these drugs was a
-# study treatment", "These drugs were not study treatments", "Both drugs were non-study
-# treatments"), distinct from clinical efficacy/safety outcome statements ("Neither drug improved
-# survival", "Neither drug caused serious toxicity").
+# Anaphoric treatment back-references appearing anywhere in a clause (including object position,
+# e.g. "The protocol did not include either drug", "The study excluded both agents").
+_ANAPHORIC_TX_REF_RE = re.compile(
+    r"\b(?:"
+    r"(?:either|neither|both|none|each|all|any)\s+of\s+"
+    r"(?:these|those|the(?:\s+(?:two|three|aforementioned|preceding|foregoing|latter|above|prior|subsequent))?|them|which)"
+    r"(?:\s+(?:(?:two|three|study|prior|subsequent|latter)\s+)?" + _TX_NOUN_PAT + r")?"
+    r"|(?:either|neither|both|these|those|this|that|such|all\s+such|"
+    r"the\s+(?:two|three|aforementioned|preceding|foregoing|latter|above|same))\s+"
+    r"(?:(?:two|three|study|prior|subsequent|latter)\s+)?"
+    + _TX_NOUN_PAT
+    + r"|(?:either|neither|both)\s+(?:one|of\s+them)"
+    r"|(?:their|its)\s+(?:use|administration|receipt|delivery|timing|provision|role|status)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+# Dual/plural anaphoric treatment references that can govern two immediately preceding
+# single-cohort treatment-assignment clauses (e.g. "Cohort A received cisplatin. Cohort B
+# received carboplatin. The protocol did not include either drug.").
+_DUAL_OR_PLURAL_ANAPHOR_RE = re.compile(
+    r"\b(?:either|neither|both|none\s+of\s+(?:these|those|the|them|which)|"
+    r"(?:these|those|all\s+such|the\s+(?:two|three|aforementioned|preceding|foregoing|above))\s+"
+    r"(?:(?:two|three|prior|subsequent|latter)\s+)?"
+    r"(?:treatments|therapies|agents|drugs|regimens|medications|interventions|compounds|chemotherapies|exposures)|"
+    r"their\s+(?:use|administration|receipt|delivery|timing|provision|role|status))\b",
+    re.IGNORECASE,
+)
+
+# Unresolved study-period or protocol-membership scope statements attached to an anaphoric
+# treatment reference (routed to adjudication rather than silently assumed in-study).
+_UNRESOLVED_TX_SCOPE_RE = re.compile(
+    r"\b(?:"
+    r"(?:timing|period|window|schedule|status|role)\b[^.;\n]{0,55}\b"
+    r"(?:was|were|is|are|remained|remains)\s+(?:not\s+(?:specified|reported|stated|clear|known|established|defined)|"
+    r"unspecified|unclear|unknown|undetermined|uncertain|ambiguous)"
+    r"|(?:it\s+(?:was|is)|remains?)\s+(?:unclear|unknown|uncertain|not\s+(?:clear|known|specified|established))\s+"
+    r"whether\b[^.;\n]{0,90}\b(?:protocol|study|trial|regimen|during|enrolled|randomi[sz]ed)"
+    r"|whether\b[^.;\n]{0,90}\b(?:was|were|is|are)\s+(?:part\s+of|included\s+in|administered\s+during|"
+    r"given\s+during|a\s+study|study\s+treatments?)\b[^.;\n]{0,55}\b"
+    r"(?:was|is|remained|remains)\s+(?:not\s+(?:specified|reported|stated|clear|known)|unclear|unknown|unspecified)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+# Explicit study-membership or treatment-role exclusions in both subject position ("Neither of
+# these drugs was a study treatment", "These drugs were not study treatments") and object position
+# ("The protocol did not include either drug", "The study excluded both agents"), distinct from
+# clinical efficacy/safety outcome statements ("Neither drug improved survival").
 _NON_STUDY_TX_EXCLUSION_RE = re.compile(
     r"\b(?:"
     r"(?:neither|none)\b[^.\n]{0,70}\b(?:(?:was|were|is|are)\s+"
     r"(?:(?:an?\s+)?(?:(?:assigned|randomi[sz]ed|investigational|experimental|active|protocol[- ]specified|allocated|evaluated|tested)\s+)*"
     r"(?:study|trial|protocol|assigned|randomi[sz]ed|investigational|experimental|allocated)\s+"
     r"(?:treatment|therap(?:y|ies)|drug|agent|medication|regimen|intervention|arm)s?|"
-    r"(?:part\s+of|included\s+in|under\s+investigation\s+in|being\s+(?:evaluated|investigated|studied|tested)\s+in|"
-    r"assigned\s+(?:in|as\s+part\s+of)|evaluated\s+(?:in|as)|studied\s+(?:in|as)|tested\s+(?:in|as)|"
+    r"(?:part\s+of|included\s+in|incorporated\s+(?:in|into)|under\s+investigation\s+in|"
+    r"being\s+(?:evaluated|investigated|studied|tested)\s+in|"
+    r"assigned\s+(?:in|by|under|as\s+part\s+of)|evaluated\s+(?:in|as|by|under)|"
+    r"studied\s+(?:in|as|under)|tested\s+(?:in|as|under)|"
+    r"permitted\s+(?:in|by|under)|allowed\s+(?:in|by|under)|specified\s+(?:in|by|under)|"
     r"given\s+(?:in|during|as\s+part\s+of)|administered\s+(?:in|during|as\s+part\s+of)|"
     r"received\s+(?:in|during|as\s+part\s+of)|used\s+(?:in|during|as\s+part\s+of))\s+"
-    r"(?:this|the|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+)\s+){0,2}"
+    r"(?:this|the|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial)\s+){0,2}"
     r"(?:study|trial|protocol|regimen|intervention|arm))|"
     r"(?:belong(?:s|ed)?\s+to|constitute(?:s|d)?|represent(?:s|ed)?|served?\s+as)\s+"
     r"(?:(?:an?\s+|the\s+|this\s+|our\s+)?(?:(?:assigned|randomi[sz]ed|investigational|experimental|active|protocol[- ]specified)\s+)*"
@@ -2816,9 +2970,11 @@ _NON_STUDY_TX_EXCLUSION_RE = re.compile(
     r"(?:(?:an?\s+)?(?:(?:assigned|randomi[sz]ed|investigational|experimental|active|protocol[- ]specified|allocated|evaluated|tested)\s+)*"
     r"(?:study|trial|protocol|assigned|randomi[sz]ed|investigational|experimental|allocated)\s+"
     r"(?:treatment|therap(?:y|ies)|drug|agent|medication|regimen|intervention|arm)s?|"
-    r"(?:part\s+of|included\s+in|under\s+investigation\s+in|assigned\s+(?:in|as\s+part\s+of)|"
-    r"evaluated\s+(?:in|as)|studied\s+(?:in|as)|tested\s+(?:in|as))\s+"
-    r"(?:this|the|our|a|an)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+)\s+){0,2}"
+    r"(?:part\s+of|included\s+in|incorporated\s+(?:in|into)|under\s+investigation\s+in|"
+    r"assigned\s+(?:in|by|under|as\s+part\s+of)|evaluated\s+(?:in|as|by|under)|"
+    r"studied\s+(?:in|as|under)|tested\s+(?:in|as|under)|"
+    r"permitted\s+(?:in|by|under)|allowed\s+(?:in|by|under)|specified\s+(?:in|by|under))\s+"
+    r"(?:this|the|our|a|an)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial)\s+){0,2}"
     r"(?:study|trial|protocol|regimen|intervention|arm))"
     r"|(?:was|were|is|are|served?\s+as|represented?|constituted?)\s+(?:(?:only|solely|strictly|exclusively)\s+)?(?:an?\s+)?"
     r"(?:non[- ]?(?:study|trial|protocol)|off[- ]?(?:study|trial|protocol|label)|"
@@ -2826,8 +2982,32 @@ _NON_STUDY_TX_EXCLUSION_RE = re.compile(
     r"prior|previous|subsequent|post[- ]?(?:trial|study)|pre[- ]?(?:study|trial))\s+"
     r"(?:treatment|therap(?:y|ies)|drug|agent|medication|regimen|intervention|care)s?"
     r"|(?:predated|preceded)\s+(?:randomi[sz]ation|enrollment|enrolment|this\s+(?:trial|study)|the\s+(?:trial|study)|study\s+(?:entry|start))"
-    r"|(?:was|were|is|are)\s+(?:excluded|omitted|prohibited|disallowed|withheld)\s+from\s+"
-    r"(?:this|the|our)\s+(?:study|trial|protocol|intervention|regimen)"
+    r"|(?<!neither\s)(?<!none\s)(?:was|were|is|are)\s+(?:excluded|omitted|prohibited|disallowed|withheld|barred)\s+from\s+"
+    r"(?:this|the|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial)\s+){0,2}"
+    r"(?:study|trial|protocol|intervention|regimen)"
+    r"|(?:the|this|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial|active|assigned)\s+){0,2}"
+    r"(?:protocol|study|trial|regimen|intervention|design)\s+"
+    r"(?:(?:did|do|does|would|could)\s+not\s+"
+    r"(?:include|incorporate|involve|contain|cover|evaluate|test|study|assess|investigate|"
+    r"examine|assign|allocate|administer|give|deliver|provide|use|utili[sz]e|permit|allow|prescribe|specify)"
+    r"|(?:excluded|omitted|prohibited|disallowed|forbade|forbid|barred|withheld|avoided|ruled\s+out|left\s+out)"
+    r"|(?:was|were|is|are)\s+(?:devoid\s+of|without|free\s+of))"
+    r"|no\s+(?:(?:randomized|randomised|clinical|study|trial|protocol|active|assigned)\s+){0,2}"
+    r"(?:protocol|study|trial|arm|cohort|group|regimen|intervention)\s+"
+    r"(?:included|incorporated|involved|contained|evaluated|tested|studied|assessed|assigned|"
+    r"allocated|administered|gave|received|used|permitted|allowed|specified)"
+    r"|(?:we|the\s+(?:authors?|investigators?)|authors?|investigators?)\s+"
+    r"(?:(?:did|do)\s+not\s+"
+    r"(?:include|incorporate|evaluate|test|study|assess|assign|allocate|administer|give|use|permit|allow)\s+"
+    r"(?:(?:either|neither|both|any|these|those|such)\b|"
+    r"[^.;\n]{0,65}\b(?:in|as\s+part\s+of|during|within)\s+(?:this|the|our)\s+"
+    r"(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial)\s+){0,2}(?:protocol|study|trial|regimen|intervention))"
+    r"|(?:excluded|omitted|prohibited|disallowed|withheld)\s+"
+    r"(?:(?:either|neither|both|these|those|such)\s+"
+    + _TX_NOUN_PAT
+    + r"|(?:either|neither|both)\s+(?:one|of\s+(?:these|those|the|them))"
+    r"|[^.;\n]{0,65}\bfrom\s+(?:this|the|our)\s+"
+    r"(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial)\s+){0,2}(?:protocol|study|trial|regimen|intervention)))"
     r")\b",
     re.IGNORECASE,
 )
@@ -2852,7 +3032,7 @@ _EXPLICIT_IN_STUDY_PERIOD_RE = re.compile(
 
 
 def _clause_is_backref_treatment_qualifier(prev_clause: str, cur_clause: str) -> bool:
-    """Return True when ``cur_clause`` restricts or negates the study-period or study-treatment status of ``prev_clause``."""
+    """Return True when ``cur_clause`` restricts, negates, or renders unresolved the study-period or study-treatment status of ``prev_clause``."""
     if not _TREATMENT_ASSIGNMENT_VERB_RE.search(prev_clause):
         return False
     probe = f" {cur_clause}"
@@ -2866,14 +3046,18 @@ def _clause_is_backref_treatment_qualifier(prev_clause: str, cur_clause: str) ->
         )
     )
     has_explicit_in_study = bool(_EXPLICIT_IN_STUDY_PERIOD_RE.search(cur_clause))
-    is_anaphoric = bool(_ANAPHORIC_TX_QUALIFIER_START_RE.search(cur_clause))
+    is_anaphoric = bool(
+        _ANAPHORIC_TX_QUALIFIER_START_RE.search(cur_clause)
+        or _ANAPHORIC_TX_REF_RE.search(cur_clause)
+    )
     is_restrictive = bool(
         _RESTRICTIVE_SCOPE_CUE_RE.search(cur_clause)
         or _NON_STUDY_TX_EXCLUSION_RE.search(cur_clause)
     )
+    is_unresolved_scope = bool(_UNRESOLVED_TX_SCOPE_RE.search(cur_clause))
 
     if is_anaphoric:
-        if has_non_in_study:
+        if has_non_in_study or is_unresolved_scope:
             return True
         # An anaphoric confinement/restriction that does NOT explicitly confirm the active study
         # period cannot be ignored — attach it so unresolved scope routes to adjudication.
@@ -2883,7 +3067,8 @@ def _clause_is_backref_treatment_qualifier(prev_clause: str, cur_clause: str) ->
 
     # Explicit drug re-mention with restrictive or non-study-treatment exclusion when prev_clause
     # lacks an explicit in-study period anchor (e.g. "Cohorts A and B received cisplatin and
-    # carboplatin, respectively; neither cisplatin nor carboplatin was a study treatment.").
+    # carboplatin, respectively; neither cisplatin nor carboplatin was a study treatment.",
+    # "The protocol did not include cisplatin or carboplatin.").
     if is_restrictive and has_non_in_study and not _EXPLICIT_IN_STUDY_PERIOD_RE.search(prev_clause):
         prev_toks = _domain_tokens([prev_clause]) - _POPULATION_GENERIC_MODIFIERS
         cur_toks = _domain_tokens([cur_clause]) - _POPULATION_GENERIC_MODIFIERS
@@ -2938,16 +3123,72 @@ def _split_article_clauses(article_title: str, abstract_text: str) -> list[tuple
         abstract_clauses.extend(merged)
 
     # Second pass: re-attach following semicolon/sentence-level anaphoric or restrictive scope
-    # qualifiers onto the treatment assignment clause they govern (delimited by "; ").
-    # Anaphoric demonstratives bind to the immediately preceding clause; explicit drug-name
-    # restrictive qualifiers can also bind back across an intervening sentence.
+    # qualifiers onto the treatment assignment clause(s) they govern (delimited by "; ").
+    # Anaphoric back-references bind to the most recent preceding treatment-assignment clause
+    # (stepping back across intervening non-assignment sentences such as follow-up duration),
+    # and dual/plural anaphoric exclusions (e.g. "The protocol did not include either drug") bind
+    # across two immediately preceding single-cohort assignment clauses, stopping at any
+    # non-assignment clause or explicit in-study period anchor.
     attached: list[str] = []
     for clause in abstract_clauses:
+        is_anaphoric_clause = bool(
+            _ANAPHORIC_TX_QUALIFIER_START_RE.search(clause) or _ANAPHORIC_TX_REF_RE.search(clause)
+        )
         if attached and _clause_is_backref_treatment_qualifier(attached[-1], clause):
-            attached[-1] = f"{attached[-1]}; {clause}"
+            target_idx = len(attached) - 1
+            last_head = attached[target_idx].split("; ", 1)[0]
+            last_is_multi = bool(
+                _RESPECTIVELY_RE.search(last_head)
+                or len(_extract_named_cohort_labels(last_head)) >= 2
+            )
+            attached[target_idx] = f"{attached[target_idx]}; {clause}"
+            if (
+                not last_is_multi
+                and _DUAL_OR_PLURAL_ANAPHOR_RE.search(clause)
+                and target_idx >= 1
+                and not _EXPLICIT_IN_STUDY_PERIOD_RE.search(
+                    attached[target_idx - 1].split("; ", 1)[0]
+                )
+                and _clause_is_backref_treatment_qualifier(attached[target_idx - 1], clause)
+            ):
+                attached[target_idx - 1] = f"{attached[target_idx - 1]}; {clause}"
         elif (
             attached
-            and not _ANAPHORIC_TX_QUALIFIER_START_RE.search(clause)
+            and is_anaphoric_clause
+            and (
+                _RESTRICTIVE_SCOPE_CUE_RE.search(clause)
+                or _NON_STUDY_TX_EXCLUSION_RE.search(clause)
+                or _UNRESOLVED_TX_SCOPE_RE.search(clause)
+            )
+        ):
+            bound_earlier = False
+            for idx in range(len(attached) - 1, -1, -1):
+                head_i = attached[idx].split("; ", 1)[0]
+                if not _TREATMENT_ASSIGNMENT_VERB_RE.search(head_i):
+                    continue
+                if _clause_is_backref_treatment_qualifier(attached[idx], clause):
+                    is_multi_i = bool(
+                        _RESPECTIVELY_RE.search(head_i)
+                        or len(_extract_named_cohort_labels(head_i)) >= 2
+                    )
+                    attached[idx] = f"{attached[idx]}; {clause}"
+                    if (
+                        not is_multi_i
+                        and _DUAL_OR_PLURAL_ANAPHOR_RE.search(clause)
+                        and idx >= 1
+                        and not _EXPLICIT_IN_STUDY_PERIOD_RE.search(
+                            attached[idx - 1].split("; ", 1)[0]
+                        )
+                        and _clause_is_backref_treatment_qualifier(attached[idx - 1], clause)
+                    ):
+                        attached[idx - 1] = f"{attached[idx - 1]}; {clause}"
+                    bound_earlier = True
+                break
+            if not bound_earlier:
+                attached.append(clause)
+        elif (
+            attached
+            and not is_anaphoric_clause
             and (
                 _RESTRICTIVE_SCOPE_CUE_RE.search(clause)
                 or _NON_STUDY_TX_EXCLUSION_RE.search(clause)
@@ -3018,11 +3259,15 @@ def _pattern_occurs_affirmatively_in_clause(
                 is_negated = True
             elif "; " in clause:
                 attached_tail = clause.split("; ", 1)[1]
-                if _NON_STUDY_TX_EXCLUSION_RE.search(attached_tail) or (
-                    _RESTRICTIVE_SCOPE_CUE_RE.search(attached_tail)
-                    and not _EXPLICIT_IN_STUDY_PERIOD_RE.search(attached_tail)
+                if (
+                    _NON_STUDY_TX_EXCLUSION_RE.search(attached_tail)
+                    or _UNRESOLVED_TX_SCOPE_RE.search(attached_tail)
+                    or (
+                        _RESTRICTIVE_SCOPE_CUE_RE.search(attached_tail)
+                        and not _EXPLICIT_IN_STUDY_PERIOD_RE.search(attached_tail)
+                    )
                 ):
-                    # Unresolved restrictive or non-study exclusion attached to this treatment clause -> fail closed.
+                    # Unresolved restrictive, study-period, or non-study exclusion attached to this treatment clause -> fail closed.
                     is_negated = True
         if is_negated:
             has_excl = True
@@ -4002,15 +4247,95 @@ def _intervention_phrase_corroborated(
     return bool(_intervention_phrase_matching_clauses(int_phrase, clauses))
 
 
+_STUDY_TX_ROLE_NP = (
+    r"(?:(?:assigned|randomi[sz]ed|investigational|experimental|active|"
+    r"protocol[- ]specified|allocated)\s+)*"
+    r"(?:study|trial|protocol|assigned|randomi[sz]ed|investigational|experimental|allocated)\s+"
+    r"(?:treatment|therap(?:y|ies)|drug|agent|medication|regimen|intervention)s?"
+)
+
 _ONLY_STUDY_TREATMENT_RE = re.compile(
+    # Shape 1: "Only oxaliplatin was evaluated as study therapy" / "Only oxaliplatin was included in the protocol"
     r"\b(?:only|solely|exclusively)\s+([^.;\n]{2,60}?)\s+"
-    r"(?:was|were|is|are)\s+(?:evaluated|studied|tested|assigned|allocated|randomi[sz]ed|"
+    r"(?:was|were|is|are)\s+(?:"
+    r"(?:evaluated|studied|tested|assigned|allocated|randomi[sz]ed|"
     r"administered|given|used)\s+as\s+(?:a\s+|an\s+|the\s+)?"
-    r"(?:study|trial|protocol)\s+(?:treatment|therap(?:y|ies)|drug|agent|medication|regimen|intervention)s?\b|"
-    r"\b(?:the\s+)?(?:only|sole)\s+(?:study|trial|protocol)\s+"
-    r"(?:treatment|therap(?:y|ies)|drug|agent|medication|regimen|intervention)s?\s+"
-    r"(?:was|were|is|are)\s+([^.;\n]{2,60}?)(?=[.,;]|$)",
+    + _STUDY_TX_ROLE_NP
+    + r"|(?:included\s+in|part\s+of)\s+(?:this|the|our)\s+"
+    r"(?:(?:study|trial)\s+)?(?:protocol|regimen))\b|"
+    # Shape 2: "The only/sole study treatment (for cohort B)? was oxaliplatin"
+    r"\b(?:the\s+)?(?:only|sole)\s+"
+    + _STUDY_TX_ROLE_NP
+    + r"\s+(?:(?:for|in|across|among)\s+(?:(?:both|all|the)\s+)?"
+    r"(?:cohorts?|arms?|groups?|strata|stratum|parts?)"
+    r"(?:\s+[A-Z0-9]+(?:\s*(?:,|and)\s*[A-Z0-9]+)*)?\s+)?"
+    r"(?:was|were|is|are)\s+([^.;\n]{2,60}?)(?=[.,;]|$)|"
+    # Shape 3: "Oxaliplatin was the only/sole study treatment"
+    r"(?:^|[,;:]\s*)\s*([^,.;:\n]{2,60}?)\s+"
+    r"(?:was|were|is|are)\s+the\s+(?:only|sole)\s+" + _STUDY_TX_ROLE_NP + r"\b|"
+    # Shape 4: "The protocol included/evaluated only oxaliplatin" / "The study evaluated only oxaliplatin as study therapy"
+    r"\b(?:the|this|our)\s+(?:(?:randomi[sz]ed|clinical|phase\s+[1234iv]+)\s+){0,2}"
+    r"(?:(?:study|trial)\s+)?protocol\s+"
+    r"(?:evaluated|studied|tested|included|incorporated|assigned|allocated|administered|used)\s+"
+    r"(?:only|solely|exclusively)\s+([^.;\n]{2,60}?)(?=\s+(?:as\s+|in\s+|for\s+|during\s+)|[.,;]|$)|"
+    r"\b(?:the|this|our)\s+(?:(?:randomi[sz]ed|clinical|phase\s+[1234iv]+)\s+){0,2}(?:study|trial)\s+"
+    r"(?:evaluated|studied|tested|included|assigned|allocated|administered|used)\s+"
+    r"(?:only|solely|exclusively)\s+([^.;\n]{2,60}?)\s+as\s+(?:a\s+|an\s+|the\s+)?"
+    + _STUDY_TX_ROLE_NP
+    + r"\b",
     re.IGNORECASE,
+)
+
+_LEADING_COHORT_SCOPE_STRIP_RE = re.compile(
+    r"^(?:(?:whereas|while|however|but|and|for|in)\s+)*"
+    r"(?:(?:for|in|across|among)\s+)?"
+    r"(?:(?:both|all|the|each|every)\s+)?"
+    r"(?:cohorts?|arms?|groups?|strata|stratum|parts?|stages?|subcohorts?)"
+    r"(?:\s+[A-Z0-9]+(?:\s*(?:,|and)\s*[A-Z0-9]+)*)?\s*,?\s*",
+    re.IGNORECASE,
+)
+
+_NON_TX_EXCLUSIVITY_SUBJECT_RE = re.compile(
+    r"\b(?:patients?|participants?|subjects?|adults?|children|women|men|individuals?|cases?|"
+    r"cohorts?|arms?|groups?|sites?|centers?|centres?|hospitals?|institutions?|"
+    r"outcomes?|endpoints?|events?|trials?|studies)\b",
+    re.IGNORECASE,
+)
+
+# Leading disease/population scope on an exclusivity clause without a named cohort label
+# (e.g. "For ovarian carcinoma, the only study treatment was carboplatin"), distinguished from
+# whole-study or discourse prefixes ("Across the entire trial,", "Specifically,", "In this study,").
+_DISEASE_SCOPE_PREFIX_RE = re.compile(
+    r"^(?:(?:whereas|while|however|but|and)\s+)?"
+    r"(?:for|in|among)\s+(?:(?:the\s+)?(?:patients?|participants?|subjects?|adults?|women|men)\s+with\s+)?"
+    r"(?!this\b|the\s+(?:entire|whole|overall|present|current|main|primary|randomi[sz]ed|phase|clinical)?\s*(?:trial|study|protocol|report|cohort)\b|"
+    r"our\b|both\b|all\b|each\b|every\b)"
+    r"([A-Za-z][A-Za-z0-9\s-]{2,60}?)\s*,?\s*$",
+    re.IGNORECASE,
+)
+
+_WHOLE_STUDY_PREFIX_TOKENS: frozenset[str] = frozenset(
+    {
+        "entire",
+        "whole",
+        "overall",
+        "specifically",
+        "notably",
+        "importantly",
+        "finally",
+        "accordingly",
+        "consequently",
+        "here",
+        "herein",
+        "report",
+        "paper",
+        "article",
+        "manuscript",
+        "publication",
+        "protocol",
+        "study",
+        "trial",
+    }
 )
 
 
@@ -4022,9 +4347,11 @@ def _condition_and_intervention_bound_to_same_population(
     """Require that a CT.gov condition and intervention describe the SAME enrolled population.
 
     Accepts same-clause co-occurrence directly, resolves named cohort labels (e.g. Cohort A vs
-    Cohort B) across sentences, and accepts cross-sentence corroboration ONLY when the
-    intervention clause does not scope treatment to a different disease population or an
-    ambiguous/mismatched cohort.
+    Cohort B) across sentences, scopes "only/sole study treatment" restrictions to the named
+    cohort or population they govern (applying whole-study exclusivity globally only when the
+    clause establishes report-wide or all-cohort scope), and accepts cross-sentence corroboration
+    ONLY when the intervention clause does not scope treatment to a different disease population
+    or an ambiguous/mismatched cohort.
     """
     subclauses = _expand_named_cohort_clauses(clauses)
     clause_labels = [
@@ -4035,15 +4362,61 @@ def _condition_and_intervention_bound_to_same_population(
     for phrase in int_phrases:
         all_int_tokens.update(_domain_tokens([phrase]))
 
-    # If the abstract explicitly names the sole/only study treatment(s), non-listed drugs
-    # cannot corroborate the trial's intervention on an unqualified mention.
-    exclusive_study_tx_tokens: set[str] = set()
-    for is_title, text in subclauses:
+    # Partition explicit "only/sole study treatment" restrictions by the scope established in
+    # their clause: cohort-specific restrictions govern ONLY their named cohort(s); disease-
+    # scoped restrictions govern ONLY that condition; unscoped or all-cohort restrictions apply
+    # across the entire report.
+    global_exclusive_tx_tokens: set[str] = set()
+    cohort_exclusive_tx_tokens: dict[tuple[str, str], set[str]] = defaultdict(set)
+    pop_scoped_exclusive_tx: list[tuple[set[str], set[str]]] = []
+    for idx, (is_title, text) in enumerate(subclauses):
         if is_title:
             continue
-        for m in _ONLY_STUDY_TREATMENT_RE.finditer(text):
-            named = m.group(1) or m.group(2) or ""
-            exclusive_study_tx_tokens.update(_domain_tokens([named]))
+        head_text = text.split("; ", 1)[0]
+        labels = clause_labels[idx]
+        has_all_cohorts = bool(_ALL_COHORTS_CUE_RE.search(head_text))
+        for m in _ONLY_STUDY_TREATMENT_RE.finditer(head_text):
+            raw_named = next((g for g in m.groups() if g), "")
+            named = _LEADING_COHORT_SCOPE_STRIP_RE.sub("", raw_named).strip()
+            if not named or _NON_TX_EXCLUSIVITY_SUBJECT_RE.search(named):
+                continue
+            named_tokens = _domain_tokens([named])
+            if not named_tokens:
+                continue
+            if labels and not has_all_cohorts:
+                for lbl in labels:
+                    cohort_exclusive_tx_tokens[lbl].update(named_tokens)
+            else:
+                prefix = head_text[: m.start()].strip()
+                prefix_pop: set[str] = set()
+                if prefix and not has_all_cohorts:
+                    m_pop = _DISEASE_SCOPE_PREFIX_RE.match(prefix)
+                    if m_pop:
+                        prefix_pop = (
+                            _domain_tokens([m_pop.group(1)])
+                            - _POPULATION_GENERIC_MODIFIERS
+                            - _WHOLE_STUDY_PREFIX_TOKENS
+                            - named_tokens
+                        )
+                if prefix_pop:
+                    pop_scoped_exclusive_tx.append((prefix_pop, named_tokens))
+                else:
+                    global_exclusive_tx_tokens.update(named_tokens)
+
+    def _blocked_by_cohort_exclusivity(
+        pair_labels: set[tuple[str, str]],
+        cand_int_tokens: set[str],
+    ) -> bool:
+        if not pair_labels or not cohort_exclusive_tx_tokens:
+            return False
+        restricted = [
+            cohort_exclusive_tx_tokens[lbl]
+            for lbl in pair_labels
+            if lbl in cohort_exclusive_tx_tokens
+        ]
+        if not restricted:
+            return False
+        return not any(cand_int_tokens & allowed for allowed in restricted)
 
     # Resolve each named cohort label to the disease/population tokens bound to it in the abstract.
     cohort_pop_tokens: dict[tuple[str, str], set[str]] = defaultdict(set)
@@ -4081,13 +4454,19 @@ def _condition_and_intervention_bound_to_same_population(
 
         for int_phrase in int_phrases:
             int_tokens = _domain_tokens([int_phrase])
-            if exclusive_study_tx_tokens and not (int_tokens & exclusive_study_tx_tokens):
+            if global_exclusive_tx_tokens and not (int_tokens & global_exclusive_tx_tokens):
+                continue
+            if any(
+                (cond_tokens & scope_pop) and not (int_tokens & allowed_tx)
+                for scope_pop, allowed_tx in pop_scoped_exclusive_tx
+            ):
                 continue
             int_idxs = _intervention_phrase_matching_clauses(int_phrase, subclauses)
             if not int_idxs:
                 continue
-            if cond_idxs & int_idxs:
-                return True
+            for shared_idx in cond_idxs & int_idxs:
+                if not _blocked_by_cohort_exclusivity(clause_labels[shared_idx], int_tokens):
+                    return True
             for c_idx in cond_idxs:
                 _, c_text = subclauses[c_idx]
                 c_labels = clause_labels[c_idx]
@@ -4103,23 +4482,28 @@ def _condition_and_intervention_bound_to_same_population(
                         continue
 
                     # Enforce named-cohort coreference across sentences.
+                    pair_labels: set[tuple[str, str]] = set()
                     if c_labels and i_labels:
                         shared_kinds = {k for k, _ in c_labels} & {k for k, _ in i_labels}
                         if shared_kinds:
-                            if not (c_labels & i_labels):
+                            shared_labels = c_labels & i_labels
+                            if not shared_labels:
                                 continue
+                            pair_labels = shared_labels
                         elif has_distinct_disease_cohorts:
                             # Disjoint label kinds (e.g. Cohort A vs Arm 1) in a multi-disease cohort study
                             continue
+                        else:
+                            pair_labels = c_labels | i_labels
                     elif i_labels:
                         # Condition came from title or general intro, while intervention names specific cohort(s).
                         # Reject unless at least one named cohort is compatible with cond_phrase (not bound to
                         # a competing disease and not excluded when cond_phrase was assigned to sibling cohorts).
-                        compatible_cohort = False
+                        compatible_labels: set[tuple[str, str]] = set()
                         for lbl in i_labels:
                             if lbl in cond_named_labels:
-                                compatible_cohort = True
-                                break
+                                compatible_labels.add(lbl)
+                                continue
                             if lbl[0] in cond_named_kinds:
                                 continue
                             lbl_pop = cohort_pop_tokens.get(lbl, set())
@@ -4127,15 +4511,21 @@ def _condition_and_intervention_bound_to_same_population(
                                 cond_tokens | int_tokens | _POPULATION_GENERIC_MODIFIERS
                             )
                             if not competing:
-                                compatible_cohort = True
-                                break
-                        if not compatible_cohort:
+                                compatible_labels.add(lbl)
+                        if not compatible_labels:
                             continue
+                        pair_labels = compatible_labels
                     elif c_labels and not i_is_title and has_distinct_disease_cohorts:
                         # Multi-disease named cohorts exist, but the intervention clause omits any cohort label
                         # and does not explicitly cover all/both cohorts -> route ambiguous reference to adjudication.
                         if not _ALL_COHORTS_CUE_RE.search(i_text):
                             continue
+                        pair_labels = c_labels
+                    else:
+                        pair_labels = c_labels
+
+                    if _blocked_by_cohort_exclusivity(pair_labels, int_tokens):
+                        continue
                     return True
     return False
 
@@ -4153,7 +4543,10 @@ def _has_pooled_report_role(article_title: str, abstract_text: str) -> bool:
     )
     if not has_plural_trial_context:
         return False
-    return any(_POOLED_ROLE_RE.search(clause) for clause in evidence_clauses)
+    return bool(
+        any(_POOLED_ROLE_RE.search(clause) for clause in evidence_clauses)
+        or _POOLED_ROLE_RE.search(article_title)
+    )
 
 
 def _has_primary_main_analysis_statement(abstract_text: str) -> bool:
@@ -4448,6 +4841,15 @@ def classify_linkage_automated(
                 "pooled_report",
                 True,
                 f"PMID {pmid} matches {target} but text indicates a pooled/multi-trial analysis.",
+            )
+        if excluded_report_ncts and _title_has_candidate_multi_trial_cue(
+            article_title, has_plural_trial_context=True
+        ):
+            return (
+                "quarantined_unresolved",
+                "unresolved",
+                False,
+                f"PMID {pmid} carries a multi-trial/pooled title while excluding {', '.join(sorted(excluded_report_ncts))}; routing contradictory join to adjudication.",
             )
         if _has_substudy_or_extension_role(article_title, abstract_text):
             return (
