@@ -375,6 +375,10 @@ _POOLED_ROLE_RE = re.compile(
     r"\b(pooled\s+analysis\s+(?:of|across)\s+(?:two|three|four|multiple|both|the\s+(?:two|three|four))|"
     r"pooled\s+(?:phase\s+[1234iv]+\s+)?analysis\b|"
     r"integrated\s+analysis\s+of\s+(?:two|three|four|multiple|both)|"
+    r"(?:pooled|combined|integrated)\s+(?:[\w-]+\s+){0,4}"
+    r"(?:data|results?|outcomes?|endpoints?|efficacy|safety|survival|mortality)\s+"
+    r"(?:from|of|across)\s+(?:(?:two|three|four|multiple|both|the\s+(?:two|three|four))\s+(?:[\w,-]+\s+){0,4}(?:trials|studies)|"
+    r"NCT\d{8}\b[^.;\n]{0,35}\bNCT\d{8})|"
     r"across\s+(?:two|three|four|multiple|both)\s+(?:[\w,-]+\s+){0,4}(?:phase|trials|studies)|"
     r"results\s+from\s+(?:two|three|four)\s+(?:[\w,-]+\s+){0,5}(?:phase|randomi[sz]ed|multicentre|multicenter|trials|studies))\b",
     re.IGNORECASE,
@@ -765,7 +769,7 @@ _SPECIFIC_ENDPOINT_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
         "quality_of_life",
         "secondary_domain",
         re.compile(
-            r"(?i:\bquality\s+of\s+life\b|\bpatient[- ]reported\s+outcomes?\b)|(?-i:\b(?:QoL|HRQoL|PROs?)\b)"
+            r"(?i:\bquality[- ]of[- ]life\b|\bpatient[- ]reported\s+outcomes?\b)|(?-i:\b(?:QoL|HRQoL|PROs?)\b)"
         ),
     ),
     (
@@ -973,22 +977,33 @@ _STATED_MULTI_TRIAL_COUNT_RE = re.compile(
     re.IGNORECASE,
 )
 
+_EXCLUDED_OPT_ADV_PAT = r"(?:(?:[a-z]+ly|also|ever|still|actually)\s+){0,2}"
+
 # Sentences explicitly excluding a specific NCT from contributing to or appearing in THIS report.
 _EXCLUDED_NCT_PREDICATE_RE = (
     r"(?:"
-    r"(?:did|do|does|could|would|should|will)\s+not\s+"
-    r"(?:contribute|provide|supply|furnish|yield|participate|enter|appear|report|present|include|pool)"
+    r"(?:(?:did|do|does|could|would|should|will)\s+not\s+"
+    + _EXCLUDED_OPT_ADV_PAT
+    + r"(?:contribute|provide|supply|furnish|yield|participate|enter|appear|report|present|include|pool)"
+    r"|never\s+"
+    + _EXCLUDED_OPT_ADV_PAT
+    + r"(?:contributed|provided|supplied|furnished|yielded|participated|entered|appeared|reported|presented|included|pooled))"
     r"|(?:failed|unable)\s+to\s+(?:contribute|provide|supply|participate|enroll|enrol)"
     r"|(?:contributed|provided|supplied|yielded|enrolled|enroled)\s+(?:no|zero|0)\s+"
-    r"(?:(?:available|evaluable|reportable|efficacy|safety|clinical|outcome)\s+){0,2}"
-    r"(?:data|patients?|participants?|subjects?|results?|outcomes?|cases?|events?|observations?|findings)"
-    r"|(?:has|have|had)\s+(?:not\s+(?:yet\s+)?(?:contributed|reported|matured|completed)|"
-    r"(?:no|zero)\s+(?:(?:available|evaluable|reportable|efficacy|safety|clinical)\s+){0,2}"
-    r"(?:data|patients?|participants?|results?|outcomes?|findings))"
+    r"(?:(?:available|evaluable|reportable|efficacy|safety|clinical|outcome|overall|progression[- ]free|"
+    r"disease[- ]free|survival|primary|secondary|quality[- ]of[- ]life|biomarker)\s+){0,4}"
+    r"(?:data|patients?|participants?|subjects?|results?|outcomes?|cases?|events?|observations?|findings|endpoints?)"
+    r"|(?:has|have|had)\s+(?:(?:not|never)\s+(?:yet\s+)?"
+    + _EXCLUDED_OPT_ADV_PAT
+    + r"(?:contributed|reported|matured|completed)|"
+    r"(?:no|zero)\s+(?:(?:available|evaluable|reportable|efficacy|safety|clinical|overall|survival)\s+){0,4}"
+    r"(?:data|patients?|participants?|results?|outcomes?|findings|endpoints?))"
     r"|(?:lacks?|lacked)\s+(?:(?:available|evaluable|reportable|efficacy|safety|clinical)\s+){0,2}"
     r"(?:data|results?|outcomes?|findings)"
     r"|(?:are|is|was|were|will|remain|remains|remained|have|has)\s+(?:still\s+)?"
-    r"(?:not\s+(?:yet\s+)?(?:be\s+|been\s+)?(?:reported|presented|included|analy[sz]ed|evaluated|"
+    r"(?:(?:not|never)\s+(?:yet\s+)?(?:be\s+|been\s+)?"
+    + _EXCLUDED_OPT_ADV_PAT
+    + r"(?:reported|presented|included|analy[sz]ed|evaluated|evaluable|"
     r"shown|described|covered|available|mature|matured|complete|completed|pooled|combined|integrated|"
     r"incorporated|used|contributing|part\s+of)"
     r"(?:\s+(?:here|yet|in\s+this\s+(?:report|paper|article|publication|manuscript|study|analysis)|"
@@ -998,7 +1013,9 @@ _EXCLUDED_NCT_PREDICATE_RE = (
     r"and\s+not\s+(?:yet\s+)?(?:completed|reported)))?)(?:\s+(?:here|yet|at\s+this\s+time|"
     r"for\s+this\s+(?:report|paper|article|publication|manuscript|analysis)|"
     r"in\s+this\s+(?:report|paper|article|publication|manuscript|study|analysis)))?|"
-    r"(?:be\s+|been\s+)?(?:excluded|omitted|removed|withheld|dropped|withdrawn|left\s+out)\s+from\s+"
+    r"(?:be\s+|been\s+)?"
+    + _EXCLUDED_OPT_ADV_PAT
+    + r"(?:excluded|omitted|removed|withheld|dropped|withdrawn|left\s+out)\s+from\s+"
     r"(?:this\s+(?:report|paper|article|publication|manuscript|study|analysis)|"
     r"the\s+(?:pooled\s+|combined\s+|integrated\s+)?(?:analysis|report|dataset|cohort)|here)|"
     r"(?:be\s+|been\s+)?(?:reported|published|presented|described|analy[sz]ed)\s+"
@@ -1007,7 +1024,9 @@ _EXCLUDED_NCT_PREDICATE_RE = (
     r"(?:be\s+|been\s+)?(?:reserved|deferred|planned|scheduled|slated|postponed|pending|ongoing)\s+"
     r"(?:for\s+(?:another|a\s+separate|a\s+future|a\s+subsequent|a\s+later|a\s+companion)\s+"
     r"(?:publication|report|paper|article|manuscript|study)|and\s+not\s+(?:reported|presented|included|pooled)))|"
-    r"not\s+(?:yet\s+)?(?:reported|presented|included|analy[sz]ed|pooled|combined|contributing|available)\s+"
+    r"(?:not|never)\s+(?:yet\s+)?"
+    + _EXCLUDED_OPT_ADV_PAT
+    + r"(?:reported|presented|included|analy[sz]ed|pooled|combined|contributing|available)\s+"
     r"(?:here|in\s+this\s+(?:report|paper|article|publication|manuscript|study|analysis)|"
     r"in\s+the\s+(?:pooled\s+|combined\s+)?analysis)"
     r")"
@@ -1019,16 +1038,83 @@ _EXCLUDED_FROM_REPORT_AFTER_NCT_RE = re.compile(
 )
 
 _EXCLUDED_FROM_REPORT_BEFORE_NCT_RE = re.compile(
-    r"\b(?:(?:we\s+(?:did|do)\s+not|did\s+not|do\s+not|not)\s+"
-    r"(?:report|present|include|analy[sz]e|pool|combine|integrate|incorporate|use)|"
+    r"\b(?:(?:we\s+(?:(?:did|do)\s+not|never)|(?:did|do)\s+not|not|never)\s+"
+    + _EXCLUDED_OPT_ADV_PAT
+    + r"(?:report(?:ed)?|present(?:ed)?|includ(?:e|ed)|analy[sz](?:e|ed)|pool(?:ed)?|"
+    r"combin(?:e|ed)|integrat(?:e|ed)|incorporat(?:e|ed)|us(?:e|ed))|"
     r"(?:excluding|omitting|without|except(?:\s+for)?)\s+"
     r"(?:(?:any\s+)?(?:results|data|outcomes|findings|patients|participants)\s+(?:from|for|of)\s+)?|"
-    r"(?:no|zero)\s+(?:(?:available|evaluable|efficacy|safety)\s+){0,2}"
+    r"(?:no|zero)\s+(?:(?:available|evaluable|efficacy|safety|overall|survival)\s+){0,3}"
     r"(?:results|data|outcomes|findings|patients|participants)\s+"
     r"(?:(?:are|is|were|was|remain|remains)\s+(?:yet\s+)?available\s+)?(?:from|for|of)\s+|"
     r"(?:results|data|outcomes|findings)\s+(?:are|is|were|was|remain|remains)\s+(?:still\s+)?"
     r"(?:unavailable|unreported|missing|not\s+(?:yet\s+)?available|pending|forthcoming)\s+(?:for|from|of)\s+)"
     r"[^.;\n]{0,55}\b(NCT\d{8})\b",
+    re.IGNORECASE,
+)
+
+# Quantifier-negated subjects naming a trial followed by a positive contribution/inclusion verb
+# (e.g. "None of the participants in NCT00000001 contributed any outcomes to this analysis",
+# "None of NCT00000001's participants contributed outcomes", "No NCT00000001 patients entered
+# this analysis", "No patients from NCT00000001 were included in the pooled analysis").
+_QUANTIFIER_NEGATED_NCT_CONTRIB_RE = re.compile(
+    r"\b(?:"
+    r"(?:(?:none|zero|0)\s+of\s+(?:the\s+)?(?:[\w-]+\s+){0,3}"
+    r"(?:participants?|patients?|subjects?|adults?|children|women|men|individuals?|"
+    r"cases?|events?|observations?|outcomes?|results?|data|findings|endpoints?)"
+    r"|(?:no|zero|0|not\s+a\s+single)\s+(?:[\w-]+\s+){0,3}"
+    r"(?:participants?|patients?|subjects?|adults?|children|women|men|individuals?|"
+    r"cases?|events?|observations?|outcomes?|results?|data|findings|endpoints?)"
+    r"|neither\s+(?:[\w-]+\s+){1,2}nor\s+(?:[\w-]+\s+){0,2}"
+    r"(?:participants?|patients?|subjects?|cases?|events?|outcomes?|results?|data|findings|endpoints?))"
+    r"\s+(?:(?:enrolled|randomi[sz]ed|treated|included|followed|recruited)\s+)?"
+    r"(?:in|from|of|for)\s+(?:(?:the\s+)?(?:trial|study|clinicaltrials?\.gov)\s+)?\(?(NCT\d{8})\)?"
+    r"|(?:none|zero|0)\s+of\s+\(?(NCT\d{8})\)?(?:'s|’s)\s+(?:[\w-]+\s+){0,3}"
+    r"(?:participants?|patients?|subjects?|outcomes?|results?|data|findings|endpoints?|cases?|events?)"
+    r"|(?:no|zero|0|not\s+a\s+single)\s+\(?(NCT\d{8})\)?\s+(?:[\w-]+\s+){0,2}"
+    r"(?:participants?|patients?|subjects?|outcomes?|results?|data|findings|endpoints?|cases?|events?)"
+    r")"
+    r"[^.;\n]{0,75}\b(?:"
+    r"contributed|provided|supplied|furnished|yielded|entered|participated|"
+    r"(?:was|were|is|are|have\s+been|has\s+been)\s+"
+    + _EXCLUDED_OPT_ADV_PAT
+    + r"(?:included|pooled|combined|integrated|incorporated|analy[sz]ed|evaluated|evaluable|"
+    r"reported|presented|used|counted)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+# Clauses that scope a non-contribution statement strictly to a separate/ancillary/prior
+# analysis or publication rather than denying contribution to the current pooled report.
+_NON_CURRENT_ANALYSIS_TARGET_RE = re.compile(
+    r"\b(?:"
+    r"(?:to|in|for|into|of)\s+(?:a|an|the|any)\s+"
+    r"(?:(?:separate|ancillary|secondary|exploratory|sensitivity|companion|subsequent|"
+    r"future|later|prior|previous|earlier|preceding|original|initial|preliminary|interim|"
+    r"open[- ]label|long[- ]term|extension|biomarker|pharmacokinetic|pharmacodynamic|"
+    r"translational|imaging|correlative|genomic|post[- ]hoc|subgroup|subset)\s+){1,3}"
+    r"(?:analys(?:is|es)|substudy|sub-study|study|trial|report|paper|article|publication|manuscript|extension|cohort|dataset)"
+    r"|(?:in|by|within)\s+(?:(?:the|their|each|a|an)\s+)?"
+    r"(?:(?:original|initial|primary|prior|previous|earlier|preceding|parent|separate|companion)\s+){1,2}"
+    r"(?:(?:trial|study|interim)\s+)?(?:publications?|reports?|papers?|articles?|manuscripts?)"
+    r"|(?:previously|originally|initially|formerly|earlier)\s+(?:published|reported|presented|conducted|performed)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_CURRENT_ANALYSIS_TARGET_RE = re.compile(
+    r"\b(?:here|herein|"
+    r"(?:to|in|for|into|of)\s+(?:this|the\s+(?:present|current|main|primary)?\s*(?:pooled|combined|integrated)?)\s*"
+    r"(?:analys(?:is|es)|report|paper|article|publication|manuscript|pool|dataset))\b",
+    re.IGNORECASE,
+)
+
+_DEFERRED_ELSEWHERE_EXCLUSION_RE = re.compile(
+    r"\b(?:reported|published|presented|described|analy[sz]ed|reserved|deferred|planned|"
+    r"scheduled|slated|postponed)\s+"
+    r"(?:separately|elsewhere|"
+    r"(?:for|in)\s+(?:another|a\s+separate|a\s+future|a\s+subsequent|a\s+later|a\s+companion)\s+"
+    r"(?:publication|report|paper|article|manuscript|study))\b",
     re.IGNORECASE,
 )
 
@@ -2004,44 +2090,118 @@ def _extract_background_nct_ids(text: str) -> set[str]:
     return found
 
 
-def _extract_excluded_from_report_nct_ids(text: str, all_ncts: list[str]) -> set[str]:
+def _non_contribution_clause_contradicts_analysis(
+    role_clause: str,
+    pooled_clauses: list[str] | None,
+) -> bool:
+    """Return True when a trial non-contribution/exclusion clause governs the current reported analysis.
+
+    Preserves genuine pooling when a non-contribution statement explicitly refers only to:
+    - a separate/ancillary/subsequent/earlier analysis or prior publication (never a deferred-elsewhere
+      disclaimer for the trial's results as a whole), or
+    - a clinical endpoint or broad outcome domain strictly disjoint from the pooled analysis
+      (e.g. pooled overall survival alongside no quality-of-life or biomarker outcomes from one trial).
+    """
+    is_deferred_elsewhere = bool(_DEFERRED_ELSEWHERE_EXCLUSION_RE.search(role_clause))
+    if (
+        not is_deferred_elsewhere
+        and _NON_CURRENT_ANALYSIS_TARGET_RE.search(role_clause)
+        and not _CURRENT_ANALYSIS_TARGET_RE.search(role_clause)
+    ):
+        return False
+
+    if not pooled_clauses:
+        return True
+
+    excl_endpoints, excl_domains = _extract_outcome_scope(role_clause)
+    if not excl_endpoints and not excl_domains:
+        # Unscoped non-contribution (e.g. "any outcomes", "data", "results") contradicts the pool.
+        return True
+
+    pooled_endpoints: set[str] = set()
+    pooled_explicit_domains: set[str] = set()
+    for clause in pooled_clauses:
+        ep, dom = _extract_outcome_scope(clause)
+        pooled_endpoints.update(ep)
+        pooled_explicit_domains.update(dom)
+    pooled_inferred_domains = pooled_explicit_domains | {
+        _ENDPOINT_TO_DOMAIN[ep] for ep in pooled_endpoints
+    }
+
+    if excl_endpoints:
+        if pooled_endpoints:
+            return bool(pooled_endpoints & excl_endpoints)
+        excl_ep_domains = {_ENDPOINT_TO_DOMAIN[ep] for ep in excl_endpoints}
+        if pooled_explicit_domains:
+            return bool(pooled_explicit_domains & excl_ep_domains)
+        # Unscoped pooling ("We pooled data from NCT1 and NCT2"): secondary-domain-only
+        # exclusions (QoL, PK, biomarker) do not deny primary/efficacy contribution.
+        return not (excl_ep_domains <= {"secondary_domain"})
+
+    if pooled_inferred_domains:
+        return bool(pooled_inferred_domains & excl_domains)
+    return not (excl_domains <= {"secondary_domain"})
+
+
+def _extract_excluded_from_report_nct_ids(
+    text: str,
+    all_ncts: list[str],
+    *,
+    pooled_clauses: list[str] | None = None,
+) -> set[str]:
     """Return NCT IDs explicitly excluded from contributing to or appearing in THIS publication."""
     excluded: set[str] = set()
     for sentence in _SENTENCE_SPLIT_RE.split(text):
         if not sentence:
             continue
         for role_clause in _split_pooling_role_clauses(sentence):
-            for m in _EXCLUDED_FROM_REPORT_AFTER_NCT_RE.finditer(role_clause):
-                excluded.add(m.group(1).upper())
-                # Also catch coordinated subjects before the same non-contribution predicate
-                # (e.g., "NCT00000001 and NCT00000004 did not contribute any data")
-                lead = role_clause[: m.end()]
-                for nct in extract_nct_ids(lead):
-                    span_after = lead[lead.upper().rfind(nct) + len(nct) : m.start()]
-                    if not span_after or re.fullmatch(
-                        r"[\s,;/&()andor]*", span_after, flags=re.IGNORECASE
-                    ):
-                        excluded.add(nct)
-            for m in _EXCLUDED_FROM_REPORT_BEFORE_NCT_RE.finditer(role_clause):
-                # Capture every NCT inside the negated/excluded object span plus any coordinated followers
-                # (e.g. "We did not combine efficacy data from NCT00000001 and NCT00000002").
-                excluded.update(extract_nct_ids(m.group(0)))
-                cursor = m.end()
-                while True:
-                    fm = _COORDINATED_NCT_FOLLOW_RE.match(role_clause[cursor:])
-                    if not fm:
-                        break
-                    excluded.add(fm.group(1).upper())
-                    cursor += fm.end()
-            only_ncts: set[str] = set()
-            for m in _ONLY_REPORTED_NCT_LIST_RE.finditer(role_clause):
-                list_str = next((g for g in m.groups() if g), None)
-                if list_str:
-                    only_ncts.update(extract_nct_ids(list_str))
-            if only_ncts:
-                for other in all_ncts:
-                    if other not in only_ncts:
-                        excluded.add(other)
+            clause_contradicts = _non_contribution_clause_contradicts_analysis(
+                role_clause, pooled_clauses
+            )
+            if clause_contradicts:
+                for m in _EXCLUDED_FROM_REPORT_AFTER_NCT_RE.finditer(role_clause):
+                    excluded.add(m.group(1).upper())
+                    # Also catch coordinated subjects before the same non-contribution predicate
+                    # (e.g., "NCT00000001 and NCT00000004 did not contribute any data")
+                    lead = role_clause[: m.end()]
+                    for nct in extract_nct_ids(lead):
+                        span_after = lead[lead.upper().rfind(nct) + len(nct) : m.start()]
+                        if not span_after or re.fullmatch(
+                            r"[\s,;/&()andor]*", span_after, flags=re.IGNORECASE
+                        ):
+                            excluded.add(nct)
+                for m in _EXCLUDED_FROM_REPORT_BEFORE_NCT_RE.finditer(role_clause):
+                    # Capture every NCT inside the negated/excluded object span plus any coordinated followers
+                    # (e.g. "We did not combine efficacy data from NCT00000001 and NCT00000002").
+                    excluded.update(extract_nct_ids(m.group(0)))
+                    cursor = m.end()
+                    while True:
+                        fm = _COORDINATED_NCT_FOLLOW_RE.match(role_clause[cursor:])
+                        if not fm:
+                            break
+                        excluded.add(fm.group(1).upper())
+                        cursor += fm.end()
+                for m in _QUANTIFIER_NEGATED_NCT_CONTRIB_RE.finditer(role_clause):
+                    nct_grp_idx = next((i for i, g in enumerate(m.groups(), start=1) if g), None)
+                    if nct_grp_idx is None:
+                        continue
+                    excluded.add(m.group(nct_grp_idx).upper())
+                    cursor = m.end(nct_grp_idx)
+                    while True:
+                        fm = _COORDINATED_NCT_FOLLOW_RE.match(role_clause[cursor:])
+                        if not fm:
+                            break
+                        excluded.add(fm.group(1).upper())
+                        cursor += fm.end()
+                only_ncts: set[str] = set()
+                for m in _ONLY_REPORTED_NCT_LIST_RE.finditer(role_clause):
+                    list_str = next((g for g in m.groups() if g), None)
+                    if list_str:
+                        only_ncts.update(extract_nct_ids(list_str))
+                if only_ncts:
+                    for other in all_ncts:
+                        if other not in only_ncts:
+                            excluded.add(other)
     return excluded
 
 
@@ -2265,27 +2425,14 @@ def _extract_prose_reported_nct_ids(
     return reported
 
 
-def _collect_affirmative_pooling_evidence(
+def _collect_raw_abstract_pooling_clauses(
     article_title: str,
     abstract_text: str,
-    *,
-    excluded_report_ncts: set[str] | None = None,
-) -> tuple[list[str], set[str], set[str], set[str], set[str]]:
-    """Collect affirmative executed multi-trial pooling clauses and occurrence-level NCT role sets.
-
-    Returns ``(evidence_clauses, contributor_ncts, comparator_ncts, unresolved_ncts, rejected_ncts)``.
-    Enforces a shared admission rule across title-based and implicit fallback paths:
-    - Title wording and registration identify candidate multi-trial context only.
-    - At least one abstract clause must affirmatively state that an executed pooled/multi-trial
-      analysis occurred in THIS report (never abandoned, considered-only, negated, deferred,
-      prospective, hypothetical, or title-only).
-    - Only NCT occurrences positively bound to an affirmed abstract pooling predicate enter
-      ``contributor_ncts``.
-    """
+) -> tuple[list[str], set[str]]:
+    """Return ``(abstract_evidence_clauses, rejected_pooling_ncts)`` before trial-exclusion filtering."""
     if _has_deferred_or_excluded_pooling(abstract_text):
-        return [], set(), set(), set(), set()
+        return [], set()
 
-    excl = set(excluded_report_ncts or set())
     blob = f"{article_title}\n{abstract_text}"
     has_plural_trial_context = bool(
         _PLURAL_TRIALS_CUE_RE.search(blob) or _MULTI_TRIAL_TITLE_RE.search(article_title)
@@ -2330,13 +2477,48 @@ def _collect_affirmative_pooling_evidence(
             ):
                 rejected_pooling_ncts.update(extract_nct_ids(clause))
 
-    # Shared admission rule: a title cue alone never establishes an executed pooled report
-    # without affirmative pooling/multi-trial execution evidence in the abstract.
+    if not abstract_evidence_clauses:
+        return [], rejected_pooling_ncts
+
+    if _separate_reporting_vetoes_pooling(abstract_text, abstract_evidence_clauses):
+        return [], rejected_pooling_ncts
+
+    return abstract_evidence_clauses, rejected_pooling_ncts
+
+
+def _collect_affirmative_pooling_evidence(
+    article_title: str,
+    abstract_text: str,
+    *,
+    excluded_report_ncts: set[str] | None = None,
+) -> tuple[list[str], set[str], set[str], set[str], set[str]]:
+    """Collect affirmative executed multi-trial pooling clauses and occurrence-level NCT role sets.
+
+    Returns ``(evidence_clauses, contributor_ncts, comparator_ncts, unresolved_ncts, rejected_ncts)``.
+    Enforces a shared admission rule across explicit binding, implicit fallback, and title cues:
+    - Title wording and registration identify candidate multi-trial context only.
+    - At least one abstract clause must affirmatively state that an executed pooled/multi-trial
+      analysis occurred in THIS report (never abandoned, considered-only, negated, deferred,
+      prospective, hypothetical, or title-only).
+    - Direct same-analysis / same-endpoint non-contribution contradictions are resolved BEFORE
+      contributor binding or implicit fallback can authorize a join.
+    - Only NCT occurrences positively bound to an affirmed abstract pooling predicate (and not
+      contradicted/excluded for this analysis) enter ``contributor_ncts``.
+    """
+    abstract_evidence_clauses, rejected_pooling_ncts = _collect_raw_abstract_pooling_clauses(
+        article_title, abstract_text
+    )
     if not abstract_evidence_clauses:
         return [], set(), set(), set(), rejected_pooling_ncts
 
-    if _separate_reporting_vetoes_pooling(abstract_text, abstract_evidence_clauses):
-        return [], set(), set(), set(), rejected_pooling_ncts
+    blob = f"{article_title}\n{abstract_text}"
+    contradicted_ncts = _extract_excluded_from_report_nct_ids(
+        blob,
+        extract_nct_ids(blob),
+        pooled_clauses=abstract_evidence_clauses,
+    )
+    excl = set(excluded_report_ncts or set()) | contradicted_ncts
+    rejected_pooling_ncts = rejected_pooling_ncts | contradicted_ncts
 
     explicitly_pooled_ncts: set[str] = set()
     comparator_in_pooling_ncts: set[str] = set()
@@ -2397,7 +2579,7 @@ def _has_affirmative_multi_trial_results_evidence(
 
     if target_nct is not None:
         target_up = target_nct.upper()
-        if target_up in excl_ncts:
+        if target_up in excl_ncts or target_up in rejected_pooling_ncts:
             return False
         if explicitly_pooled_ncts:
             # Explicit contributors are positively bound in pooling clauses: require target_nct
@@ -2943,71 +3125,151 @@ _UNRESOLVED_TX_SCOPE_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Up to 2 intervening adverbs (e.g. "expressly", "explicitly", "strictly", "also", "ever")
+# allowed inside protocol-exclusion predicates so adverb modifiers never break binding.
+_OPT_ADV_PAT = r"(?:(?:[a-z]+ly|also|ever|still|actually|indeed|already)\s+){0,2}"
+
+_STUDY_ENTITY_NP = (
+    r"(?:(?:this|the|our|a|an)\s+)?"
+    r"(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial|active|"
+    r"assigned|main|primary|core|current|present|written|approved)\s+){0,3}"
+    r"(?:study|trial|protocol|regimen|intervention|arm|treatment\s+plan|study\s+plan)"
+)
+
+_STUDY_TX_PREDICATE_NP = (
+    r"(?:an?\s+)?(?:(?:assigned|randomi[sz]ed|investigational|experimental|active|"
+    r"protocol[- ]specified|allocated|evaluated|tested)\s+)*"
+    r"(?:study|trial|protocol|assigned|randomi[sz]ed|investigational|experimental|allocated)\s+"
+    r"(?:treatment|therap(?:y|ies)|drug|agent|medication|regimen|intervention|arm)s?"
+)
+
+_PASSIVE_STUDY_MEMBERSHIP_PAT = (
+    r"(?:part\s+of|a\s+component\s+of|under\s+investigation\s+in|"
+    r"(?:being\s+)?(?:included|incorporated|involved|covered|encompassed|"
+    r"assigned|allocated|randomi[sz]ed|evaluated|investigated|studied|tested|examined|"
+    r"permitted|allowed|authori[sz]ed|prescribed|specified|required|"
+    r"given|administered|delivered|provided|dispensed|received|used|utili[sz]ed|employed)\s+"
+    r"(?:in|into|during|within|under|by|per|on|for|as\s+part\s+of|as\s+a\s+component\s+of|"
+    r"as|under\s+the\s+terms\s+of|according\s+to|pursuant\s+to))\s+" + _STUDY_ENTITY_NP
+)
+
+_PROTOCOL_NEGATED_INCLUDE_VERB_PAT = (
+    r"(?:include|incorporate|involve|contain|cover|encompass|evaluate|test|study|assess|"
+    r"investigate|examine|assign|allocate|administer|give|deliver|provide|dispense|"
+    r"use|utili[sz]e|employ|permit|allow|authori[sz]e|prescribe|specify|require)"
+)
+
+_PROTOCOL_PAST_INCLUDE_VERB_PAT = (
+    r"(?:included|incorporated|involved|contained|covered|encompassed|evaluated|tested|"
+    r"studied|assessed|investigated|examined|assigned|allocated|administered|gave|"
+    r"delivered|provided|dispensed|used|utili[sz]ed|employed|permitted|allowed|"
+    r"authori[sz]ed|prescribed|specified|required)"
+)
+
+_PROTOCOL_ACTIVE_EXCLUDE_VERB_PAT = (
+    r"(?:excluded|excludes|omitted|omits|prohibited|prohibits|disallowed|disallows|"
+    r"forbade|forbid|forbids|barred|bars|banned|bans|withheld|withholds|avoided|avoids|"
+    r"precluded|precludes|ruled\s+out|left\s+out|eliminated|removed)"
+)
+
+_IN_STUDY_LEADING_PREP_PAT = (
+    r"(?:under|per|in|within|during|on|by|according\s+to|pursuant\s+to|"
+    r"under\s+the\s+terms\s+of|as\s+part\s+of)\s+" + _STUDY_ENTITY_NP
+)
+
 # Explicit study-membership or treatment-role exclusions in both subject position ("Neither of
-# these drugs was a study treatment", "These drugs were not study treatments") and object position
-# ("The protocol did not include either drug", "The study excluded both agents"), distinct from
-# clinical efficacy/safety outcome statements ("Neither drug improved survival").
+# these drugs was a study treatment", "Neither agent was administered under the protocol",
+# "These drugs were not study treatments") and object position ("The protocol did not include
+# either drug", "The study protocol expressly excluded both drugs"), distinct from clinical
+# efficacy/safety outcome statements ("Neither drug improved survival").
 _NON_STUDY_TX_EXCLUSION_RE = re.compile(
     r"\b(?:"
-    r"(?:neither|none)\b[^.\n]{0,70}\b(?:(?:was|were|is|are)\s+"
-    r"(?:(?:an?\s+)?(?:(?:assigned|randomi[sz]ed|investigational|experimental|active|protocol[- ]specified|allocated|evaluated|tested)\s+)*"
-    r"(?:study|trial|protocol|assigned|randomi[sz]ed|investigational|experimental|allocated)\s+"
-    r"(?:treatment|therap(?:y|ies)|drug|agent|medication|regimen|intervention|arm)s?|"
-    r"(?:part\s+of|included\s+in|incorporated\s+(?:in|into)|under\s+investigation\s+in|"
-    r"being\s+(?:evaluated|investigated|studied|tested)\s+in|"
-    r"assigned\s+(?:in|by|under|as\s+part\s+of)|evaluated\s+(?:in|as|by|under)|"
-    r"studied\s+(?:in|as|under)|tested\s+(?:in|as|under)|"
-    r"permitted\s+(?:in|by|under)|allowed\s+(?:in|by|under)|specified\s+(?:in|by|under)|"
-    r"given\s+(?:in|during|as\s+part\s+of)|administered\s+(?:in|during|as\s+part\s+of)|"
-    r"received\s+(?:in|during|as\s+part\s+of)|used\s+(?:in|during|as\s+part\s+of))\s+"
-    r"(?:this|the|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial)\s+){0,2}"
-    r"(?:study|trial|protocol|regimen|intervention|arm))|"
-    r"(?:belong(?:s|ed)?\s+to|constitute(?:s|d)?|represent(?:s|ed)?|served?\s+as)\s+"
-    r"(?:(?:an?\s+|the\s+|this\s+|our\s+)?(?:(?:assigned|randomi[sz]ed|investigational|experimental|active|protocol[- ]specified)\s+)*"
-    r"(?:study|trial|protocol|randomi[sz]ed|assigned|investigational)\s+"
-    r"(?:treatment|therap(?:y|ies)|drug|agent|medication|regimen|intervention|arm)s?))"
-    r"|(?:was|were|is|are)\s+(?:not|never|no\s+longer)\s+"
-    r"(?:(?:an?\s+)?(?:(?:assigned|randomi[sz]ed|investigational|experimental|active|protocol[- ]specified|allocated|evaluated|tested)\s+)*"
-    r"(?:study|trial|protocol|assigned|randomi[sz]ed|investigational|experimental|allocated)\s+"
-    r"(?:treatment|therap(?:y|ies)|drug|agent|medication|regimen|intervention|arm)s?|"
-    r"(?:part\s+of|included\s+in|incorporated\s+(?:in|into)|under\s+investigation\s+in|"
-    r"assigned\s+(?:in|by|under|as\s+part\s+of)|evaluated\s+(?:in|as|by|under)|"
-    r"studied\s+(?:in|as|under)|tested\s+(?:in|as|under)|"
-    r"permitted\s+(?:in|by|under)|allowed\s+(?:in|by|under)|specified\s+(?:in|by|under))\s+"
-    r"(?:this|the|our|a|an)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial)\s+){0,2}"
-    r"(?:study|trial|protocol|regimen|intervention|arm))"
-    r"|(?:was|were|is|are|served?\s+as|represented?|constituted?)\s+(?:(?:only|solely|strictly|exclusively)\s+)?(?:an?\s+)?"
+    r"(?:neither|none)\b[^.\n]{0,70}\b(?:"
+    r"(?:was|were|is|are|has\s+been|have\s+been|had\s+been)\s+"
+    + _OPT_ADV_PAT
+    + r"(?:"
+    + _STUDY_TX_PREDICATE_NP
+    + r"|"
+    + _PASSIVE_STUDY_MEMBERSHIP_PAT
+    + r")|"
+    + _OPT_ADV_PAT
+    + r"(?:belong(?:s|ed)?\s+to|constitute(?:s|d)?|represent(?:s|ed)?|served?\s+as)\s+"
+    r"(?:(?:an?\s+|the\s+|this\s+|our\s+)?"
+    + _STUDY_TX_PREDICATE_NP
+    + r"|"
+    + _STUDY_ENTITY_NP
+    + r"))"
+    r"|(?:was|were|is|are|has\s+been|have\s+been|had\s+been)\s+(?:not|never|no\s+longer)\s+"
+    + _OPT_ADV_PAT
+    + r"(?:"
+    + _STUDY_TX_PREDICATE_NP
+    + r"|"
+    + _PASSIVE_STUDY_MEMBERSHIP_PAT
+    + r")"
+    r"|(?:was|were|is|are|served?\s+as|represented?|constituted?)\s+"
+    + _OPT_ADV_PAT
+    + r"(?:(?:only|solely|strictly|exclusively)\s+)?(?:an?\s+)?"
     r"(?:non[- ]?(?:study|trial|protocol)|off[- ]?(?:study|trial|protocol|label)|"
     r"concomitant|background|rescue|salvage|supportive|ancillary|adjunctive|standard[- ]of[- ]care|routine[- ]care|"
     r"prior|previous|subsequent|post[- ]?(?:trial|study)|pre[- ]?(?:study|trial))\s+"
     r"(?:treatment|therap(?:y|ies)|drug|agent|medication|regimen|intervention|care)s?"
-    r"|(?:predated|preceded)\s+(?:randomi[sz]ation|enrollment|enrolment|this\s+(?:trial|study)|the\s+(?:trial|study)|study\s+(?:entry|start))"
-    r"|(?<!neither\s)(?<!none\s)(?:was|were|is|are)\s+(?:excluded|omitted|prohibited|disallowed|withheld|barred)\s+from\s+"
-    r"(?:this|the|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial)\s+){0,2}"
-    r"(?:study|trial|protocol|intervention|regimen)"
-    r"|(?:the|this|our)\s+(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial|active|assigned)\s+){0,2}"
-    r"(?:protocol|study|trial|regimen|intervention|design)\s+"
-    r"(?:(?:did|do|does|would|could)\s+not\s+"
-    r"(?:include|incorporate|involve|contain|cover|evaluate|test|study|assess|investigate|"
-    r"examine|assign|allocate|administer|give|deliver|provide|use|utili[sz]e|permit|allow|prescribe|specify)"
-    r"|(?:excluded|omitted|prohibited|disallowed|forbade|forbid|barred|withheld|avoided|ruled\s+out|left\s+out)"
-    r"|(?:was|were|is|are)\s+(?:devoid\s+of|without|free\s+of))"
+    r"|"
+    + _OPT_ADV_PAT
+    + r"(?:predated|preceded)\s+(?:randomi[sz]ation|enrollment|enrolment|this\s+(?:trial|study)|the\s+(?:trial|study)|study\s+(?:entry|start))"
+    r"|(?<!neither\s)(?<!none\s)(?:was|were|is|are|has\s+been|have\s+been|had\s+been)\s+"
+    + _OPT_ADV_PAT
+    + r"(?:excluded|omitted|prohibited|disallowed|withheld|barred|banned|forbidden|precluded)\s+"
+    r"(?:from|by|under|in)\s+"
+    + _STUDY_ENTITY_NP
+    + r"|(?:(?:the|this|our)\s+)?(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial|active|assigned|protocol[- ]assigned|protocol[- ]specified|written|approved)\s+){0,3}"
+    r"(?:protocol|study|trial|regimen|intervention|design|treatment\s+plan|"
+    r"(?:study|trial|protocol|assigned|protocol[- ]assigned|randomi[sz]ed)\s+(?:therapy|treatment))\s+"
+    r"(?:(?:did|do|does|would|could|should|will)\s+not\s+"
+    + _OPT_ADV_PAT
+    + _PROTOCOL_NEGATED_INCLUDE_VERB_PAT
+    + r"|never\s+"
+    + _OPT_ADV_PAT
+    + _PROTOCOL_PAST_INCLUDE_VERB_PAT
+    + r"|(?:(?:had|has|have)\s+)?"
+    + _OPT_ADV_PAT
+    + _PROTOCOL_ACTIVE_EXCLUDE_VERB_PAT
+    + r"|(?:was|were|is|are)\s+"
+    + _OPT_ADV_PAT
+    + r"(?:devoid\s+of|without|free\s+of))"
+    r"|" + _IN_STUDY_LEADING_PREP_PAT + r"\s*,\s*(?:"
+    r"(?:neither|none)\b[^.;\n]{0,55}\b(?:was|were|is|are|has\s+been|have\s+been|had\s+been)\s+"
+    + _OPT_ADV_PAT
+    + r"(?:given|administered|delivered|provided|dispensed|received|used|utili[sz]ed|employed|"
+    r"included|incorporated|assigned|allocated|evaluated|studied|tested|permitted|allowed|prescribed|specified)"
+    r"|[^.;\n]{0,65}\b(?:was|were|is|are|has\s+been|have\s+been|had\s+been)\s+"
+    r"(?:(?:not|never|no\s+longer)\s+"
+    + _OPT_ADV_PAT
+    + r"(?:given|administered|delivered|provided|dispensed|received|used|utili[sz]ed|employed|"
+    r"included|incorporated|assigned|allocated|evaluated|studied|tested|permitted|allowed|prescribed|specified)|"
+    + _OPT_ADV_PAT
+    + r"(?:excluded|omitted|prohibited|disallowed|withheld|barred|banned|forbidden|precluded)))"
     r"|no\s+(?:(?:randomized|randomised|clinical|study|trial|protocol|active|assigned)\s+){0,2}"
     r"(?:protocol|study|trial|arm|cohort|group|regimen|intervention)\s+"
-    r"(?:included|incorporated|involved|contained|evaluated|tested|studied|assessed|assigned|"
-    r"allocated|administered|gave|received|used|permitted|allowed|specified)"
-    r"|(?:we|the\s+(?:authors?|investigators?)|authors?|investigators?)\s+"
-    r"(?:(?:did|do)\s+not\s+"
-    r"(?:include|incorporate|evaluate|test|study|assess|assign|allocate|administer|give|use|permit|allow)\s+"
-    r"(?:(?:either|neither|both|any|these|those|such)\b|"
-    r"[^.;\n]{0,65}\b(?:in|as\s+part\s+of|during|within)\s+(?:this|the|our)\s+"
-    r"(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial)\s+){0,2}(?:protocol|study|trial|regimen|intervention))"
-    r"|(?:excluded|omitted|prohibited|disallowed|withheld)\s+"
-    r"(?:(?:either|neither|both|these|those|such)\s+"
+    + _OPT_ADV_PAT
+    + _PROTOCOL_PAST_INCLUDE_VERB_PAT
+    + r"|(?:we|the\s+(?:authors?|investigators?|trialists?)|authors?|investigators?|trialists?)\s+"
+    r"(?:(?:(?:did|do|would|could)\s+not\s+"
+    + _OPT_ADV_PAT
+    + _PROTOCOL_NEGATED_INCLUDE_VERB_PAT
+    + r"|never\s+"
+    + _OPT_ADV_PAT
+    + _PROTOCOL_PAST_INCLUDE_VERB_PAT
+    + r")\s+(?:(?:either|neither|both|any|these|those|such)\b|"
+    r"[^.;\n]{0,65}\b(?:in|into|as\s+part\s+of|during|within|under|per)\s+"
+    + _STUDY_ENTITY_NP
+    + r")"
+    r"|(?:(?:had|has|have)\s+)?"
+    + _OPT_ADV_PAT
+    + _PROTOCOL_ACTIVE_EXCLUDE_VERB_PAT
+    + r"\s+(?:(?:either|neither|both|these|those|such)\s+"
     + _TX_NOUN_PAT
     + r"|(?:either|neither|both)\s+(?:one|of\s+(?:these|those|the|them))"
-    r"|[^.;\n]{0,65}\bfrom\s+(?:this|the|our)\s+"
-    r"(?:(?:randomized|randomised|clinical|phase\s+[1234iv]+|study|trial)\s+){0,2}(?:protocol|study|trial|regimen|intervention)))"
+    r"|[^.;\n]{0,65}\bfrom\s+" + _STUDY_ENTITY_NP + r"))"
     r")\b",
     re.IGNORECASE,
 )
@@ -3033,8 +3295,16 @@ _EXPLICIT_IN_STUDY_PERIOD_RE = re.compile(
 
 def _clause_is_backref_treatment_qualifier(prev_clause: str, cur_clause: str) -> bool:
     """Return True when ``cur_clause`` restricts, negates, or renders unresolved the study-period or study-treatment status of ``prev_clause``."""
-    if not _TREATMENT_ASSIGNMENT_VERB_RE.search(prev_clause):
+    prev_head = prev_clause.split("; ", 1)[0]
+    if not _TREATMENT_ASSIGNMENT_VERB_RE.search(prev_head):
         return False
+    # Never let a cohort-specific exclusion (e.g. "For cohort B, the protocol excluded carboplatin")
+    # bind to a clause that belongs strictly to a different cohort ("Cohort A received cisplatin").
+    cur_labels = _extract_named_cohort_labels(cur_clause)
+    if cur_labels and not _ALL_COHORTS_CUE_RE.search(cur_clause):
+        prev_labels = _extract_named_cohort_labels(prev_head)
+        if prev_labels and not (prev_labels & cur_labels):
+            return False
     probe = f" {cur_clause}"
     has_non_in_study = bool(
         _INTERVENTION_PRIOR_AFTER_RE.search(probe)
@@ -3069,8 +3339,8 @@ def _clause_is_backref_treatment_qualifier(prev_clause: str, cur_clause: str) ->
     # lacks an explicit in-study period anchor (e.g. "Cohorts A and B received cisplatin and
     # carboplatin, respectively; neither cisplatin nor carboplatin was a study treatment.",
     # "The protocol did not include cisplatin or carboplatin.").
-    if is_restrictive and has_non_in_study and not _EXPLICIT_IN_STUDY_PERIOD_RE.search(prev_clause):
-        prev_toks = _domain_tokens([prev_clause]) - _POPULATION_GENERIC_MODIFIERS
+    if is_restrictive and has_non_in_study and not _EXPLICIT_IN_STUDY_PERIOD_RE.search(prev_head):
+        prev_toks = _domain_tokens([prev_head]) - _POPULATION_GENERIC_MODIFIERS
         cur_toks = _domain_tokens([cur_clause]) - _POPULATION_GENERIC_MODIFIERS
         if prev_toks & cur_toks:
             return True
@@ -3785,6 +4055,36 @@ def _split_coordinated_list(text: str) -> list[str]:
     return parts
 
 
+def _filter_attached_qualifiers_for_subclause(
+    attached_qual: str,
+    subclause_labels: set[tuple[str, str]],
+    item_text: str = "",
+) -> str:
+    """Keep only semicolon-delimited attached qualifiers that govern ``subclause_labels`` / ``item_text``.
+
+    Prevents a cohort-specific or single-drug exclusion (e.g. "For cohort B, the protocol excluded
+    carboplatin") attached to a multi-cohort clause from leaking onto a sibling cohort ("Cohort A").
+    """
+    if not attached_qual:
+        return ""
+    kept: list[str] = []
+    item_toks = _domain_tokens([item_text]) - _POPULATION_GENERIC_MODIFIERS if item_text else set()
+    for part in (p.strip() for p in attached_qual.split("; ") if p.strip()):
+        qual_labels = _extract_named_cohort_labels(part)
+        if qual_labels and not _ALL_COHORTS_CUE_RE.search(part):
+            if subclause_labels and not (subclause_labels & qual_labels):
+                continue
+        is_anaphoric = bool(
+            _ANAPHORIC_TX_QUALIFIER_START_RE.search(part) or _ANAPHORIC_TX_REF_RE.search(part)
+        )
+        if not is_anaphoric and item_toks:
+            qual_toks = _domain_tokens([part]) - _POPULATION_GENERIC_MODIFIERS
+            if qual_toks and not (item_toks & qual_toks):
+                continue
+        kept.append(part)
+    return "; ".join(kept)
+
+
 def _expand_respectively_clause(clause: str) -> list[str] | None:
     """Resolve an ordered ``respectively`` clause binding >=2 named cohorts into per-cohort subclauses.
 
@@ -3847,9 +4147,7 @@ def _expand_respectively_clause(clause: str) -> list[str] | None:
         ):
             # Restrictive/contrastive trailing qualifier cannot be bound confidently; fail closed.
             return []
-    suffix_str = f" {after_respectively}" if after_respectively else ""
-    if attached_qual:
-        suffix_str = f"{suffix_str}; {attached_qual}"
+    base_suffix_str = f" {after_respectively}" if after_respectively else ""
 
     # Pattern 1: Cohorts FIRST, verb + coordinated items AFTER
     # e.g. "Before enrollment, cohorts A and B received cisplatin and carboplatin, respectively"
@@ -3876,10 +4174,16 @@ def _expand_respectively_clause(clause: str) -> list[str] | None:
         items = _split_coordinated_list(m_after.group(2))
         if len(items) == len(ordered_cohorts):
             prefix_str = f"{before_cohorts} " if before_cohorts else ""
-            return [
-                f"{prefix_str}{kind} {lbl.upper()} {verb_phrase} {item}{suffix_str}".strip()
-                for (kind, lbl), item in zip(ordered_cohorts, items, strict=True)
-            ]
+            out: list[str] = []
+            for (kind, lbl), item in zip(ordered_cohorts, items, strict=True):
+                scoped_qual = _filter_attached_qualifiers_for_subclause(
+                    attached_qual, {(kind, lbl)}, item
+                )
+                qual_tail = f"; {scoped_qual}" if scoped_qual else ""
+                out.append(
+                    f"{prefix_str}{kind} {lbl.upper()} {verb_phrase} {item}{base_suffix_str}{qual_tail}".strip()
+                )
+            return out
         return []
 
     # Pattern 2: Coordinated items FIRST, bridge + Cohorts AFTER
@@ -3909,10 +4213,16 @@ def _expand_respectively_clause(clause: str) -> list[str] | None:
             # prior-treatment head, splitting would silently drop that scope from items[1..]. Fail closed.
             if _UNFACTORED_PATTERN2_HEAD_RE.search(items[0]):
                 return []
-            return [
-                f"{adverbial_prefix}{lead_prefix}{item} {bridge} {kind} {lbl.upper()}{suffix_str}".strip()
-                for (kind, lbl), item in zip(ordered_cohorts, items, strict=True)
-            ]
+            out2: list[str] = []
+            for (kind, lbl), item in zip(ordered_cohorts, items, strict=True):
+                scoped_qual = _filter_attached_qualifiers_for_subclause(
+                    attached_qual, {(kind, lbl)}, item
+                )
+                qual_tail = f"; {scoped_qual}" if scoped_qual else ""
+                out2.append(
+                    f"{adverbial_prefix}{lead_prefix}{item} {bridge} {kind} {lbl.upper()}{base_suffix_str}{qual_tail}".strip()
+                )
+            return out2
         return []
 
     # Ambiguous multi-cohort "respectively" structure: fail closed to adjudication
@@ -4039,7 +4349,12 @@ def _split_multi_cohort_clause(clause: str) -> list[str]:
             parts = updated
 
     if attached_qual:
-        parts = [f"{p}; {attached_qual}" for p in parts]
+        scoped_parts: list[str] = []
+        for p in parts:
+            p_labels = _extract_named_cohort_labels(p)
+            scoped_qual = _filter_attached_qualifiers_for_subclause(attached_qual, p_labels, p)
+            scoped_parts.append(f"{p}; {scoped_qual}" if scoped_qual else p)
+        parts = scoped_parts
 
     return parts or [clause]
 
@@ -4649,7 +4964,14 @@ def classify_linkage_automated(
     raw_reg_groups = _extract_registration_nct_groups(blob)
     raw_self_id_groups = _extract_self_identified_nct_groups(blob)
     background_ncts = _extract_background_nct_ids(blob)
-    excluded_report_ncts = _extract_excluded_from_report_nct_ids(blob, all_ncts)
+    raw_abstract_pooling_clauses, _ = _collect_raw_abstract_pooling_clauses(
+        article_title, abstract_text
+    )
+    excluded_report_ncts = _extract_excluded_from_report_nct_ids(
+        blob,
+        all_ncts,
+        pooled_clauses=raw_abstract_pooling_clauses,
+    )
     pub_types = list(pubmed_publication_types or [])
     bad_pub_types = sorted(set(pub_types) & NON_TRIAL_PUB_TYPES)
     protocol_pub_types = sorted(set(pub_types) & PROTOCOL_PUB_TYPES)

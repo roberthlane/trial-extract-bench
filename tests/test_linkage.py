@@ -4694,6 +4694,302 @@ def test_nineteenth_pass_title_pooling_protocol_exclusions_and_cohort_exclusivit
         assert elig_o is exp_ok and (bool(ranked_o) is exp_ok)
 
 
+def test_twentieth_pass_pooling_contradictions_and_adverb_protocol_exclusions() -> None:
+    def _eval_with_ranking(
+        nct: str,
+        abs_text: str,
+        *,
+        title: str = "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+        pub_types: list[str] | None = None,
+        conditions: list[str] | None = None,
+        interventions: list[str] | None = None,
+    ) -> tuple[str, str, bool, list[tuple[int, str, str, str, str]]]:
+        pts = pub_types or ["Randomized Controlled Trial", "Clinical Trial, Phase III"]
+        st, cls, elig, _ = classify_linkage_automated(
+            target_nct_id=nct,
+            pmid="20100001",
+            article_title=title,
+            abstract_text=abs_text,
+            pubmed_databank_ncts=[],
+            pubmed_publication_types=pts,
+            ctgov_start_year=2019,
+            pub_year=2025,
+            ctgov_conditions=conditions,
+            ctgov_interventions=interventions,
+        )
+        candidate = {
+            "nct_id": nct,
+            "pmid": "20100001",
+            "result_pmids": ["20100001"],
+            "ctgov_start_year": 2019,
+            "conditions": conditions or [],
+            "interventions": interventions or [],
+        }
+        pubmed_map = {
+            "20100001": {
+                "article_title": title,
+                "abstract_text": abs_text,
+                "pubmed_databank_ncts": [],
+                "pubmed_publication_types": pts,
+                "pub_year": 2025,
+            }
+        }
+        ranked = rank_eligible_result_pmids(candidate, pubmed_map)
+        return st, cls, elig, ranked
+
+    # 1. P0 1: Resolve direct same-analysis / same-endpoint non-contribution contradictions
+    #    before explicit binding, implicit fallback, or title cues can authorize a pooled join.
+    base_pool = (
+        "Trial registration: ClinicalTrials.gov NCT00000001 and NCT00000002. "
+        "We pooled overall survival data from NCT00000001 and NCT00000002. "
+    )
+    contradictory_pooling_cases = (
+        # Exact P0 1 repro
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            base_pool
+            + "None of the participants in NCT00000001 contributed any outcomes to this analysis.",
+        ),
+        # Same-endpoint, same-domain, passive, possessive, pre-modifier, never, and adverb forms
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            base_pool + "No patients in NCT00000001 contributed OS data to this analysis.",
+        ),
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            base_pool
+            + "Zero subjects enrolled in NCT00000001 supplied efficacy outcomes to this analysis.",
+        ),
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            base_pool + "No patients from NCT00000001 were included in the pooled analysis.",
+        ),
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            base_pool
+            + "None of NCT00000001's participants contributed any outcomes to this analysis.",
+        ),
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            base_pool
+            + "Neither participants nor data from NCT00000001 contributed to this analysis.",
+        ),
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            base_pool + "No NCT00000001 participants contributed any outcomes to this analysis.",
+        ),
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            base_pool + "Outcomes from NCT00000001 were never included in this analysis.",
+        ),
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            base_pool + "NCT00000001 never contributed any outcomes to this analysis.",
+        ),
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            base_pool + "We never included outcomes from NCT00000001 in this analysis.",
+        ),
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            base_pool + "NCT00000001 was expressly excluded from this analysis.",
+        ),
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            base_pool + "None of the participants in NCT00000001 were evaluable for this analysis.",
+        ),
+        # Implicit fallback and title-cue paths must enforce the same contradiction rule
+        (
+            "Randomized Phase 3 Clinical Trial in Solid Tumors.",
+            "Trial registration: ClinicalTrials.gov NCT00000001 and NCT00000002. "
+            "We pooled overall survival data across both trials. "
+            "None of the participants in NCT00000001 contributed any outcomes to this analysis.",
+        ),
+        (
+            "Pooled overall survival across two randomized trials",
+            base_pool
+            + "None of the participants in NCT00000001 contributed any outcomes to this analysis.",
+        ),
+    )
+    for title, abs_text in contradictory_pooling_cases:
+        for nct in ("NCT00000001", "NCT00000002"):
+            st, cls, elig, ranked = _eval_with_ranking(
+                nct, abs_text, title=title, pub_types=["Randomized Controlled Trial"]
+            )
+            assert (
+                elig is False
+                and st == "quarantined_unresolved"
+                and cls == "unresolved"
+                and ranked == []
+            ), f"Expected adjudication for {nct} on: {abs_text}"
+
+    # Single-trial evaluation when NO pooling is claimed: NCT00000001 excluded, NCT00000002 primary
+    single_no_pool_abs = (
+        "Trial registration: ClinicalTrials.gov NCT00000001 and NCT00000002. "
+        "Overall survival results for NCT00000002 are reported here. "
+        "None of the participants in NCT00000001 contributed any outcomes to this analysis."
+    )
+    st_ex, cls_ex, elig_ex, ranked_ex = _eval_with_ranking(
+        "NCT00000001", single_no_pool_abs, pub_types=["Randomized Controlled Trial"]
+    )
+    assert elig_ex is False and st_ex == "quarantined_unresolved" and ranked_ex == []
+    st_ok, cls_ok, elig_ok, ranked_ok = _eval_with_ranking(
+        "NCT00000002", single_no_pool_abs, pub_types=["Randomized Controlled Trial"]
+    )
+    assert (
+        elig_ok is True
+        and st_ok == "verified_nct_primary"
+        and cls_ok == "primary_report"
+        and len(ranked_ok) == 1
+    )
+
+    # Paired genuine pooling positives: separate analysis, distinct endpoint, distinct domain,
+    # earlier publication, or non-denying comparison preserve pooled_report for both trials.
+    non_contradictory_pooling_tails = (
+        "None of the participants in NCT00000001 contributed outcomes to a separate biomarker substudy.",
+        "None of the participants in NCT00000001 contributed quality-of-life outcomes to this analysis.",
+        "None of the participants in NCT00000001 contributed progression-free survival data to this analysis.",
+        "None of the participants in NCT00000001 contributed safety data to this analysis.",
+        "None of the participants in NCT00000001 contributed outcomes to an earlier interim publication.",
+        "Compared with NCT00000001, NCT00000002 had longer median follow-up.",
+    )
+    for tail in non_contradictory_pooling_tails:
+        abs_ok = base_pool + tail
+        for nct in ("NCT00000001", "NCT00000002"):
+            st, cls, elig, ranked = _eval_with_ranking(
+                nct, abs_ok, pub_types=["Randomized Controlled Trial"]
+            )
+            assert (
+                elig is True
+                and st == "verified_nct_pooled_or_substudy"
+                and cls == "pooled_report"
+                and len(ranked) == 1
+            ), f"Expected preserved pooled_report for {nct} on: {tail}"
+
+    # 2. P0 2: Bind protocol exclusions across intervening adverbs, protocol prepositions,
+    #    and leading prepositional inversions while preserving genuine in-study assignments
+    #    and cohort-specific scoping.
+    cohort_intro = (
+        "This randomized phase 3 trial enrolled 240 adults over 18 months. "
+        "We enrolled lung carcinoma in cohort A and ovarian carcinoma in cohort B. "
+    )
+    p02_excl_bodies = (
+        # Exact P0 2 repro
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "The study protocol expressly excluded both drugs. "
+        "During the trial, both cohorts received oxaliplatin.",
+        # Audit-noted variant
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "Neither agent was administered under the protocol. "
+        "During the trial, both cohorts received oxaliplatin.",
+        # Already-fixed Pass 19 variant preserved
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "The protocol did not include either drug. "
+        "During the trial, both cohorts received oxaliplatin.",
+        # Structural paraphrases (adverbs, never+past, per protocol, passive, leading prep, assigned therapy)
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "The study protocol never included either drug. "
+        "During the trial, both cohorts received oxaliplatin.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "The study protocol did not expressly include either drug. "
+        "During the trial, both cohorts received oxaliplatin.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "The trial protocol explicitly prohibited both agents. "
+        "During the trial, both cohorts received oxaliplatin.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "Our protocol had strictly barred both treatments. "
+        "During the trial, both cohorts received oxaliplatin.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "Neither drug was ever given per protocol. "
+        "During the trial, both cohorts received oxaliplatin.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "Both drugs were expressly excluded by the protocol. "
+        "During the trial, both cohorts received oxaliplatin.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "Under the protocol, neither agent was administered. "
+        "During the trial, both cohorts received oxaliplatin.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "Per the study protocol, both drugs were excluded. "
+        "During the trial, both cohorts received oxaliplatin.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "Protocol-assigned therapy expressly excluded both drugs. "
+        "During the trial, both cohorts received oxaliplatin.",
+        "Cohorts A and B received cisplatin and carboplatin, respectively. "
+        "Assigned study therapy did not include either drug. "
+        "During the trial, both cohorts received oxaliplatin.",
+    )
+    for body in p02_excl_bodies:
+        abs_body = cohort_intro + body
+        for cond, drug in (
+            ("Lung Carcinoma", "Cisplatin"),
+            ("Ovarian Carcinoma", "Carboplatin"),
+        ):
+            st_r, cls_r, elig_r, ranked_r = _eval_with_ranking(
+                "NCT00000091", abs_body, conditions=[cond], interventions=[drug]
+            )
+            assert (
+                elig_r is False
+                and st_r == "quarantined_unresolved"
+                and cls_r == "unresolved"
+                and ranked_r == []
+            ), f"Expected exclusion for {cond}/{drug} on: {body}"
+
+        st_ox, cls_ox, elig_ox, ranked_ox = _eval_with_ranking(
+            "NCT00000092", abs_body, conditions=["Lung Carcinoma"], interventions=["Oxaliplatin"]
+        )
+        assert (
+            elig_ox is True
+            and st_ox == "corroborated_metadata_primary"
+            and cls_ox == "primary_report"
+            and len(ranked_ox) == 1
+        )
+
+    # Paired positive controls: affirmative protocol inclusion, prior exclusion + separate in-study
+    # assignment, and cohort-B-only or single-drug-only exclusion not suppressing Cohort A.
+    for ok_body, exp_carbo in (
+        (
+            "Cohorts A and B received cisplatin and carboplatin, respectively. "
+            "The study protocol expressly included both drugs.",
+            True,
+        ),
+        (
+            "Cohorts A and B received cisplatin and carboplatin, respectively. "
+            "The study protocol expressly excluded both prior drugs. "
+            "During the trial, both cohorts received cisplatin.",
+            False,
+        ),
+        (
+            "Cohorts A and B received cisplatin and carboplatin, respectively. "
+            "For cohort B, the study protocol expressly excluded carboplatin.",
+            False,
+        ),
+        (
+            "Cohorts A and B received cisplatin and carboplatin, respectively. "
+            "Carboplatin was not administered under the protocol.",
+            False,
+        ),
+        (
+            "Cohort A received cisplatin during the trial. "
+            "For cohort B, the only study treatment was carboplatin.",
+            True,
+        ),
+    ):
+        abs_ok = cohort_intro + ok_body
+        st_c, cls_c, elig_c, ranked_c = _eval_with_ranking(
+            "NCT00000093", abs_ok, conditions=["Lung Carcinoma"], interventions=["Cisplatin"]
+        )
+        assert (
+            elig_c is True
+            and st_c == "corroborated_metadata_primary"
+            and cls_c == "primary_report"
+            and len(ranked_c) == 1
+        ), f"Expected Cohort A Lung/Cisplatin eligible on: {ok_body}"
+        st_ov, cls_ov, elig_ov, ranked_ov = _eval_with_ranking(
+            "NCT00000094", abs_ok, conditions=["Ovarian Carcinoma"], interventions=["Carboplatin"]
+        )
+        assert elig_ov is exp_carbo and (bool(ranked_ov) is exp_carbo)
+
+
 def test_fail_closed_live_bytes_title_tamper_duplicates_and_gold_uniqueness() -> None:
     # 1. Missing adjudication quarantines NCT02553915
     bad_trial = _make_trial(
